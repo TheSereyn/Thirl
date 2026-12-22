@@ -195,7 +195,7 @@ The dev container suits the .NET code, the interface code and tests on a virtual
 
 - The renderer is untrusted. Keep the sandbox and context isolation on, and give it one preload function for each action, never raw IPC.
 - Every IPC handler checks who sent the message and validates its arguments. The engine validates every message again.
-- Start processes with an argument array and no shell. The app opens no network port.
+- Start processes with an argument array and no shell. The app opens no network port. The exceptions are the port forwards a user asks for and the loopback port for a jump host ([ADR 0003](docs/adr/0003-loopback-port-for-jump-hosts.md)).
 - Saved secrets live only in the encrypted vault, which the engine owns ([ADR 0001](docs/adr/0001-portable-vault-instead-of-the-os-credential-store.md)). This replaces the `safeStorage` advice in `electron-security`. A secret the user types passes through the renderer once and is not kept there.
 - `electron-security` has the code and the review checklist. Use it with `security-review-core`.
 

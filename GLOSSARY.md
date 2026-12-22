@@ -64,6 +64,13 @@ The password that unlocks the vault. It cannot be recovered.
 **Locked**:
 The state in which the vault is closed and a password screen hides every session. The sessions keep running and are shown again after unlocking.
 
+**Continue without the vault**:
+Leaving the password screen without unlocking. It ends every running session first, and saved secrets stay unavailable until the vault is unlocked.
+
+**Backup**:
+One encrypted file that holds the library and the vault, protected by the master password.
+_Avoid_: Export, vault copy
+
 ### Inside the app
 
 **Engine**:

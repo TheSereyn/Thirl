@@ -27,8 +27,8 @@ npm pkg set name="orders" description="…" author="…" desktopName="com.acme.o
 Publish the host for each platform, self-contained, so the user needs no .NET installation:
 
 ```bash
-dotnet publish src/Thirl.Host -c Release -r linux-x64 --self-contained -p:PublishSingleFile=true -o artifacts/host/linux-x64
-dotnet publish src/Thirl.Host -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -o artifacts/host/win-x64
+dotnet publish src/Thirl.Engine -c Release -r linux-x64 --self-contained -p:PublishSingleFile=true -o artifacts/host/linux-x64
+dotnet publish src/Thirl.Engine -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -o artifacts/host/win-x64
 ```
 
 The folder names match electron-builder's `${os}-${arch}`, and Git ignores `artifacts/`. `extraResources` copies the right one into the app's resources folder as `host`, where `hostPath()` in `index.ts` looks for it. A single file is also a single file to sign. Do not turn on trimming or Native AOT without testing every message: StreamJsonRpc and the JSON serializer use reflection.
@@ -181,7 +181,7 @@ win:
 
 These values are not secret. The [signing step](https://www.electron.build/v26/docs/features/code-signing/code-signing-win) runs on Windows, and reads `AZURE_TENANT_ID`, `AZURE_CLIENT_ID` and `AZURE_CLIENT_SECRET` from the environment.
 
-electron-builder signs every `.exe`, including the .NET host in `extraResources`. If you publish the host as many files instead of one, list its `.dll` files in `win.signExts`. In a release build, add `--config.forceCodeSigning=true`, so that a build without a signature fails instead of passing quietly. Check the result with `Get-AuthenticodeSignature` on the installer, the installed app and `resources\host\Thirl.Host.exe`.
+electron-builder signs every `.exe`, including the .NET host in `extraResources`. If you publish the host as many files instead of one, list its `.dll` files in `win.signExts`. In a release build, add `--config.forceCodeSigning=true`, so that a build without a signature fails instead of passing quietly. Check the result with `Get-AuthenticodeSignature` on the installer, the installed app and `resources\host\Thirl.Engine.exe`.
 
 ## Updates
 
@@ -262,7 +262,7 @@ jobs:
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 
       - name: Publish the .NET host
-        run: dotnet publish src/Thirl.Host -c Release -r ${{ matrix.rid }} --self-contained -p:PublishSingleFile=true -o artifacts/host/${{ matrix.rid }}
+        run: dotnet publish src/Thirl.Engine -c Release -r ${{ matrix.rid }} --self-contained -p:PublishSingleFile=true -o artifacts/host/${{ matrix.rid }}
 
       - name: Build the packages
         working-directory: src/desktop

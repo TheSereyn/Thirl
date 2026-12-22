@@ -7,7 +7,7 @@ Thirl is an open-source, dark-themed terminal client for SSH, serial console and
 `/setup` fills this section; update it when the stack or obligations change.
 
 - **Stack:** C# on .NET 11 for the business logic, in a separate process; Electron, React and TypeScript for the interface.
-- **App ID:** not decided yet. Choose it before the first package is built; it must not change after a release.
+- **App ID:** `com.thesereyn.thirl`. It must not change after a release.
 - **Target platforms:** Windows and Linux
 - **Linux package formats:** AppImage
 - **Compliance frameworks:** None. Revisit GDPR if the app gains telemetry, crash reports, accounts or cloud sync.
@@ -166,11 +166,11 @@ The template ships no Electron or .NET projects and pins no Electron version. Cr
 | Renderer | `src/desktop/src/renderer/` | React components and view state. No business rules, no Node access |
 | Preload | `src/desktop/src/preload/` | One small, typed API, with a function for each thing the interface can ask for |
 | Main process | `src/desktop/src/main/` | Windows, menus, app lifecycle, and starting, stopping and calling the .NET process |
-| Host | `src/<Project>.Host/` | The .NET process: message handling and composition. No business rules |
+| Engine | `src/<Project>.Engine/` | The .NET process, which the skills call the host: message handling and composition. No business rules |
 | Features | `src/<Project>.<Feature>/` | Business rules and use cases in C# |
 | Contracts | `src/<Project>.Contracts/` | The records exchanged with the interface |
 
-Calls go one way: renderer, preload, main process, host, feature. The renderer never reaches the .NET process, the file system or the network on its own.
+Calls go one way: renderer, preload, main process, engine, feature. The renderer never reaches the engine, the file system or the network on its own.
 
 ### Build and test the interface
 
@@ -194,9 +194,9 @@ The dev container suits the .NET code, the interface code and tests on a virtual
 ### Desktop security
 
 - The renderer is untrusted. Keep the sandbox and context isolation on, and give it one preload function for each action, never raw IPC.
-- Every IPC handler checks who sent the message and validates its arguments. The host validates every message again.
+- Every IPC handler checks who sent the message and validates its arguments. The engine validates every message again.
 - Start processes with an argument array and no shell. The app opens no network port.
-- Secrets stay out of the renderer and go in the operating system's credential store. On Linux without one, do not save them.
+- Saved secrets live only in the encrypted vault, which the engine owns ([ADR 0001](docs/adr/0001-portable-vault-instead-of-the-os-credential-store.md)). This replaces the `safeStorage` advice in `electron-security`. A secret the user types passes through the renderer once and is not kept there.
 - `electron-security` has the code and the review checklist. Use it with `security-review-core`.
 
 ### Desktop skills

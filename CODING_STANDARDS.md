@@ -88,5 +88,5 @@ Ceremony scales with the project. A small project can call a service directly, o
 
 ### Exceptions to the .NET section
 
-- **Logging:** the host writes nothing to stdout, because stdout carries the messages to the interface. Send logs to stderr or a file in the user's app data folder, and configure any console logger to use stderr. Never use `Console.WriteLine` in the host or in anything it calls.
+- **Logging:** the engine writes nothing to stdout, because stdout carries the messages to the interface. Send logs to stderr or a file in the user's app data folder, and configure any console logger to use stderr. Never use `Console.WriteLine` in the engine or in anything it calls.
 - **Observability:** nothing leaves the user's machine until the user agrees. Leave the OTLP exporter unregistered by default, ask in the app, and respect a later change of mind. Local logs and traces for the developer are fine.

@@ -1,0 +1,71 @@
+# Thirl
+
+A terminal client that keeps many SSH, serial and Telnet sessions open in one window, organises saved connections, and types to several sessions at once.
+
+## Language
+
+### Connecting
+
+**Host**:
+A remote machine or device that Thirl connects to.
+_Avoid_: Server, target; also never the .NET process
+
+**Connection**:
+A saved entry in the library that says how to reach one host over SSH or Telnet, or one serial port.
+_Avoid_: Profile, host, bookmark, saved session
+
+**Library**:
+All of the user's connections, with their folders, tags and broadcast groups.
+_Avoid_: Connection store, address book
+
+**Folder**:
+A place in the library that holds connections and other folders.
+_Avoid_: Group
+
+**Quick connect**:
+Opening a session from a typed address, without saving a connection.
+
+### Working
+
+**Session**:
+One live link to a host or serial port. It can start from a connection or a quick connect, and one connection can have several sessions.
+_Avoid_: Connection, terminal, shell
+
+**Pane**:
+The part of a tab that shows one session.
+_Avoid_: Split, window
+
+**Tab**:
+One or more panes shown together.
+
+### Broadcast
+
+**Broadcast**:
+Sending what the user types in one session to every receiving session.
+_Avoid_: Multi-exec, command job
+
+**Receiving session**:
+A session that currently gets the broadcast input. A session that drops stops receiving until the user adds it back.
+_Avoid_: Target, member
+
+**Broadcast group**:
+A saved set of connections that can be ticked together for a broadcast.
+_Avoid_: Named group, saved group, folder
+
+### Protecting
+
+**Vault**:
+The encrypted store of the user's saved secrets: passwords, private keys and key passphrases. Creating one is optional until the user saves a secret.
+_Avoid_: Keychain, credential store
+
+**Master password**:
+The password that unlocks the vault. It cannot be recovered.
+
+**Locked**:
+The state in which the vault is closed and a password screen hides every session. The sessions keep running and are shown again after unlocking.
+
+### Inside the app
+
+**Engine**:
+The part of Thirl that holds every session, the library and the vault, separate from the interface.
+_Avoid_: Host, sidecar, backend

@@ -81,5 +81,5 @@ jobs:
         working-directory: src/desktop
         run: xvfb-run --auto-servernum npm run test:app
       - name: Say what Windows did not run
-        if: runner.os == 'Windows'
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
         run: echo "::notice title=Not run on Windows::The whole-app tests (src/desktop/e2e). The test steps above list each test they skipped, with the reason."

@@ -1,0 +1,14 @@
+.frame {
+    min-block-size: 0;
+    min-inline-size: 0;
+    padding: var(--space-xs);
+}
+
+.frame[data-hidden='true'] {
+    visibility: hidden;
+}
+
+.terminal {
+    block-size: 100%;
+    overflow: hidden;
+}

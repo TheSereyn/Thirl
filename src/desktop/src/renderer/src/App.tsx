@@ -1,14 +1,62 @@
 import styles from './App.module.css'
 import { EngineNotice } from './engine/EngineNotice'
 import { useEngineStatus } from './engine/useEngineStatus'
+import { HostKeyPrompt } from './session/HostKeyPrompt'
+import { PasswordPrompt } from './session/PasswordPrompt'
+import { QuickConnect } from './session/QuickConnect'
+import { useSession } from './session/useSession'
+import { describeEnd, describeOpenFailure, describeState } from './session/words'
+import { TerminalView } from './terminal/TerminalView'
 
 export function App(): React.JSX.Element {
-  const status = useEngineStatus()
+  const engine = useEngineStatus()
+  const { address, status, openFailure, attach, open, answerHostKey, answerPassword, end } =
+    useSession()
+
+  const live = status && status.state !== 'ended'
+  const problem =
+    status?.state === 'ended'
+      ? describeEnd(address, status.reason)
+      : describeOpenFailure(openFailure)
+  const showTerminal = status?.state === 'connected' || status?.state === 'ended'
 
   return (
-    <main className={styles.app}>
+    <div className={styles.app}>
       <h1 className="visually-hidden">Thirl</h1>
-      <EngineNotice status={status} />
-    </main>
+      <header className={styles.bar}>
+        {live ? (
+          <>
+            <span className={styles.state}>{describeState(address, status)}</span>
+            <button className="button" onClick={end}>
+              {status.state === 'connected' ? 'End session' : 'Cancel'}
+            </button>
+          </>
+        ) : (
+          <QuickConnect
+            ready={engine.state === 'running'}
+            address={address}
+            problem={problem}
+            onConnect={open}
+          />
+        )}
+        <span className="visually-hidden" role="status">
+          {live && describeState(address, status)}
+        </span>
+      </header>
+      <main className={styles.content}>
+        <TerminalView
+          hidden={!showTerminal}
+          active={status?.state === 'connected'}
+          onScreen={attach}
+        />
+        {!status && <EngineNotice status={engine} />}
+        {status?.state === 'awaitingHostKey' && (
+          <HostKeyPrompt address={address} hostKey={status.hostKey} onAnswer={answerHostKey} />
+        )}
+        {status?.state === 'awaitingPassword' && (
+          <PasswordPrompt address={address} onAnswer={answerPassword} onCancel={end} />
+        )}
+      </main>
+    </div>
   )
 }

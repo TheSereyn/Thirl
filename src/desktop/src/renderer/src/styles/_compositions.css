@@ -3,3 +3,10 @@
     flex-direction: column;
     gap: var(--stack-space, var(--space-md));
 }
+
+.cluster {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--cluster-space, var(--space-xs));
+}

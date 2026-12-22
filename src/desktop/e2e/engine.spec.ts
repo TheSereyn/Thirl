@@ -5,7 +5,7 @@ test('opens a window that reaches the engine, and leaves no engine behind', asyn
   const app = await launchThirl()
   const window = await app.firstWindow()
 
-  await expect(window.getByRole('status')).toContainText(/Ready\. Engine version \d/)
+  await expect(window.getByText('Ready to connect')).toBeVisible()
   await expect(window).toHaveTitle('Thirl')
 
   const [engine] = enginesOf(app)
@@ -17,7 +17,7 @@ test('opens a window that reaches the engine, and leaves no engine behind', asyn
 test('leaves no engine behind when the interface is killed', async () => {
   const app = await launchThirl()
   const window = await app.firstWindow()
-  await expect(window.getByRole('status')).toContainText('Ready')
+  await expect(window.getByText('Ready to connect')).toBeVisible()
   const [engine] = enginesOf(app)
   expect(engine).toBeDefined()
 

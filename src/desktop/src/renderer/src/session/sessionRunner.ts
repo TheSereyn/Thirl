@@ -1,0 +1,136 @@
+import { errorCodes, type SessionChange, type SessionStatus } from '../../../shared/session'
+import type { Screen } from '../terminal/screen'
+
+/** What the interface shows about the session. */
+export interface SessionView {
+  /** The last address the user connected to. */
+  address: string
+  /** Where the session with it is, or how it ended. */
+  status?: SessionStatus
+  /** Why the last address did not lead to a session. */
+  openFailure?: 'invalidAddress' | 'unavailable'
+}
+
+/** The session that the engine has for us. */
+interface Current {
+  id: string
+  ended: boolean
+  /** Set while the terminal is connected to the shell. */
+  stopTyping?: () => void
+}
+
+/** Runs one session at a time in a terminal, and tells the interface how it goes. */
+export class SessionRunner {
+  readonly #screen: Screen
+  readonly #onView: (view: SessionView) => void
+  readonly #stopChanges: () => void
+  /** Changes that arrived before the answer that tells us the id of their session. */
+  readonly #early = new Map<string, SessionStatus>()
+  #address = ''
+  #opening = false
+  #current?: Current
+
+  constructor(screen: Screen, onView: (view: SessionView) => void) {
+    this.#screen = screen
+    this.#onView = onView
+    this.#stopChanges = window.api.sessions.onChange((change) => this.#onChange(change))
+  }
+
+  async open(address: string): Promise<void> {
+    if (this.#opening || (this.#current && !this.#current.ended)) return
+    // The last session can still be drawing its output.
+    if (this.#current) this.#release(this.#current)
+    this.#opening = true
+    this.#address = address
+    this.#screen.clear()
+    this.#show({ state: 'connecting' })
+
+    const result = await window.api.sessions.open(address, this.#screen.size)
+    this.#opening = false
+    if (!result.ok) {
+      const invalid = result.code === errorCodes.invalidAddress
+      this.#onView({
+        address,
+        openFailure: invalid ? 'invalidAddress' : 'unavailable'
+      })
+      return
+    }
+    this.#current = { id: result.value, ended: false }
+    const early = this.#early.get(result.value)
+    this.#early.clear()
+    if (early) this.#onStatus(this.#current, early)
+  }
+
+  async answerHostKey(accept: boolean): Promise<void> {
+    if (this.#current) await window.api.sessions.answerHostKey(this.#current.id, accept)
+  }
+
+  async answerPassword(password: string): Promise<void> {
+    if (this.#current) await window.api.sessions.answerPassword(this.#current.id, password)
+  }
+
+  /** Ends the session, whatever it is doing. The engine then reports the end. */
+  async end(): Promise<void> {
+    if (this.#current) await window.api.sessions.close(this.#current.id)
+  }
+
+  async dispose(): Promise<void> {
+    this.#stopChanges()
+    this.#current?.stopTyping?.()
+    await this.end()
+  }
+
+  #onChange({ sessionId, status }: SessionChange): void {
+    if (sessionId === this.#current?.id) this.#onStatus(this.#current, status)
+    else if (this.#opening) this.#early.set(sessionId, status)
+  }
+
+  #onStatus(session: Current, status: SessionStatus): void {
+    if (status.state === 'connected') this.#attach(session)
+    if (status.state === 'ended') {
+      session.ended = true
+      // With a shell, the session is released once all its output is on screen.
+      if (!session.stopTyping) this.#release(session)
+    }
+    this.#show(status)
+  }
+
+  /** Connects the terminal to the shell. */
+  #attach(session: Current): void {
+    const { write, resize } = window.api.sessions
+    const stopInput = this.#screen.onInput((input) => void write(session.id, input))
+    const stopResize = this.#screen.onResize((size) => void resize(session.id, size))
+    session.stopTyping = () => {
+      stopInput()
+      stopResize()
+    }
+    // The window can have changed since the session was opened.
+    void resize(session.id, this.#screen.size)
+    void this.#print(session)
+  }
+
+  /** Asks for more output only when the terminal has handled the last, so that the host cannot run ahead. */
+  async #print(session: Current): Promise<void> {
+    while (this.#current === session) {
+      const batch = await window.api.sessions.readOutput(session.id)
+      if (!batch.ok || batch.value.completed || this.#current !== session) break
+      await this.#screen.print(batch.value.data)
+    }
+    session.stopTyping?.()
+    session.stopTyping = undefined
+    // The output can end before the engine says why the session did.
+    if (session.ended) this.#release(session)
+  }
+
+  /** Lets the engine forget a session that has ended. */
+  #release(session: Current): void {
+    if (this.#current !== session) return
+    this.#current = undefined
+    session.stopTyping?.()
+    void window.api.sessions.close(session.id)
+  }
+
+  #show(status: SessionStatus): void {
+    this.#onView({ address: this.#address, status })
+  }
+}

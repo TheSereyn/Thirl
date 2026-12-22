@@ -1,0 +1,190 @@
+import type { Page } from '@playwright/test'
+import { expect, test } from 'vitest'
+import type { Fake } from '../../../../test/fakeApi'
+import { openInterface } from '../../../../test/interface'
+import type { SessionStatus } from '../../../shared/session'
+
+const hostKey = { type: 'ssh-ed25519', fingerprint: 'SHA256:abcdefghijklmnopqrstuvwxyz0123456789' }
+
+function change(page: Page, status: SessionStatus): Promise<void> {
+  return page.evaluate((status) => window.fake.changeSession(status), status)
+}
+
+function calls(page: Page, name: string): Promise<unknown[][]> {
+  return page.evaluate((name) => window.fake.calls.filter((call) => call[0] === name), name)
+}
+
+/** What the terminal shows. The tests run without WebGL, so xterm.js draws with elements. */
+function screen(page: Page): Promise<string> {
+  return page.evaluate(() => document.querySelector('.xterm-rows')?.textContent ?? '')
+}
+
+/** Opens the interface and waits until it can connect. */
+async function openReady(prepare?: (fake: Fake) => void): Promise<Page> {
+  const page = await openInterface(prepare)
+  await page.getByText('Ready to connect').waitFor()
+  return page
+}
+
+async function connect(page: Page): Promise<void> {
+  await page.keyboard.type('deploy@web-01')
+  await page.keyboard.press('Enter')
+  await change(page, { state: 'connecting' })
+  await change(page, { state: 'awaitingHostKey', hostKey })
+}
+
+test('opens ready for an address, and connects on Enter with the size of the terminal', async () => {
+  const page = await openReady()
+  const address = page.getByRole('textbox', { name: 'Address' })
+  await expect.poll(() => address.evaluate((box) => box === document.activeElement)).toBe(true)
+  expect(await address.getAttribute('placeholder')).toBe('Connect to user@host')
+
+  await page.keyboard.type('deploy@web-01')
+  await page.keyboard.press('Enter')
+
+  await page.getByRole('status').getByText('Connecting to deploy@web-01').waitFor()
+  const [[, sent, size]] = await calls(page, 'open')
+  expect(sent).toBe('deploy@web-01')
+  expect(size).toEqual({ columns: expect.any(Number), rows: expect.any(Number) })
+})
+
+test('shows the host’s key, and connects without a mouse once it is accepted', async () => {
+  const page = await openReady()
+  await connect(page)
+
+  const prompt = page.getByRole('dialog', { name: 'Is this the right host?' })
+  await prompt.getByText('deploy@web-01').waitFor()
+  await prompt.getByText('ssh-ed25519').waitFor()
+  await prompt.getByText(hostKey.fingerprint).waitFor()
+  // The Enter that sent the address must not accept the key as well.
+  expect(await prompt.evaluate((dialog) => dialog === document.activeElement)).toBe(true)
+
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Enter')
+
+  expect(await calls(page, 'answerHostKey')).toEqual([['answerHostKey', 'session-1', true]])
+})
+
+test('Escape cancels at the host’s key', async () => {
+  const page = await openReady()
+  await connect(page)
+  await page.getByRole('dialog').waitFor()
+
+  await page.keyboard.press('Escape')
+
+  expect(await calls(page, 'answerHostKey')).toEqual([['answerHostKey', 'session-1', false]])
+})
+
+test('sends the password from a masked field, and does not keep it', async () => {
+  const page = await openReady()
+  await connect(page)
+
+  await change(page, { state: 'awaitingPassword' })
+  const field = page.getByLabel('Password for deploy@web-01')
+  await field.waitFor()
+  expect(await field.getAttribute('type')).toBe('password')
+  await page.keyboard.type('s3cret')
+  await page.keyboard.press('Enter')
+
+  await expect
+    .poll(() => calls(page, 'answerPassword'))
+    .toEqual([['answerPassword', 'session-1', 's3cret']])
+  await change(page, { state: 'connecting' })
+  await page.getByRole('status').getByText('Connecting').waitFor()
+  expect(await page.evaluate(() => document.documentElement.outerHTML)).not.toContain('s3cret')
+  expect(await page.locator('input[type=password]').count()).toBe(0)
+})
+
+test('shows a character that was split between two batches', async () => {
+  const page = await openReady()
+  await connect(page)
+  await change(page, { state: 'connected', keyExchange: 'mlkem768x25519-sha256' })
+
+  await page.evaluate(() => window.fake.print([0x3c, 0xc3]))
+  await page.evaluate(() => window.fake.print([0xa9, 0x3e]))
+
+  await expect.poll(() => screen(page)).toContain('<é>')
+})
+
+test('sends keys to the host, and tells it when the window changes size', async () => {
+  const page = await openReady()
+  await connect(page)
+  await change(page, { state: 'connected', keyExchange: 'mlkem768x25519-sha256' })
+  await page.getByRole('status').getByText('Connected to deploy@web-01').waitFor()
+
+  await page.keyboard.type('ls é')
+  await page.keyboard.press('Control+C')
+  await expect
+    .poll(async () => (await calls(page, 'write')).map((call) => call[2]).join(''))
+    .toBe('ls é\x03')
+
+  const before = (await calls(page, 'resize')).length
+  await page.setViewportSize({ width: 700, height: 400 })
+  await expect.poll(async () => (await calls(page, 'resize')).length).toBeGreaterThan(before)
+})
+
+test('says so when a session ends, and keeps its output on screen', async () => {
+  const page = await openReady()
+  await connect(page)
+  await change(page, { state: 'connected', keyExchange: 'mlkem768x25519-sha256' })
+  await page.evaluate(() => window.fake.print('last words'))
+
+  await change(page, { state: 'ended', reason: 'closedByHost' })
+  await page.evaluate(() => window.fake.endOutput())
+
+  await page.getByRole('alert').getByText('session with deploy@web-01 has ended').waitFor()
+  await expect.poll(() => screen(page)).toContain('last words')
+  await expect.poll(() => calls(page, 'close')).toEqual([['close', 'session-1']])
+  await expect
+    .poll(() => page.getByLabel('Address').evaluate((box) => box === document.activeElement))
+    .toBe(true)
+})
+
+test('announces a connection that fails', async () => {
+  const page = await openReady()
+  await connect(page)
+
+  await change(page, { state: 'ended', reason: 'failed' })
+
+  await page.getByRole('alert').getByText('Could not connect to deploy@web-01').waitFor()
+})
+
+test('announces an address that cannot be right, and returns to it', async () => {
+  const page = await openReady((fake) => {
+    fake.opened = { ok: false, code: 1004 }
+  })
+
+  await page.keyboard.type('web-01')
+  await page.keyboard.press('Enter')
+
+  await page.getByRole('alert').getByText('such as deploy@web-01').waitFor()
+  const address = page.getByLabel('Address')
+  expect(await address.inputValue()).toBe('web-01')
+  await expect.poll(() => address.evaluate((box) => box === document.activeElement)).toBe(true)
+})
+
+test('ends the session on request', async () => {
+  const page = await openReady()
+  await connect(page)
+  await change(page, { state: 'connected', keyExchange: 'mlkem768x25519-sha256' })
+
+  await page.getByRole('button', { name: 'End session' }).click()
+
+  await expect.poll(() => calls(page, 'close')).toEqual([['close', 'session-1']])
+  await change(page, { state: 'ended', reason: 'closedByUser' })
+  await page.getByRole('alert').getByText('You ended the session with deploy@web-01').waitFor()
+})
+
+test('says so when the output ends before the session does', async () => {
+  const page = await openReady()
+  await connect(page)
+  await change(page, { state: 'connected', keyExchange: 'mlkem768x25519-sha256' })
+  await page.evaluate(() => window.fake.print('last words'))
+  await page.evaluate(() => window.fake.endOutput())
+  await expect.poll(() => screen(page)).toContain('last words')
+
+  await change(page, { state: 'ended', reason: 'closedByHost' })
+
+  await page.getByRole('alert').getByText('session with deploy@web-01 has ended').waitFor()
+  await expect.poll(() => calls(page, 'close')).toEqual([['close', 'session-1']])
+})

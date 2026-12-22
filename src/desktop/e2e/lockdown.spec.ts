@@ -4,7 +4,7 @@ import { enginesOf, launchThirl, networkSocketsOf } from './thirl'
 test('gives the page no way out, and opens no network port', async () => {
   const app = await launchThirl()
   const page = await app.firstWindow()
-  await expect(page.getByRole('status')).toContainText('Ready')
+  await expect(page.getByText('Ready to connect')).toBeVisible()
 
   const found = await page.evaluate(async () => ({
     origin: location.origin,
@@ -20,7 +20,7 @@ test('gives the page no way out, and opens no network port', async () => {
   expect(found).toEqual({
     origin: 'app://ui',
     node: 'undefinedundefined',
-    api: ['engine'],
+    api: ['engine', 'sessions'],
     opened: false,
     notifications: 'denied',
     outside: 'blocked'

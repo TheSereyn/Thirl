@@ -1,0 +1,15 @@
+.prompt {
+    align-self: center;
+    justify-self: center;
+    inline-size: min(100% - 2 * var(--space-lg), var(--measure));
+    max-block-size: 100%;
+    overflow: auto;
+    padding: var(--space-lg);
+    border: var(--border-width) solid var(--color-border);
+    border-radius: var(--radius-md);
+    background-color: var(--color-surface-raised);
+}
+
+.title {
+    font-size: var(--font-size-lg);
+}

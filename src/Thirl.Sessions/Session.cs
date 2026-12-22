@@ -132,9 +132,11 @@ public sealed class Session : IAsyncDisposable
         return _transport.OpenAsync(new ConnectRequest(_address, _size, acceptHostKey, AskPasswordAsync), _closing.Token);
     }
 
-    private Task<string> AskPasswordAsync(CancellationToken cancellationToken)
+    private async Task<string> AskPasswordAsync(CancellationToken cancellationToken)
     {
-        return AskAsync(ref _passwordAnswer, new SessionStatus.AwaitingPassword(), cancellationToken);
+        var password = await AskAsync(ref _passwordAnswer, new SessionStatus.AwaitingPassword(), cancellationToken);
+        Change(new SessionStatus.Connecting());
+        return password;
     }
 
     private Task<T> AskAsync<T>(ref TaskCompletionSource<T>? answer, SessionStatus question, CancellationToken cancellationToken)

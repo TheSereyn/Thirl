@@ -24,6 +24,30 @@ h2 {
     font-weight: var(--font-weight-medium);
 }
 
+input,
+.button {
+    padding: var(--space-2xs) var(--space-sm);
+    border: var(--border-width) solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background-color: var(--color-surface);
+    color: inherit;
+    font: inherit;
+}
+
+input::placeholder {
+    color: var(--color-text-muted);
+}
+
+.button[data-variant='primary'] {
+    border-color: var(--color-primary);
+    background-color: var(--color-primary);
+    color: var(--color-on-primary);
+}
+
+.button:disabled {
+    opacity: 0.5;
+}
+
 :focus-visible {
     outline: var(--focus-width) solid var(--color-primary);
     outline-offset: var(--focus-width);

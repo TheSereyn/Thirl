@@ -33,9 +33,7 @@ export function EngineNotice({ status }: { status: EngineStatus }): React.JSX.El
 
   return (
     <p className={styles.quiet} role="status">
-      {status.state === 'starting'
-        ? 'Starting the engine…'
-        : `Ready. Engine version ${status.version}.`}
+      {status.state === 'starting' ? 'Starting the engine…' : 'Ready to connect.'}
     </p>
   )
 }

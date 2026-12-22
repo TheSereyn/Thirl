@@ -6,7 +6,7 @@ let browser: Browser
 const pages: Page[] = []
 
 beforeAll(async () => {
-  browser = await chromium.launch()
+  browser = await chromium.launch({ args: ['--disable-3d-apis'] })
 })
 afterEach(async () => {
   await Promise.all(pages.splice(0).map((page) => page.close()))

@@ -27,6 +27,8 @@ export interface EngineOptions {
   startTimeout?: number
   stopTimeout?: number
   onStatus: (status: EngineStatus) => void
+  /** Gets every message that the engine sends by itself. */
+  onNotification?: (method: string, params: unknown) => void
 }
 
 class StartError extends Error {
@@ -43,6 +45,7 @@ export class Engine {
   readonly #options: EngineOptions
   #status: EngineStatus = { state: 'starting' }
   #child?: ChildProcessWithoutNullStreams
+  #connection?: MessageConnection
   #stopping = false
 
   constructor(options: EngineOptions) {
@@ -51,6 +54,12 @@ export class Engine {
 
   get status(): EngineStatus {
     return this.#status
+  }
+
+  /** The connection to the running engine. Read it for each call, because it can change. */
+  get connection(): MessageConnection {
+    if (!this.#connection) throw new Error('The engine is not running')
+    return this.#connection
   }
 
   /** Never rejects: a failure to start is a status. */
@@ -65,11 +74,14 @@ export class Engine {
       new StreamMessageWriter(child.stdin)
     )
     connection.onError(([error]) => console.error('Engine connection error:', error.message))
+    connection.onNotification((method, params) => this.#options.onNotification?.(method, params))
     connection.listen()
 
     try {
       const version = await this.#greet(child, connection)
+      this.#connection = connection
       child.once('exit', () => {
+        this.#connection = undefined
         connection.dispose()
         this.#setStatus({ state: 'failed', reason: 'stopped' })
       })

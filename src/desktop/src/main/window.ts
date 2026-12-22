@@ -46,7 +46,12 @@ export function createWindow(): BrowserWindow {
     minWidth: 480,
     minHeight: 320,
     backgroundColor: BACKGROUND,
-    webPreferences: { preload: join(__dirname, '../preload/index.js'), sandbox: true }
+    webPreferences: {
+      preload: join(__dirname, '../preload/index.js'),
+      sandbox: true,
+      // A minimised window would otherwise read so slowly that it holds up a program on the host.
+      backgroundThrottling: false
+    }
   })
   // Thirl has no links to follow, so nothing leaves the window.
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))

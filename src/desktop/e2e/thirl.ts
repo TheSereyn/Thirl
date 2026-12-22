@@ -1,4 +1,9 @@
-import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
+import {
+  _electron as electron,
+  expect,
+  type ElectronApplication,
+  type Page
+} from '@playwright/test'
 import { readdirSync, readFileSync, readlinkSync } from 'node:fs'
 
 /** Starts the built app. */
@@ -18,6 +23,17 @@ export async function readablePage(app: ElectronApplication): Promise<Page> {
   })
   await page.reload()
   return page
+}
+
+/** Sends the address, accepts the key and answers with a password. */
+export async function signIn(page: Page, password: string): Promise<void> {
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('dialog')).toContainText('SHA256:')
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Enter')
+  await expect(page.getByLabel(/^Password/)).toBeFocused()
+  await page.keyboard.type(password)
+  await page.keyboard.press('Enter')
 }
 
 /** The engine processes that an app started. Reads /proc, so it works on Linux only. */

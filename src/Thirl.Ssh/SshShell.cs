@@ -89,6 +89,9 @@ internal sealed class SshShell : IShell
         }
 
         _disposed = true;
+
+        // Before anything else, because a full buffer holds up the thread that SSH.NET ends with.
+        _output.Complete();
         End(EndReason.ClosedByUser);
 
         // SSH.NET says goodbye with blocking calls.
@@ -106,7 +109,12 @@ internal sealed class SshShell : IShell
         _stream.Flush();
     }
 
-    /// <summary>Moves output out of SSH.NET's own buffer, so that there is no second copy of it.</summary>
+    /// <summary>
+    /// Moves output out of SSH.NET's own buffer, which has no limit, so that there is no second copy of
+    /// it. While ours is full this holds up the thread that reads from the host. Then the network's
+    /// buffers fill, and the host has to wait. SSH.NET's window does not do that: it grants the host more
+    /// room as soon as data arrives.
+    /// </summary>
     private void Drain()
     {
         lock (_draining)

@@ -67,8 +67,12 @@ export function openScreen(container: HTMLElement): Screen {
   }
 }
 
-/** WebGL is much faster. Without it, xterm.js draws with ordinary elements. */
+/**
+ * WebGL is much faster with a graphics card. Without one, Chromium emulates it on the processor, which
+ * is several times slower than the ordinary elements that xterm.js draws with otherwise.
+ */
 function drawWithWebgl(terminal: Terminal): void {
+  if (!hasFastWebgl()) return
   try {
     const webgl = new WebglAddon()
     webgl.onContextLoss(() => webgl.dispose())
@@ -76,6 +80,15 @@ function drawWithWebgl(terminal: Terminal): void {
   } catch (error) {
     console.warn('The terminal is drawn without WebGL:', error)
   }
+}
+
+function hasFastWebgl(): boolean {
+  const gl = document
+    .createElement('canvas')
+    .getContext('webgl2', { failIfMajorPerformanceCaveat: true })
+  // A page can have only a few contexts, so this one is given back.
+  gl?.getExtension('WEBGL_lose_context')?.loseContext()
+  return gl !== null
 }
 
 function tokensOf(element: HTMLElement): (name: string) => string {

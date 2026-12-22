@@ -1,6 +1,6 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 import { startOpenSshServer } from './opensshServer'
-import { launchThirl, readablePage } from './thirl'
+import { launchThirl, readablePage, signIn } from './thirl'
 
 test('connects with a password and runs a command, without a mouse', async () => {
   // Without a UTF-8 locale, the shell reads the bytes of ü as commands.
@@ -38,14 +38,3 @@ test('connects with a password and runs a command, without a mouse', async () =>
     await server.stop()
   }
 })
-
-/** Sends the address, accepts the key and answers with a password. */
-async function signIn(page: Page, password: string): Promise<void> {
-  await page.keyboard.press('Enter')
-  await expect(page.getByRole('dialog')).toContainText('SHA256:')
-  await page.keyboard.press('Tab')
-  await page.keyboard.press('Enter')
-  await expect(page.getByLabel(/^Password/)).toBeFocused()
-  await page.keyboard.type(password)
-  await page.keyboard.press('Enter')
-}

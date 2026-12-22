@@ -69,7 +69,8 @@ jobs:
         run: npx playwright install --only-shell chromium
       - name: Test the interface
         working-directory: src/desktop
-        run: npm test
+        # The verbose report names each skipped test.
+        run: npm test -- --reporter=verbose
 
       # Both halves together
       - name: Allow Chromium's sandbox

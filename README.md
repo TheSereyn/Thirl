@@ -20,6 +20,7 @@ The C# code, from the repository root:
 
 ```bash
 dotnet build
+dotnet format --verify-no-changes
 dotnet test
 ```
 

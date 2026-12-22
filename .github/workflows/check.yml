@@ -10,8 +10,9 @@ on:
 permissions: {}
 
 concurrency:
-  group: check-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # A new push to a pull request replaces the run before it. Each push to main keeps its own run.
+  group: check-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
 
 jobs:
   check:
@@ -83,4 +84,4 @@ jobs:
         run: xvfb-run --auto-servernum npm run test:app
       - name: Say what Windows did not run
         if: ${{ !cancelled() && runner.os == 'Windows' }}
-        run: echo "::notice title=Not run on Windows::The whole-app tests (src/desktop/e2e). The test steps above list each test they skipped, with the reason."
+        run: echo "::notice title=Not run on Windows::The whole-app tests (src/desktop/e2e), and the tests that need Linux. The two test steps name each test they skipped."

@@ -51,13 +51,15 @@ public sealed class FloodTests(OpenSshServer server)
     {
         await using var engine = new EngineClient();
         var session = await engine.ConnectAsync(server, cancellationToken);
-        await engine.WriteAsync(session, "stty -echo; yes 1234567 | head -n 1000000; echo la''st; exit\r", cancellationToken);
+        await engine.WriteAsync(session, "stty -echo; echo qui''et\r", cancellationToken);
+        await engine.ReadUntilAsync(session, "quiet\r\n", cancellationToken);
+        await engine.WriteAsync(session, "yes 1234567 | head -n 1000000; echo la''st; exit\r", cancellationToken);
         await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken);
 
         // Each line is seven digits, and the terminal of the host ends it with two characters.
         var read = await CountUntilAsync(engine, session, "last\r\n", cancellationToken);
 
-        await Assert.That(read).IsGreaterThanOrEqualTo(9_000_000);
+        await Assert.That(read).IsBetween(9_000_000 + "last\r\n".Length, 9_000_100);
         var ended = await engine.WaitForAsync(session, "ended", cancellationToken);
         await Assert.That(ended.GetProperty("reason").GetString()).IsEqualTo("closedByHost");
     }

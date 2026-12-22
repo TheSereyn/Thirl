@@ -14,7 +14,7 @@
     "postinstall": "install-electron",
     "test": "vitest run",
     "test:app": "playwright test",
-    "measure": "dotnet build ../Thirl.Engine -c Release && npm run build && THIRL_ENGINE_CONFIGURATION=Release playwright test --config playwright.measure.config.ts"
+    "measure": "dotnet build ../Thirl.Engine -c Release && npm run typecheck && electron-vite build --mode measure && playwright test --config playwright.measure.config.ts"
   },
   "devDependencies": {
     "@electron-toolkit/eslint-config-prettier": "^3.0.1",

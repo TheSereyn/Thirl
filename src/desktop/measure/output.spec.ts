@@ -11,6 +11,16 @@ const floodSize = 1024 ** 3
 const line =
   '\\e[2m2026-12-22T10:15:30Z\\e[0m \\e[32mINFO\\e[0m web-01 GET /api/items/4711 200 in 12 ms'
 
+/** What was measured, and its target. */
+interface Result {
+  name: string
+  value: number
+  atMost?: number
+  atLeast?: number
+  unit: string
+  detail: string
+}
+
 /** When keys were pressed, and when the terminal next drew something. Lives in the page. */
 interface Probe {
   pressedAt: number | undefined
@@ -25,7 +35,7 @@ declare global {
   }
 }
 
-test('stays responsive', async () => {
+test('a flood of output leaves the terminal responsive and the engine small', async () => {
   const folder = mkdtempSync(join(tmpdir(), 'thirl-measure-'))
   // The account on the host writes its times here.
   chmodSync(folder, 0o777)
@@ -43,60 +53,71 @@ test('stays responsive', async () => {
     await signIn(page, server.password)
     await expect(page.getByRole('button', { name: 'End session' })).toBeVisible()
 
+    // The flood comes first, so that its memory is compared with an engine that has done nothing yet.
+    const flood = await measureFlood(page, folder, engine)
     const echo = await measureEcho(page)
     const interrupts = await measureInterrupts(page, folder)
-    const flood = await measureFlood(page, folder, engine)
 
-    const rows: [string, string, string, boolean][] = [
-      [
-        'From a key press until xterm.js draws its echo, 95% of key presses',
-        'under 20 ms',
-        `${percentile(echo, 95).toFixed(1)} ms (median ${percentile(echo, 50).toFixed(1)}, worst ${percentile(echo, 100).toFixed(1)}, ${echo.length} keys)`,
-        percentile(echo, 95) < 20
-      ],
-      [
-        'Sustained output, 1 GB drawn',
-        'at least 10 MB/s',
-        `${flood.rate.toFixed(1)} MB/s`,
-        flood.rate >= 10
-      ],
-      [
-        'From Ctrl+C to its arrival at the host during a flood, worst',
-        'under 100 ms',
-        `${percentile(interrupts, 100).toFixed(1)} ms (median ${percentile(interrupts, 50).toFixed(1)}, ${interrupts.length} presses)`,
-        percentile(interrupts, 100) < 100
-      ],
-      [
-        "Growth of the engine's memory during the 1 GB flood, peak",
-        'under 100 MB',
-        `${flood.growth.toFixed(0)} MB (from ${flood.before.toFixed(0)} MB)`,
-        flood.growth < 100
-      ]
+    const results: Result[] = [
+      {
+        name: 'From a key press until xterm.js draws its echo, 95% of key presses',
+        value: percentile(echo, 95),
+        atMost: 20,
+        unit: 'ms',
+        detail: `median ${percentile(echo, 50).toFixed(1)}, worst ${percentile(echo, 100).toFixed(1)}, ${echo.length} keys`
+      },
+      {
+        name: 'Sustained output, 1 GB handled by the terminal',
+        value: flood.rate,
+        atLeast: 10,
+        unit: 'MB/s',
+        detail: 'from a local host'
+      },
+      {
+        name: 'From Ctrl+C until it reaches the host during a flood, worst',
+        value: percentile(interrupts, 100),
+        atMost: 100,
+        unit: 'ms',
+        detail: `median ${percentile(interrupts, 50).toFixed(1)}, ${interrupts.length} presses`
+      },
+      {
+        name: "Growth of the engine's memory during the 1 GB flood, peak",
+        value: flood.growth,
+        atMost: 100,
+        unit: 'MB',
+        detail: `from ${flood.before.toFixed(0)} MB when idle`
+      }
     ]
     const drawnBy = (await page.locator('.xterm-rows').count())
       ? 'elements, because there is no graphics card'
       : 'WebGL'
+    console.log(tableOf(results))
     console.log(
-      [
-        '',
-        '| Measurement | Target | Result | Met |',
-        '|---|---|---|---|',
-        ...rows.map(([name, target, result, met]) => {
-          return `| ${name} | ${target} | ${result} | ${met ? 'yes' : '**no**'} |`
-        }),
-        '',
-        `Processor: ${cpus()[0].model}, ${cpus().length} threads. Memory: ${(totalmem() / 1024 ** 3).toFixed(0)} GB.`,
-        `System: Linux ${release()}. Drawn with ${drawnBy}.`,
-        ''
-      ].join('\n')
+      `Processor: ${cpus()[0].model}, ${cpus().length} threads. Memory: ${(totalmem() / 1024 ** 3).toFixed(0)} GB.\n` +
+        `System: Linux ${release()}. Drawn with ${drawnBy}.\n`
     )
-    expect(rows.filter(([, , , met]) => !met).map(([name]) => name)).toEqual([])
+    expect(results.filter((result) => !isMet(result)).map(({ name }) => name)).toEqual([])
   } finally {
     await app.close()
     await server.stop()
     rmSync(folder, { recursive: true })
   }
 })
+
+function isMet({ value, atMost = Infinity, atLeast = -Infinity }: Result): boolean {
+  return value < atMost && value >= atLeast
+}
+
+function tableOf(results: Result[]): string {
+  const rows = results.map((result) => {
+    const { name, value, atMost, atLeast, unit, detail } = result
+    const target = atMost ? `under ${atMost} ${unit}` : `at least ${atLeast} ${unit}`
+    return `| ${name} | ${target} | ${value.toFixed(1)} ${unit} (${detail}) | ${isMet(result) ? 'yes' : '**no**'} |`
+  })
+  return ['', '| Measurement | Target | Result | Met |', '|---|---|---|---|', ...rows, ''].join(
+    '\n'
+  )
+}
 
 /** Runs in the page before the interface does. Notices keys, and what xterm.js draws. */
 function installProbe(): void {

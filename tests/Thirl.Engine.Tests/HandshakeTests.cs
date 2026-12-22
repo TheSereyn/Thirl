@@ -7,7 +7,7 @@ public sealed class HandshakeTests
     [Test]
     public async Task Hello_WithTheSameProtocolVersion_ReturnsTheEngineVersion(CancellationToken cancellationToken)
     {
-        using var engine = new EngineClient();
+        await using var engine = new EngineClient();
 
         var answer = await engine.CallAsync("engine/hello", new { protocolVersion = 1 }, cancellationToken);
 
@@ -20,7 +20,7 @@ public sealed class HandshakeTests
     [Arguments(2)]
     public async Task Hello_WithAnotherProtocolVersion_IsRefusedWithItsOwnCode(int version, CancellationToken cancellationToken)
     {
-        using var engine = new EngineClient();
+        await using var engine = new EngineClient();
 
         var error = await Assert.That(() => engine.CallAsync("engine/hello", new { protocolVersion = version }, cancellationToken))
             .Throws<RemoteInvocationException>();
@@ -31,7 +31,7 @@ public sealed class HandshakeTests
     [Test]
     public async Task Hello_WithoutAVersion_IsRefused(CancellationToken cancellationToken)
     {
-        using var engine = new EngineClient();
+        await using var engine = new EngineClient();
 
         await Assert.That(() => engine.CallAsync("engine/hello", new { }, cancellationToken)).Throws<RemoteRpcException>();
     }

@@ -6,6 +6,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Thirl.Contracts\Thirl.Contracts.csproj" />
+    <ProjectReference Include="..\Thirl.Sessions\Thirl.Sessions.csproj" />
+    <ProjectReference Include="..\Thirl.Ssh\Thirl.Ssh.csproj" />
   </ItemGroup>
 
   <ItemGroup>

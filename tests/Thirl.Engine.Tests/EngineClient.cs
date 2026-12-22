@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Text;
 using System.Text.Json;
 using Nerdbank.Streams;
 using StreamJsonRpc;
@@ -6,24 +7,102 @@ using StreamJsonRpc;
 namespace Thirl.Engine.Tests;
 
 /// <summary>Talks to an engine inside the test process, over a real message connection.</summary>
-internal sealed class EngineClient : IDisposable
+internal sealed class EngineClient : IAsyncDisposable
 {
-    private readonly JsonRpc _engine;
+    private readonly EngineConnection _engine;
     private readonly JsonRpc _client;
+    private readonly List<JsonElement> _changes = [];
+    private TaskCompletionSource _changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public EngineClient()
     {
         var (engineSide, clientSide) = FullDuplexStream.CreatePair();
-        _engine = EngineConnection.Create(engineSide, engineSide, new EngineApi());
-        _engine.StartListening();
-
+        _engine = EngineConnection.Open(engineSide, engineSide);
         _client = CreateClient(clientSide);
+        _client.AddLocalRpcMethod("session/changed", OnSessionChanged);
         _client.StartListening();
     }
 
     public Task<JsonElement> CallAsync(string method, object? request, CancellationToken cancellationToken)
     {
         return _client.InvokeWithParameterObjectAsync<JsonElement>(method, request, cancellationToken);
+    }
+
+    /// <summary>Asks for a session, and returns its id.</summary>
+    public async Task<string> OpenAsync(string address, CancellationToken cancellationToken, int columns = 80, int rows = 24)
+    {
+        var answer = await CallAsync("session/open", new { address, columns, rows }, cancellationToken);
+        return answer.GetProperty("sessionId").GetString() ?? "";
+    }
+
+    /// <summary>Signs in to a server, whatever its key is, and returns the id of the session.</summary>
+    public async Task<string> ConnectAsync(OpenSshServer server, CancellationToken cancellationToken, int columns = 80, int rows = 24)
+    {
+        var sessionId = await OpenAsync(server.Address, cancellationToken, columns, rows);
+        await WaitForAsync(sessionId, "awaitingHostKey", cancellationToken);
+        await CallAsync("session/answerHostKey", new { sessionId, accept = true }, cancellationToken);
+        await WaitForAsync(sessionId, "awaitingPassword", cancellationToken);
+        await CallAsync("session/answerPassword", new { sessionId, password = server.Password }, cancellationToken);
+        await WaitForAsync(sessionId, "connected", cancellationToken);
+        return sessionId;
+    }
+
+    /// <summary>Waits until the session is or has been in a state, and returns the change that announced it.</summary>
+    public async Task<JsonElement> WaitForAsync(string sessionId, string state, CancellationToken cancellationToken)
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(TimeSpan.FromSeconds(20));
+        while (true)
+        {
+            Task changed;
+            lock (_changes)
+            {
+                changed = _changed.Task;
+                var ofSession = _changes.Where(change => change.GetProperty("sessionId").GetString() == sessionId).ToList();
+                var found = ofSession.LastOrDefault(change => change.GetProperty("state").GetString() == state);
+                if (found.ValueKind != JsonValueKind.Undefined)
+                {
+                    return found;
+                }
+
+                if (ofSession.LastOrDefault() is { ValueKind: JsonValueKind.Object } last && last.GetProperty("state").GetString() == "ended")
+                {
+                    throw new InvalidOperationException($"The session ended before it was {state}: {last}");
+                }
+            }
+
+            await changed.WaitAsync(limit.Token);
+        }
+    }
+
+    public async Task WriteAsync(string sessionId, string text, CancellationToken cancellationToken)
+    {
+        await CallAsync("session/write", new { sessionId, data = Encoding.UTF8.GetBytes(text) }, cancellationToken);
+    }
+
+    /// <summary>Reads until the output holds a text, and returns everything it read.</summary>
+    public async Task<string> ReadUntilAsync(string sessionId, string expected, CancellationToken cancellationToken)
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(TimeSpan.FromSeconds(20));
+        var output = new List<byte>();
+        while (!Encoding.UTF8.GetString([.. output]).Contains(expected, StringComparison.Ordinal))
+        {
+            var batch = await CallAsync("session/readOutput", new { sessionId }, limit.Token);
+            output.AddRange(batch.GetProperty("data").GetBytesFromBase64());
+            if (batch.GetProperty("completed").GetBoolean())
+            {
+                throw new InvalidOperationException($"The output ended without '{expected}': {Encoding.UTF8.GetString([.. output])}");
+            }
+        }
+
+        return Encoding.UTF8.GetString([.. output]);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _client.Dispose();
+        await _engine.DisposeAsync();
     }
 
     [SuppressMessage("Reliability", "CA2000", Justification = "JsonRpc disposes the handler and its formatter.")]
@@ -36,9 +115,13 @@ internal sealed class EngineClient : IDisposable
         return new JsonRpc(new HeaderDelimitedMessageHandler(stream, stream, formatter));
     }
 
-    public void Dispose()
+    private void OnSessionChanged(string sessionId, string state, JsonElement? hostKey, string? keyExchange, string? reason)
     {
-        _client.Dispose();
-        _engine.Dispose();
+        lock (_changes)
+        {
+            _changes.Add(JsonSerializer.SerializeToElement(new { sessionId, state, hostKey, keyExchange, reason }));
+            _changed.TrySetResult();
+            _changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
     }
 }

@@ -5,8 +5,7 @@ await using var input = Console.OpenStandardInput();
 await using var output = Console.OpenStandardOutput();
 Console.SetOut(Console.Error);
 
-using var connection = EngineConnection.Create(output, input, new EngineApi());
-connection.StartListening();
+await using var connection = EngineConnection.Open(output, input);
 
 // Completes when the interface closes stdin, so the engine never outlives it.
 await connection.Completion;

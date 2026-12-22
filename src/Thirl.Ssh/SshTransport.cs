@@ -1,0 +1,73 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Net.Sockets;
+using Renci.SshNet;
+using Renci.SshNet.Common;
+using Thirl.Sessions;
+
+namespace Thirl.Ssh;
+
+/// <summary>Reaches hosts over SSH. The only module that knows SSH.NET.</summary>
+public sealed class SshTransport : ITransport
+{
+    private const string TerminalType = "xterm-256color";
+
+    /// <summary>For each step of connecting: reaching the host, agreeing on keys, and each answer.</summary>
+    private static readonly TimeSpan _stepLimit = TimeSpan.FromSeconds(20);
+
+    [SuppressMessage("Reliability", "CA2000", Justification = "The shell disposes the client, or this method does when there is none.")]
+    public async Task<IShell> OpenAsync(ConnectRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        // Ends the question to the user when the host stops waiting for the answer.
+        using var asking = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        using var password = new PasswordQuestion(request.Address.Username, () => WaitForAnswer(request.AskPasswordAsync(asking.Token)));
+        var connection = new ConnectionInfo(request.Address.Host, request.Address.Port, request.Address.Username, password)
+        {
+            Timeout = _stepLimit,
+        };
+        Algorithms.Restrict(connection);
+
+        var client = new SshClient(connection);
+        var refused = false;
+        client.HostKeyReceived += (_, offer) =>
+        {
+            offer.CanTrust = request.AcceptHostKey(HostKey.FromBytes(offer.HostKey));
+            refused = !offer.CanTrust;
+        };
+        client.ErrorOccurred += (_, _) => asking.Cancel();
+
+        // On a thread of its own, because SSH.NET blocks it once the host has answered.
+        var opening = Task.Run(() => OpenShellAsync(client, request.Size, cancellationToken), CancellationToken.None);
+        try
+        {
+            return await opening.WaitAsync(cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // SSH.NET notices late, or connects after all. Whatever it does, nothing stays open.
+            _ = opening.ContinueWith(_ => client.Dispose(), TaskScheduler.Default);
+            throw;
+        }
+        catch (Exception error) when (error is SshException or SocketException or OperationCanceledException or ObjectDisposedException)
+        {
+            client.Dispose();
+            throw refused
+                ? new HostKeyRefusedException("The host's key was not accepted.", error)
+                : new TransportException("The host could not be reached or refused to sign in.", error);
+        }
+    }
+
+    private static async Task<IShell> OpenShellAsync(SshClient client, TerminalSize size, CancellationToken cancellationToken)
+    {
+        await client.ConnectAsync(cancellationToken);
+        var stream = client.CreateShellStream(TerminalType, (uint)size.Columns, (uint)size.Rows, 0, 0, SshShell.StreamBufferSize);
+        return new SshShell(client, stream);
+    }
+
+    /// <summary>SSH.NET signs in with blocking calls, so this is the one place that waits for the user on a thread.</summary>
+    private static string WaitForAnswer(Task<string> answer)
+    {
+        return answer.GetAwaiter().GetResult();
+    }
+}

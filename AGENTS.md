@@ -1,13 +1,16 @@
-# {{PROJECT_NAME}}
+# Thirl
 
-{{DESCRIPTION}}
+Thirl is an open-source, dark-themed terminal client for SSH, serial console and Telnet on Windows and Linux. Keep many sessions open in tabs and split panes, organise saved connections in a searchable library, type once to broadcast to many hosts, and store credentials in an encrypted vault.
 
 ## Project profile
 
 `/setup` fills this section; update it when the stack or obligations change.
 
-- **Stack:** not recorded yet.
-- **Compliance frameworks:** not recorded yet. Apply only the compliance skills for frameworks listed here.
+- **Stack:** C# on .NET 11 for the business logic, in a separate process; Electron, React and TypeScript for the interface.
+- **App ID:** not decided yet. Choose it before the first package is built; it must not change after a release.
+- **Target platforms:** Windows and Linux
+- **Linux package formats:** AppImage
+- **Compliance frameworks:** None. Revisit GDPR if the app gains telemetry, crash reports, accounts or cloud sync.
 
 ## How we work
 
@@ -114,7 +117,7 @@ Single-context: one `GLOSSARY.md` and `docs/adr/` at the root, created when firs
 
 This template's stack is C# on .NET 11, in the template's dev container.
 
-- **Root namespace:** `{{NAMESPACE}}`
+- **Root namespace:** `Thirl`
 - Name projects after the product and its features, not after the layers (no `.Domain` or `.Application` projects by default).
 
 ### Build and test

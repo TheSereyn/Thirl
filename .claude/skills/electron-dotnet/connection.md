@@ -4,10 +4,10 @@ A working starting point for the `electron-dotnet` skill: every file that connec
 
 ## .NET host
 
-Contracts, in `src/{{NAMESPACE}}.Contracts`:
+Contracts, in `src/Thirl.Contracts`:
 
 ```csharp
-namespace {{NAMESPACE}}.Contracts;
+namespace Thirl.Contracts;
 
 public sealed record HelloRequest(int ProtocolVersion);
 
@@ -30,7 +30,7 @@ public static class Protocol
 `Program.cs`:
 
 ```csharp
-using {{NAMESPACE}}.Host;
+using Thirl.Host;
 
 // stdout carries the messages, so take it first and send any stray console output to stderr.
 await using var input = Console.OpenStandardInput();
@@ -51,7 +51,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using StreamJsonRpc;
 
-namespace {{NAMESPACE}}.Host;
+namespace Thirl.Host;
 
 internal static class HostConnection
 {
@@ -74,10 +74,10 @@ internal static class HostConnection
 `HostApi.cs`:
 
 ```csharp
-using {{NAMESPACE}}.Contracts;
+using Thirl.Contracts;
 using StreamJsonRpc;
 
-namespace {{NAMESPACE}}.Host;
+namespace Thirl.Host;
 
 internal sealed class HostApi
 {
@@ -284,10 +284,10 @@ import { assertTrustedSender, createWindow, secureSession } from './window'
 const HOST_UNAVAILABLE = -1
 
 function hostPath(): string {
-  const name = process.platform === 'win32' ? '{{NAMESPACE}}.Host.exe' : '{{NAMESPACE}}.Host'
+  const name = process.platform === 'win32' ? 'Thirl.Host.exe' : 'Thirl.Host'
   return app.isPackaged
     ? join(process.resourcesPath, 'host', name)
-    : join(app.getAppPath(), '../{{NAMESPACE}}.Host/bin/Debug/net11.0', name)
+    : join(app.getAppPath(), '../Thirl.Host/bin/Debug/net11.0', name)
 }
 
 const host = new Host(hostPath(), (state) => {

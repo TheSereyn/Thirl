@@ -12,13 +12,13 @@ This project tests with **TUnit** on **Microsoft Testing Platform (MTP)**, run n
 - Test projects are console apps (`<OutputType>Exe</OutputType>`) that reference the `TUnit` package. Its version lives in `Directory.Packages.props`.
 - Leave out `Microsoft.NET.Test.Sdk` and `coverlet.*`: both break TUnit discovery or coverage. Coverage and TRX reports come with the `TUnit` package.
 - `global.json` sets `"test": { "runner": "Microsoft.Testing.Platform" }`, so `dotnet test` runs MTP directly. `TestingPlatformDotnetTestSupport` is not needed, and MTP flags go straight after `dotnet test` with no `--` separator.
-- `dotnet new install TUnit.Templates` then `dotnet new TUnit -n {{PROJECT_NAME}}.Tests` scaffolds a project; delete the sample tests it generates.
+- `dotnet new install TUnit.Templates` then `dotnet new TUnit -n Thirl.Tests` scaffolds a project; delete the sample tests it generates.
 
 ## Running tests
 
 ```bash
 dotnet test                                            # everything
-dotnet test tests/{{PROJECT_NAME}}.Tests/              # one project
+dotnet test tests/Thirl.Tests/              # one project
 dotnet test --treenode-filter "/*/*/OrderTests/*"      # one class: /Assembly/Namespace/Class/Test
 dotnet test --treenode-filter "/*/*/*/*[Category=Smoke]"
 dotnet test -c Release --report-trx --coverage         # CI: TRX report and coverage

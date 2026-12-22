@@ -32,11 +32,11 @@ cd desktop && npm install
 From the repository root:
 
 ```bash
-dotnet new console -n {{NAMESPACE}}.Host -o src/{{NAMESPACE}}.Host
-dotnet new classlib -n {{NAMESPACE}}.Contracts -o src/{{NAMESPACE}}.Contracts
-dotnet add src/{{NAMESPACE}}.Host reference src/{{NAMESPACE}}.Contracts
-dotnet add src/{{NAMESPACE}}.Host package StreamJsonRpc
-dotnet sln add --include-references false src/{{NAMESPACE}}.Host src/{{NAMESPACE}}.Contracts
+dotnet new console -n Thirl.Host -o src/Thirl.Host
+dotnet new classlib -n Thirl.Contracts -o src/Thirl.Contracts
+dotnet add src/Thirl.Host reference src/Thirl.Contracts
+dotnet add src/Thirl.Host package StreamJsonRpc
+dotnet sln add --include-references false src/Thirl.Host src/Thirl.Contracts
 ```
 
 Without `--include-references false`, `dotnet sln add` also adds the projects that a project references, and fails when one is already in the solution. Use it for test projects too.
@@ -136,7 +136,7 @@ The producer awaits `_output.Writer.WriteAsync`, which waits while the channel i
 
 ## Add a message
 
-1. Add the request and response records to `{{NAMESPACE}}.Contracts`.
+1. Add the request and response records to `Thirl.Contracts`.
 2. Add a method with `[JsonRpcMethod("feature/action", UseSingleObjectParameterDeserialization = true)]` to the host. It validates the request and calls the feature. The rules stay in the feature project.
 3. Add its type and a parser to `src/shared/messages.ts`, then the call in the main process, behind an `ipcMain.handle` that checks the sender, validates what the renderer sent, and parses what the host returned.
 4. Add one function to the preload API.

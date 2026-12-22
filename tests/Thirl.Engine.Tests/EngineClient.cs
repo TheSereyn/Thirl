@@ -75,6 +75,13 @@ internal sealed class EngineClient : IAsyncDisposable
         }
     }
 
+    /// <summary>Makes a call that the engine must refuse, and returns the code of the refusal.</summary>
+    public async Task<int> RefusalAsync(string method, object request, CancellationToken cancellationToken)
+    {
+        var error = await Assert.That(() => CallAsync(method, request, cancellationToken)).Throws<RemoteRpcException>();
+        return (int)(error?.ErrorCode ?? 0);
+    }
+
     public async Task WriteAsync(string sessionId, string text, CancellationToken cancellationToken)
     {
         await CallAsync("session/write", new { sessionId, data = Encoding.UTF8.GetBytes(text) }, cancellationToken);

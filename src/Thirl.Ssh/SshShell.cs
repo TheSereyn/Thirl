@@ -47,19 +47,22 @@ internal sealed class SshShell : IShell
 
     public async Task WriteAsync(ReadOnlyMemory<byte> input, CancellationToken cancellationToken)
     {
-        // One at a time and in order. SSH.NET blocks while the host is not reading.
-        await _writing.WaitAsync(cancellationToken);
         try
         {
-            await Task.Run(() => Send(input.Span), cancellationToken);
+            // One at a time and in order. SSH.NET blocks while the host is not reading.
+            await _writing.WaitAsync(cancellationToken);
+            try
+            {
+                await Task.Run(() => Send(input.Span), cancellationToken);
+            }
+            finally
+            {
+                _writing.Release();
+            }
         }
         catch (Exception error) when (error is ObjectDisposedException or SshException)
         {
             throw new WrongStateException("The shell has ended.", error);
-        }
-        finally
-        {
-            _writing.Release();
         }
     }
 

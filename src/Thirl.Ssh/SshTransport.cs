@@ -45,7 +45,9 @@ public sealed class SshTransport : ITransport
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            // SSH.NET notices late, or connects after all. Whatever it does, nothing stays open.
+            // SSH.NET notices late, or connects after all. Whatever it does, nothing stays open. The
+            // question is cancelled here, because leaving this method can come before the link does it.
+            await asking.CancelAsync();
             _ = opening.ContinueWith(_ => client.Dispose(), TaskScheduler.Default);
             throw;
         }

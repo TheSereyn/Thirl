@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 using TUnit.Core.Interfaces;
@@ -11,6 +12,7 @@ namespace Thirl.Engine.Tests;
 public class OpenSshServer : IAsyncInitializer, IAsyncDisposable
 {
     private readonly string[] _arguments;
+    private readonly ConcurrentQueue<string> _log = [];
     private Process? _process;
 
     public OpenSshServer()
@@ -29,6 +31,9 @@ public class OpenSshServer : IAsyncInitializer, IAsyncDisposable
 
     public string Password { get; private set; } = "";
 
+    /// <summary>What the server logged, at the level DEBUG1. It names every attempt to sign in.</summary>
+    public string Log => string.Join('\n', _log);
+
     public string Address => $"{User}@127.0.0.1:{Port}";
 
     /// <summary>Starts a server for one test. The arguments are those of tests/openssh-server/run.sh.</summary>
@@ -46,13 +51,17 @@ public class OpenSshServer : IAsyncInitializer, IAsyncDisposable
         {
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
+            RedirectStandardError = true,
             UseShellExecute = false,
         }) ?? throw new InvalidOperationException("The OpenSSH server did not start.");
+
+        _process.ErrorDataReceived += (_, line) => _log.Enqueue(line.Data ?? "");
+        _process.BeginErrorReadLine();
 
         var answer = await _process.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(30));
         if (answer?.Split(' ') is not ["ready", var port, var user, var password])
         {
-            throw new InvalidOperationException($"The OpenSSH server did not start. It said: {answer}");
+            throw new InvalidOperationException($"The OpenSSH server did not start. It said: {answer}\n{Log}");
         }
 
         Port = int.Parse(port, CultureInfo.InvariantCulture);

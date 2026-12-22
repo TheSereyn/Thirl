@@ -4,6 +4,7 @@
 # Usage: sudo run.sh [--port PORT] [--option 'Keyword value']... [--host-key TYPE]...
 #
 # Prints one line once the server answers:   ready PORT USER PASSWORD
+# The server's own log goes to stderr.
 # Runs until its input closes, then removes the account, the keys and the processes. So
 # nothing is left behind when the test that started it crashes.
 #
@@ -32,7 +33,11 @@ server=''
 
 cleanup() {
   trap - EXIT
-  [[ -z $server ]] || kill "$server" 2>/dev/null || true
+  if [[ -n $server ]]; then
+    # Its children too. A connection that has not signed in outlives the server.
+    pkill -KILL -f "^sshd-(session|auth): $user" 2>/dev/null || true
+    kill "$server" 2>/dev/null || true
+  fi
   pkill -KILL -u "$user" 2>/dev/null || true
   # userdel refuses while a process of the user is still ending.
   for _ in {1..20}; do
@@ -61,6 +66,7 @@ echo '. ~/.bashrc' >"/home/$user/.bash_profile"
   echo "ListenAddress 127.0.0.1"
   echo "ListenAddress ::1"
   echo "PidFile none"
+  echo "LogLevel DEBUG1"
   echo "AllowUsers $user"
   echo "PasswordAuthentication yes"
   echo "KbdInteractiveAuthentication no"
@@ -68,6 +74,8 @@ echo '. ~/.bashrc' >"/home/$user/.bash_profile"
   echo "PrintMotd no"
   echo "StrictModes no"
   echo "MaxStartups 100"
+  # The tests drop many connections before signing in, all from one address.
+  echo "PerSourcePenalties no"
 } >"$folder/sshd_config"
 
 mkdir -p /run/sshd
@@ -76,7 +84,7 @@ answers() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
 for _ in {1..20}; do
   chosen="${port:-$((20000 + RANDOM % 12000))}"
   if [[ -n $port ]] || ! answers "$chosen"; then
-    /usr/sbin/sshd -D -e -p "$chosen" -f "$folder/sshd_config" 2>"$folder/log" </dev/null &
+    /usr/sbin/sshd -D -e -p "$chosen" -f "$folder/sshd_config" </dev/null &
     server=$!
     for _ in {1..50}; do
       kill -0 "$server" 2>/dev/null || break
@@ -89,6 +97,5 @@ for _ in {1..20}; do
     done
   fi
 done
-echo 'sshd did not start:' >&2
-cat "$folder/log" >&2
+echo 'sshd did not start' >&2
 exit 1

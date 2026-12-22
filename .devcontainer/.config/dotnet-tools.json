@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "isRoot": true,
+  "tools": {
+    "nuget.mcp.server": {
+      "version": "1.4.23",
+      "commands": ["nuget-mcp-server"],
+      "rollForward": false
+    }
+  }
+}

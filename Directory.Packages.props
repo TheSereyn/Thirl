@@ -1,0 +1,19 @@
+<Project>
+  <!--
+    Central Package Management (CPM) — prevents individual projects from pulling
+    arbitrary package versions. Add shared package versions here. Projects reference
+    packages without a Version attribute.
+
+    See: https://learn.microsoft.com/en-us/nuget/consume-packages/central-package-management
+  -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Add shared package versions here as the project grows. Example:
+    <PackageVersion Include="Microsoft.Extensions.Hosting" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.Extensions.Http" Version="11.0.1" />
+    -->
+  </ItemGroup>
+</Project>

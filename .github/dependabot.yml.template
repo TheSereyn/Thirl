@@ -1,0 +1,84 @@
+# Rename this file to dependabot.yml to turn on weekly version updates.
+# Labels are left at Dependabot's defaults, which it creates in the repository.
+version: 2
+
+multi-ecosystem-groups:
+  # The SDK image and global.json must move together: the global.json pin must
+  # never be ahead of the SDK in the dev container.
+  dotnet:
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    commit-message:
+      prefix: "chore(deps)"
+
+updates:
+  # Both FROM lines in the Dockerfile: the .NET SDK and the dev container image
+  - package-ecosystem: "docker"
+    directory: "/.devcontainer"
+    patterns: ["*"]
+    multi-ecosystem-group: "dotnet"
+    ignore:
+      # A new .NET major is a deliberate upgrade
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+
+  # global.json
+  - package-ecosystem: "dotnet-sdk"
+    directory: "/"
+    patterns: ["*"]
+    multi-ecosystem-group: "dotnet"
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+
+  # Finds nothing until you add a workflow
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      actions:
+        update-types: ["minor", "patch"]
+
+  # Dev container features
+  - package-ecosystem: "devcontainers"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      features:
+        update-types: ["minor", "patch"]
+
+  # Project packages, found through a solution or project in the root, and
+  # .devcontainer/.config/dotnet-tools.json
+  - package-ecosystem: "nuget"
+    directories:
+      - "/"
+      - "/.devcontainer"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      nuget:
+        update-types: ["minor", "patch"]
+
+  # .devcontainer/package.json
+  - package-ecosystem: "npm"
+    directory: "/.devcontainer"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      npm-tools:
+        update-types: ["minor", "patch"]

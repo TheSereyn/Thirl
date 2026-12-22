@@ -1,0 +1,9 @@
+{
+  "name": "devcontainer-tools",
+  "description": "Dev container tools. post-create.sh reads the versions from here and installs them globally.",
+  "private": true,
+  "dependencies": {
+    "@playwright/cli": "0.1.27",
+    "playwright": "1.66.1"
+  }
+}

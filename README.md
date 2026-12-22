@@ -41,6 +41,8 @@ npm run test:app                                             # with a display
 ELECTRON_DISABLE_SANDBOX=1 xvfb-run -a npm run test:app      # in the dev container
 ```
 
+Every pull request runs these checks on Windows and Linux ([check.yml](.github/workflows/check.yml)). The whole-app tests run on Linux only.
+
 ### Run
 
 Build the engine, then start the app:

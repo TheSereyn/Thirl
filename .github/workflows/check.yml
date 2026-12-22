@@ -1,0 +1,85 @@
+name: Check
+
+on:
+  # Every pull request, whatever its base, so that stacked ones are checked too.
+  pull_request:
+  push:
+    branches: [main]
+
+# Nothing by default. The job below gets only what it needs.
+permissions: {}
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    name: ${{ matrix.name }}
+    strategy:
+      # A failure on one system says nothing about the other.
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux
+            os: ubuntu-26.04
+          - name: Windows
+            os: windows-2025
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.15.1
+
+      # The C# half. Warnings are errors (Directory.Build.props).
+      - name: Build the engine
+        run: dotnet build
+      - name: Check the C# format
+        run: dotnet format --verify-no-changes --no-restore
+      - name: Test the engine
+        run: dotnet test --no-build
+
+      # The interface half
+      - name: Install the interface's packages
+        working-directory: src/desktop
+        run: npm ci
+      - name: Lint the interface
+        working-directory: src/desktop
+        run: npm run lint
+      - name: Type check and build the interface
+        working-directory: src/desktop
+        run: npm run build
+      - name: Install the browser for the interface tests
+        working-directory: src/desktop
+        run: npx playwright install --only-shell chromium
+      - name: Test the interface
+        working-directory: src/desktop
+        run: npm test
+
+      # Both halves together
+      - name: Allow Chromium's sandbox
+        if: runner.os == 'Linux'
+        # Ubuntu blocks the namespaces it uses. Users run with the sandbox on, so the test does too.
+        run: sudo sysctl --write kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Test the whole app
+        if: runner.os == 'Linux'
+        working-directory: src/desktop
+        run: xvfb-run --auto-servernum npm run test:app
+      - name: Say what Windows did not run
+        if: runner.os == 'Windows'
+        run: echo "::notice title=Not run on Windows::The whole-app tests (src/desktop/e2e). The test steps above list each test they skipped, with the reason."

@@ -32,7 +32,7 @@ updates:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
 
-  # Finds nothing until you add a workflow
+  # .github/workflows
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:

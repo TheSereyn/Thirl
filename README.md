@@ -54,7 +54,7 @@ src/
 │       ├── main/           # Windows, app lifecycle, the .NET process
 │       ├── preload/        # The small, typed API the interface can call
 │       └── renderer/       # React interface
-├── Thirl.Host/             # .NET process: message handling, composition root
+├── Thirl.Engine/           # .NET process: message handling, composition root
 ├── Thirl.<Feature>/        # One per feature: business rules and use cases, no infrastructure
 └── Thirl.Contracts/        # Records exchanged with the interface
 tests/

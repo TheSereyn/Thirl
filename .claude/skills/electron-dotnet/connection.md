@@ -30,7 +30,7 @@ public static class Protocol
 `Program.cs`:
 
 ```csharp
-using Thirl.Host;
+using Thirl.Engine;
 
 // stdout carries the messages, so take it first and send any stray console output to stderr.
 await using var input = Console.OpenStandardInput();
@@ -51,7 +51,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using StreamJsonRpc;
 
-namespace Thirl.Host;
+namespace Thirl.Engine;
 
 internal static class HostConnection
 {
@@ -77,7 +77,7 @@ internal static class HostConnection
 using Thirl.Contracts;
 using StreamJsonRpc;
 
-namespace Thirl.Host;
+namespace Thirl.Engine;
 
 internal sealed class HostApi
 {
@@ -284,10 +284,10 @@ import { assertTrustedSender, createWindow, secureSession } from './window'
 const HOST_UNAVAILABLE = -1
 
 function hostPath(): string {
-  const name = process.platform === 'win32' ? 'Thirl.Host.exe' : 'Thirl.Host'
+  const name = process.platform === 'win32' ? 'Thirl.Engine.exe' : 'Thirl.Engine'
   return app.isPackaged
     ? join(process.resourcesPath, 'host', name)
-    : join(app.getAppPath(), '../Thirl.Host/bin/Debug/net11.0', name)
+    : join(app.getAppPath(), '../Thirl.Engine/bin/Debug/net11.0', name)
 }
 
 const host = new Host(hostPath(), (state) => {

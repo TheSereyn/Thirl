@@ -1,0 +1,84 @@
+# Thirl
+
+A terminal client that keeps many SSH, serial and Telnet sessions open in one window, organises saved connections, and types to several sessions at once.
+
+## Language
+
+### Connecting
+
+**Host**:
+A remote machine or device that Thirl connects to.
+_Avoid_: Server, target; also never the .NET process
+
+**Connection**:
+A saved entry in the library that says how to reach one host over SSH or Telnet, or one serial port.
+_Avoid_: Profile, host, bookmark, saved session
+
+**Library**:
+All of the user's connections, with their folders, tags and broadcast groups.
+_Avoid_: Connection store, address book
+
+**Folder**:
+A place in the library that holds connections and other folders.
+_Avoid_: Group
+
+**Quick connect**:
+Opening a session from a typed address, without saving a connection.
+
+### Working
+
+**Session**:
+One live link to a host or serial port. It can start from a connection or a quick connect, and one connection can have several sessions.
+_Avoid_: Connection, terminal, shell
+
+**Pane**:
+The part of a tab that shows one session.
+_Avoid_: Split, window
+
+**Tab**:
+One or more panes shown together.
+
+### Broadcast
+
+**Broadcast**:
+Sending what the user types in one session to every receiving session.
+_Avoid_: Multi-exec, command job
+
+**Receiving session**:
+A session that currently gets the broadcast input. A session that drops stops receiving until the user adds it back.
+_Avoid_: Target, member
+
+**Broadcast group**:
+A saved set of connections that can be ticked together for a broadcast.
+_Avoid_: Named group, saved group, folder
+
+### Protecting
+
+**Vault**:
+The encrypted store of the user's saved secrets: passwords, private keys and key passphrases. It does not hold the library. Creating one is optional until the user saves a secret.
+_Avoid_: Keychain, credential store
+
+**Master password**:
+The password that unlocks the vault. It cannot be recovered.
+
+**Launch screen**:
+The password screen shown each time Thirl starts. It offers to unlock the vault, create a new one, or continue without it.
+
+**Lock screen**:
+The password screen that hides every session while Thirl is locked. It offers to unlock the vault or continue without it, but not to create one.
+
+**Locked**:
+The state in which the vault is closed and the lock screen hides every session. The sessions keep running and are shown again after unlocking.
+
+**Continue without the vault**:
+Leaving a password screen without unlocking. From the lock screen it ends every running session, after the user confirms. Saved secrets stay unavailable until the vault is unlocked.
+
+**Backup**:
+One encrypted file that holds the library and the vault, protected by the master password, or by a password chosen for the file when there is no vault.
+_Avoid_: Export, vault copy
+
+### Inside the app
+
+**Engine**:
+The part of Thirl that holds every session, the library and the vault, separate from the interface.
+_Avoid_: Host, sidecar, backend

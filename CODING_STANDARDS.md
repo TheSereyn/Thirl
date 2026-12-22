@@ -79,7 +79,7 @@ Ceremony scales with the project. A small project can call a service directly, o
 - Function components and hooks. Keep components small, and move anything beyond display state into a hook or behind the preload API.
 - Every call to the .NET process has a loading, a failure and a result state in the interface.
 - Clean up in effects: a listener or subscription that an effect adds, its cleanup removes.
-- Styles use design tokens, CUBE CSS and CSS Modules, and the theme follows the operating system unless the user picks one (the `css-design-system` skill and its `react.md`).
+- Styles use design tokens, CUBE CSS and CSS Modules. Version 1 is dark only, which replaces the theme rules in the `css-design-system` skill and its `react.md`.
 
 ### Tests
 
@@ -88,5 +88,5 @@ Ceremony scales with the project. A small project can call a service directly, o
 
 ### Exceptions to the .NET section
 
-- **Logging:** the host writes nothing to stdout, because stdout carries the messages to the interface. Send logs to stderr or a file in the user's app data folder, and configure any console logger to use stderr. Never use `Console.WriteLine` in the host or in anything it calls.
+- **Logging:** the engine writes nothing to stdout, because stdout carries the messages to the interface. Send logs to stderr or a file in the user's app data folder, and configure any console logger to use stderr. Never use `Console.WriteLine` in the engine or in anything it calls.
 - **Observability:** nothing leaves the user's machine until the user agrees. Leave the OTLP exporter unregistered by default, ask in the app, and respect a later change of mind. Local logs and traces for the developer are fine.

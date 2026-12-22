@@ -32,11 +32,11 @@ cd desktop && npm install
 From the repository root:
 
 ```bash
-dotnet new console -n Thirl.Host -o src/Thirl.Host
+dotnet new console -n Thirl.Engine -o src/Thirl.Engine
 dotnet new classlib -n Thirl.Contracts -o src/Thirl.Contracts
-dotnet add src/Thirl.Host reference src/Thirl.Contracts
-dotnet add src/Thirl.Host package StreamJsonRpc
-dotnet sln add --include-references false src/Thirl.Host src/Thirl.Contracts
+dotnet add src/Thirl.Engine reference src/Thirl.Contracts
+dotnet add src/Thirl.Engine package StreamJsonRpc
+dotnet sln add --include-references false src/Thirl.Engine src/Thirl.Contracts
 ```
 
 Without `--include-references false`, `dotnet sln add` also adds the projects that a project references, and fails when one is already in the solution. Use it for test projects too.

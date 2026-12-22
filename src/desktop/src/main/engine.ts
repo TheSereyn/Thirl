@@ -1,6 +1,7 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import {
   createMessageConnection,
+  ErrorCodes,
   ResponseError,
   StreamMessageReader,
   StreamMessageWriter,
@@ -12,6 +13,13 @@ import type { EngineFailure, EngineStatus } from '../shared/engineStatus'
 const PROTOCOL_VERSION = 1
 const START_TIMEOUT = 10_000
 const STOP_TIMEOUT = 3_000
+
+/** Errors that vscode-jsonrpc makes itself, when the engine has gone. */
+const connectionErrors: number[] = [
+  ErrorCodes.MessageWriteError,
+  ErrorCodes.PendingResponseRejected,
+  ErrorCodes.ConnectionInactive
+]
 
 export interface EngineOptions {
   path: string
@@ -103,9 +111,9 @@ export class Engine {
     })
     const hello = connection
       .sendRequest('engine/hello', { protocolVersion: PROTOCOL_VERSION })
-      .then(parseHello, (error: unknown) => {
+      .then(engineVersionFrom, (error: unknown) => {
         // Any engine of the same version answers this call, so a refusal is a mismatch.
-        if (error instanceof ResponseError) {
+        if (error instanceof ResponseError && !connectionErrors.includes(error.code)) {
           throw new StartError('version-mismatch', error.message)
         }
         // The connection closed. The exit or error event says why.
@@ -125,7 +133,7 @@ export class Engine {
   }
 }
 
-function parseHello(answer: unknown): string {
+function engineVersionFrom(answer: unknown): string {
   if (
     typeof answer === 'object' &&
     answer !== null &&

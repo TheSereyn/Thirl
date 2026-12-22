@@ -78,6 +78,20 @@ test('an engine that exits at once has stopped', async () => {
   expect(engine.status).toEqual({ state: 'failed', reason: 'stopped' })
 })
 
+// It can end before or after the handshake is written, so one try proves little.
+test.skipIf(process.platform === 'win32')(
+  'an engine that ends first is not a mismatch',
+  async () => {
+    const tries = Array.from({ length: 30 }, () => create({ path: '/bin/true' }).engine)
+
+    await Promise.all(tries.map((engine) => engine.start()))
+
+    expect(new Set(tries.map((engine) => JSON.stringify(engine.status)))).toEqual(
+      new Set([JSON.stringify({ state: 'failed', reason: 'stopped' })])
+    )
+  }
+)
+
 test('an engine that exits later is reported as stopped', async () => {
   const { engine } = create(standIn(`${answer}; setTimeout(() => process.exit(1), 100)`))
 

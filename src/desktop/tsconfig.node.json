@@ -1,6 +1,12 @@
 {
   "extends": "@electron-toolkit/tsconfig/tsconfig.node.json",
-  "include": ["*.config.ts", "*.config.mts", "src/main/**/*", "src/preload/**/*", "src/shared/**/*"],
+  "include": [
+    "*.config.ts",
+    "*.config.mts",
+    "src/main/**/*",
+    "src/preload/**/*",
+    "src/shared/**/*"
+  ],
   "exclude": ["**/*.test.ts"],
   "compilerOptions": {
     "noImplicitAny": true,

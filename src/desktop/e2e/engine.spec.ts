@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { enginesOf, isRunning, launchThirl } from './thirl'
 
-test('opens a dark window that reaches the engine, and leaves no engine behind', async () => {
+test('opens a window that reaches the engine, and leaves no engine behind', async () => {
   const app = await launchThirl()
   const window = await app.firstWindow()
 

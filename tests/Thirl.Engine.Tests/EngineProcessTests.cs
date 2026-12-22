@@ -17,7 +17,7 @@ public sealed class EngineProcessTests
     }
 
     [Test]
-    public async Task Engine_AnswersTheHandshakeOnStdoutOnly(CancellationToken cancellationToken)
+    public async Task Engine_WhenGreeted_WritesOnlyMessagesToStdout(CancellationToken cancellationToken)
     {
         using var engine = StartEngine();
         const string Hello = /*lang=json,strict*/ """{"jsonrpc":"2.0","id":1,"method":"engine/hello","params":{"protocolVersion":1}}""";

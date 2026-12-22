@@ -1,3 +1,4 @@
+import { PrimaryButton } from '../controls/PrimaryButton'
 import type { HostKey } from '../../../shared/session'
 import styles from './HostKeyPrompt.module.css'
 import { Prompt } from './Prompt'
@@ -14,11 +15,7 @@ export function HostKeyPrompt(props: HostKeyPromptProps): React.JSX.Element {
   return (
     <Prompt
       title="Is this the right host?"
-      actions={
-        <button className="button" data-variant="primary">
-          Connect
-        </button>
-      }
+      actions={<PrimaryButton>Connect</PrimaryButton>}
       onSubmit={() => onAnswer(true)}
       onCancel={() => onAnswer(false)}
     >

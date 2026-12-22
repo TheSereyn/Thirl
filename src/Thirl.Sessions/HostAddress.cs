@@ -4,10 +4,23 @@ using System.Globalization;
 namespace Thirl.Sessions;
 
 /// <summary>Where to connect, and as whom.</summary>
-public sealed record HostAddress(string Username, string Host, int Port)
+public sealed record HostAddress
 {
     private const int DefaultPort = 22;
     private const int MaxLength = 512;
+
+    private HostAddress(string username, string host, int port)
+    {
+        Username = username;
+        Host = host;
+        Port = port;
+    }
+
+    public string Username { get; }
+
+    public string Host { get; }
+
+    public int Port { get; }
 
     /// <summary>Reads an address such as <c>deploy@web-01</c> or <c>deploy@web-01:2222</c>.</summary>
     public static bool TryParse(string text, [NotNullWhen(true)] out HostAddress? address)

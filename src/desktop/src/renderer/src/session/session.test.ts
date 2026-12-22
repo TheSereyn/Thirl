@@ -93,6 +93,9 @@ test('sends the password from a masked field, and does not keep it', async () =>
   await page.getByRole('status').getByText('Connecting').waitFor()
   expect(await page.evaluate(() => document.documentElement.outerHTML)).not.toContain('s3cret')
   expect(await page.locator('input[type=password]').count()).toBe(0)
+
+  await change(page, { state: 'awaitingPassword' })
+  expect(await field.inputValue()).toBe('')
 })
 
 test('shows a character that was split between two batches', async () => {

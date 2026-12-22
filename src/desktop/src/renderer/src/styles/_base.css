@@ -25,7 +25,7 @@ h2 {
 }
 
 input,
-.button {
+button {
     padding: var(--space-2xs) var(--space-sm);
     border: var(--border-width) solid var(--color-border);
     border-radius: var(--radius-sm);
@@ -38,14 +38,8 @@ input::placeholder {
     color: var(--color-text-muted);
 }
 
-.button[data-variant='primary'] {
-    border-color: var(--color-primary);
-    background-color: var(--color-primary);
-    color: var(--color-on-primary);
-}
-
-.button:disabled {
-    opacity: 0.5;
+button:disabled {
+    opacity: var(--opacity-disabled);
 }
 
 :focus-visible {

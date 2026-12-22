@@ -1,3 +1,4 @@
+import { PrimaryButton } from '../controls/PrimaryButton'
 import { useRef } from 'react'
 import { Prompt } from './Prompt'
 
@@ -22,11 +23,7 @@ export function PasswordPrompt(props: PasswordPromptProps): React.JSX.Element {
   return (
     <Prompt
       title="Sign in"
-      actions={
-        <button className="button" data-variant="primary">
-          Sign in
-        </button>
-      }
+      actions={<PrimaryButton>Sign in</PrimaryButton>}
       onSubmit={submit}
       onCancel={onCancel}
     >

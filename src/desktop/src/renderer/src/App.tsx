@@ -27,9 +27,7 @@ export function App(): React.JSX.Element {
         {live ? (
           <>
             <span className={styles.state}>{describeState(address, status)}</span>
-            <button className="button" onClick={end}>
-              {status.state === 'connected' ? 'End session' : 'Cancel'}
-            </button>
+            <button onClick={end}>{status.state === 'connected' ? 'End session' : 'Cancel'}</button>
           </>
         ) : (
           <QuickConnect

@@ -21,7 +21,7 @@ export function openScreen(container: HTMLElement): Screen {
   const token = tokensOf(container)
   const terminal = new Terminal({
     fontFamily: token('--font-family-mono'),
-    fontSize: Number.parseFloat(token('--terminal-font-size')),
+    fontSize: Number.parseFloat(token('--font-size-terminal')),
     theme: {
       background: token('--color-surface'),
       foreground: token('--color-text'),

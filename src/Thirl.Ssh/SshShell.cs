@@ -18,7 +18,10 @@ internal sealed class SshShell : IShell
     private readonly TaskCompletionSource<EndReason> _ended = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private bool _disposed;
 
-    public SshShell(SshClient client, ShellStream stream)
+    /// <param name="client">The connection, which the shell disposes.</param>
+    /// <param name="stream">The shell's input and output, which the shell disposes.</param>
+    /// <param name="lost">Cancelled when the connection is lost.</param>
+    public SshShell(SshClient client, ShellStream stream, CancellationToken lost)
     {
         _client = client;
         _stream = stream;
@@ -26,13 +29,13 @@ internal sealed class SshShell : IShell
 
         _stream.DataReceived += (_, _) => Drain();
         _stream.Closed += (_, _) => End(EndReason.ClosedByHost);
-        _client.ErrorOccurred += (_, _) => End(EndReason.ConnectionLost);
+        lost.Register(() => End(EndReason.ConnectionLost));
 
-        // For what arrived before we listened.
-        _ = Task.Run(Drain);
-        if (!_client.IsConnected)
+        // For what happened before we listened.
+        _ = Task.Run(Drain, CancellationToken.None);
+        if (!_stream.CanWrite)
         {
-            End(EndReason.ConnectionLost);
+            End(EndReason.ClosedByHost);
         }
     }
 

@@ -47,7 +47,7 @@ export function Prompt(props: PromptProps): React.JSX.Element {
       </div>
       <div className="cluster">
         {actions}
-        <button type="button" className="button" onClick={onCancel}>
+        <button type="button" onClick={onCancel}>
           Cancel
         </button>
       </div>

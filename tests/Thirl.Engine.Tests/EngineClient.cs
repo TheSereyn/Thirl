@@ -38,12 +38,19 @@ internal sealed class EngineClient : IAsyncDisposable
     /// <summary>Signs in to a server, whatever its key is, and returns the id of the session.</summary>
     public async Task<string> ConnectAsync(OpenSshServer server, CancellationToken cancellationToken, int columns = 80, int rows = 24)
     {
+        var sessionId = await OpenToPasswordAsync(server, cancellationToken, columns, rows);
+        await CallAsync("session/answerPassword", new { sessionId, password = server.Password }, cancellationToken);
+        await WaitForAsync(sessionId, "connected", cancellationToken);
+        return sessionId;
+    }
+
+    /// <summary>Connects to a server, whatever its key is, until it asks for the password.</summary>
+    public async Task<string> OpenToPasswordAsync(OpenSshServer server, CancellationToken cancellationToken, int columns = 80, int rows = 24)
+    {
         var sessionId = await OpenAsync(server.Address, cancellationToken, columns, rows);
         await WaitForAsync(sessionId, "awaitingHostKey", cancellationToken);
         await CallAsync("session/answerHostKey", new { sessionId, accept = true }, cancellationToken);
         await WaitForAsync(sessionId, "awaitingPassword", cancellationToken);
-        await CallAsync("session/answerPassword", new { sessionId, password = server.Password }, cancellationToken);
-        await WaitForAsync(sessionId, "connected", cancellationToken);
         return sessionId;
     }
 

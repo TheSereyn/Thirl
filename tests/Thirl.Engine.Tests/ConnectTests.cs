@@ -53,7 +53,9 @@ public sealed class ConnectTests(OpenSshServer server)
 
         var ended = await engine.WaitForAsync(session, "ended", cancellationToken);
         await Assert.That(ended.GetProperty("reason").GetString()).IsEqualTo("closedByUser");
-        await Assert.That(fresh.Log).Contains("Connection from 127.0.0.1").And.DoesNotContain("userauth-request");
+        // Stopped first, so that the log is complete.
+        await fresh.DisposeAsync();
+        await Assert.That(fresh.Log).Contains("Renci.SshNet").And.DoesNotContain("userauth-request");
     }
 
     [Test]
@@ -74,17 +76,15 @@ public sealed class ConnectTests(OpenSshServer server)
 
         var ended = await engine.WaitForAsync(session, "ended", cancellationToken);
         await Assert.That(ended.GetProperty("reason").GetString()).IsEqualTo("hostKeyChanged");
-        await Assert.That(second.Log).Contains("Connection from 127.0.0.1").And.DoesNotContain("userauth-request");
+        await second.DisposeAsync();
+        await Assert.That(second.Log).Contains("Renci.SshNet").And.DoesNotContain("userauth-request");
     }
 
     [Test]
     public async Task AnswerPassword_WithAWrongOne_EndsWithoutRepeatingIt(CancellationToken cancellationToken)
     {
         await using var engine = new EngineClient();
-        var session = await engine.OpenAsync(server.Address, cancellationToken);
-        await engine.WaitForAsync(session, "awaitingHostKey", cancellationToken);
-        await engine.CallAsync("session/answerHostKey", new { sessionId = session, accept = true }, cancellationToken);
-        await engine.WaitForAsync(session, "awaitingPassword", cancellationToken);
+        var session = await engine.OpenToPasswordAsync(server, cancellationToken);
 
         await engine.CallAsync("session/answerPassword", new { sessionId = session, password = "not-the-password" }, cancellationToken);
 
@@ -111,10 +111,7 @@ public sealed class ConnectTests(OpenSshServer server)
     public async Task Resize_WhileSigningIn_ReachesTheShell(CancellationToken cancellationToken)
     {
         await using var engine = new EngineClient();
-        var session = await engine.OpenAsync(server.Address, cancellationToken);
-        await engine.WaitForAsync(session, "awaitingHostKey", cancellationToken);
-        await engine.CallAsync("session/answerHostKey", new { sessionId = session, accept = true }, cancellationToken);
-        await engine.WaitForAsync(session, "awaitingPassword", cancellationToken);
+        var session = await engine.OpenToPasswordAsync(server, cancellationToken);
 
         await engine.CallAsync("session/resize", new { sessionId = session, columns = 90, rows = 40 }, cancellationToken);
         await engine.CallAsync("session/answerPassword", new { sessionId = session, password = server.Password }, cancellationToken);
@@ -154,6 +151,36 @@ public sealed class ConnectTests(OpenSshServer server)
 
         await Assert.That(ended.GetProperty("reason").GetString()).IsEqualTo("closedByHost");
         await engine.ReadUntilAsync(session, "last-words\r\n", cancellationToken);
+    }
+
+    [Test]
+    public async Task Connected_WhenTheConnectionIsLost_EndsTheSession(CancellationToken cancellationToken)
+    {
+        await using var fresh = await OpenSshServer.StartAsync();
+        await using var engine = new EngineClient();
+        var session = await engine.ConnectAsync(fresh, cancellationToken);
+
+        await fresh.DisposeAsync();
+
+        var ended = await engine.WaitForAsync(session, "ended", cancellationToken);
+        await Assert.That(ended.GetProperty("reason").GetString()).IsEqualTo("connectionLost");
+    }
+
+    [Test]
+    public async Task Connected_WhenTheShellEndsAtOnce_EndsTheSession(CancellationToken cancellationToken)
+    {
+        await using var fresh = await OpenSshServer.StartAsync("--option", "ForceCommand /bin/true");
+        await using var engine = new EngineClient();
+
+        // Several times, because the end can come before or after the engine listens for it.
+        for (var attempt = 0; attempt < 10; attempt++)
+        {
+            var session = await engine.OpenToPasswordAsync(fresh, cancellationToken);
+            await engine.CallAsync("session/answerPassword", new { sessionId = session, password = fresh.Password }, cancellationToken);
+
+            var ended = await engine.WaitForAsync(session, "ended", cancellationToken);
+            await Assert.That(ended.GetProperty("reason").GetString()).IsEqualTo("closedByHost");
+        }
     }
 
     [Test]

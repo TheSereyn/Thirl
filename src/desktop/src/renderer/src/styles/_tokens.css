@@ -19,12 +19,13 @@
 
     --font-family-body: system-ui, sans-serif;
     --font-family-mono: 'Cascadia Mono', 'DejaVu Sans Mono', 'Liberation Mono', monospace;
-    --terminal-font-size: 14px;
+    --font-size-terminal: 14px;
     --font-size-body: 0.9375rem;
     --font-size-lg: 1.125rem;
     --font-weight-medium: 500;
     --line-height-body: 1.5;
 
+    --opacity-disabled: 0.5;
     --border-width: 1px;
     --focus-width: 2px;
     --radius-sm: 0.25rem;

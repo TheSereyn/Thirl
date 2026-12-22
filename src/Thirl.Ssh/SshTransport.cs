@@ -1,7 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
-using System.Net.Sockets;
 using Renci.SshNet;
-using Renci.SshNet.Common;
 using Thirl.Sessions;
 
 namespace Thirl.Ssh;
@@ -14,14 +12,19 @@ public sealed class SshTransport : ITransport
     /// <summary>For each step of connecting: reaching the host, agreeing on keys, and each answer.</summary>
     private static readonly TimeSpan _stepLimit = TimeSpan.FromSeconds(20);
 
-    [SuppressMessage("Reliability", "CA2000", Justification = "The shell disposes the client, or this method does when there is none.")]
+    [SuppressMessage("Reliability", "CA2000", Justification = "The shell disposes the client, or this method does when there is none. The other source holds nothing to release.")]
     public async Task<IShell> OpenAsync(ConnectRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
 
+        // Cancelled when the connection is lost. Never disposed, because SSH.NET can report that at any time.
+        var lost = new CancellationTokenSource();
         // Ends the question to the user when the host stops waiting for the answer.
-        using var asking = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        using var password = new PasswordQuestion(request.Address.Username, () => WaitForAnswer(request.AskPasswordAsync(asking.Token)));
+        using var asking = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lost.Token);
+        using var password = new PasswordQuestion(
+            request.Address.Username,
+            () => WaitForAnswer(request.AskPasswordAsync(asking.Token)),
+            lost.Cancel);
         var connection = new ConnectionInfo(request.Address.Host, request.Address.Port, request.Address.Username, password)
         {
             Timeout = _stepLimit,
@@ -35,10 +38,10 @@ public sealed class SshTransport : ITransport
             offer.CanTrust = request.AcceptHostKey(HostKey.FromBytes(offer.HostKey));
             refused = !offer.CanTrust;
         };
-        client.ErrorOccurred += (_, _) => asking.Cancel();
+        client.ErrorOccurred += (_, _) => lost.Cancel();
 
         // On a thread of its own, because SSH.NET blocks it once the host has answered.
-        var opening = Task.Run(() => OpenShellAsync(client, request.Size, cancellationToken), CancellationToken.None);
+        var opening = Task.Run(() => OpenShellAsync(client, request.Size, lost.Token, cancellationToken), CancellationToken.None);
         try
         {
             return await opening.WaitAsync(cancellationToken);
@@ -51,8 +54,9 @@ public sealed class SshTransport : ITransport
             _ = opening.ContinueWith(_ => client.Dispose(), TaskScheduler.Default);
             throw;
         }
-        catch (Exception error) when (error is SshException or SocketException or OperationCanceledException or ObjectDisposedException)
+        catch (Exception error)
         {
+            // Any exception, because SSH.NET passes on whatever a malformed answer of the host causes.
             client.Dispose();
             throw refused
                 ? new HostKeyRefusedException("The host's key was not accepted.", error)
@@ -60,11 +64,11 @@ public sealed class SshTransport : ITransport
         }
     }
 
-    private static async Task<IShell> OpenShellAsync(SshClient client, TerminalSize size, CancellationToken cancellationToken)
+    private static async Task<IShell> OpenShellAsync(SshClient client, TerminalSize size, CancellationToken lost, CancellationToken cancellationToken)
     {
         await client.ConnectAsync(cancellationToken);
         var stream = client.CreateShellStream(TerminalType, (uint)size.Columns, (uint)size.Rows, 0, 0, SshShell.StreamBufferSize);
-        return new SshShell(client, stream);
+        return new SshShell(client, stream, lost);
     }
 
     /// <summary>SSH.NET signs in with blocking calls, so this is the one place that waits for the user on a thread.</summary>

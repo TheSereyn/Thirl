@@ -1,6 +1,9 @@
 import { errorCodes, type SessionChange, type SessionStatus } from '../../../shared/session'
 import type { Screen } from '../terminal/screen'
 
+/** The most input to send at once, in bytes. */
+const maxWrite = 256 * 1024
+
 /** What the interface shows about the session. */
 export interface SessionView {
   /** The last address the user connected to. */
@@ -97,8 +100,14 @@ export class SessionRunner {
 
   /** Connects the terminal to the shell. */
   #attach(session: Current): void {
+    // Both are refused only when the shell has just ended, and then the engine reports that.
     const { write, resize } = window.api.sessions
-    const stopInput = this.#screen.onInput((input) => void write(session.id, input))
+    const stopInput = this.#screen.onInput((input) => {
+      // In pieces, because the engine refuses a message that is too long.
+      for (let start = 0; start < input.length; start += maxWrite) {
+        void write(session.id, input.subarray(start, start + maxWrite))
+      }
+    })
     const stopResize = this.#screen.onResize((size) => void resize(session.id, size))
     session.stopTyping = () => {
       stopInput()

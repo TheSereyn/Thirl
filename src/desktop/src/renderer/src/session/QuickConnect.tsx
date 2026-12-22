@@ -1,3 +1,4 @@
+import { PrimaryButton } from '../controls/PrimaryButton'
 import { useEffect, useRef } from 'react'
 import styles from './QuickConnect.module.css'
 
@@ -39,9 +40,7 @@ export function QuickConnect(props: QuickConnectProps): React.JSX.Element {
         autoComplete="off"
         spellCheck={false}
       />
-      <button className="button" data-variant="primary" disabled={!ready}>
-        Connect
-      </button>
+      <PrimaryButton disabled={!ready}>Connect</PrimaryButton>
       {problem && (
         <p id="address-problem" className={styles.problem} role="alert">
           {problem}

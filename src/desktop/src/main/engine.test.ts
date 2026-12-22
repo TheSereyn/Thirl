@@ -1,0 +1,108 @@
+import { afterEach, expect, test } from 'vitest'
+import type { EngineStatus } from '../shared/engineStatus'
+import { Engine, type EngineOptions } from './engine'
+
+/** A stand-in engine: a Node program that reacts to the first message it reads. */
+function standIn(onMessage: string): Pick<EngineOptions, 'path' | 'args'> {
+  const script = `
+    const send = (message) => {
+      const body = JSON.stringify({ jsonrpc: '2.0', id: 0, ...message })
+      process.stdout.write('Content-Length: ' + Buffer.byteLength(body) + '\\r\\n\\r\\n' + body)
+    }
+    process.stdin.once('data', () => { ${onMessage} })
+    process.stdin.on('end', () => process.exit(0))`
+  return { path: process.execPath, args: ['-e', script] }
+}
+
+const engines: Engine[] = []
+afterEach(async () => {
+  await Promise.all(engines.splice(0).map((engine) => engine.stop()))
+})
+
+function create(options: Omit<EngineOptions, 'onStatus'>): {
+  engine: Engine
+  statuses: EngineStatus[]
+} {
+  const statuses: EngineStatus[] = []
+  const engine = new Engine({ ...options, onStatus: (status) => statuses.push(status) })
+  engines.push(engine)
+  return { engine, statuses }
+}
+
+const answer = `send({ result: { protocolVersion: 1, engineVersion: '1.2.3' } })`
+
+test('an engine that answers is running', async () => {
+  const { engine, statuses } = create(standIn(answer))
+  expect(engine.status).toEqual({ state: 'starting' })
+
+  await engine.start()
+
+  expect(engine.status).toEqual({ state: 'running', version: '1.2.3' })
+  expect(statuses).toEqual([{ state: 'running', version: '1.2.3' }])
+})
+
+test.each([
+  ['refuses the version', `send({ error: { code: 1001, message: 'no' } })`],
+  ['does not know the call', `send({ error: { code: -32601, message: 'no' } })`],
+  ['answers with another version', `send({ result: { protocolVersion: 2, engineVersion: '9' } })`],
+  ['answers with something else', `send({ result: 'hello' })`]
+])('an engine that %s does not match', async (_, onMessage) => {
+  const { engine } = create(standIn(onMessage))
+
+  await engine.start()
+
+  expect(engine.status).toEqual({ state: 'failed', reason: 'version-mismatch' })
+})
+
+test('an engine that is not there is missing', async () => {
+  const { engine } = create({ path: '/nowhere/Thirl.Engine' })
+
+  await engine.start()
+
+  expect(engine.status).toEqual({ state: 'failed', reason: 'missing' })
+})
+
+test('an engine that stays silent has not answered', async () => {
+  const { engine } = create({ ...standIn(''), startTimeout: 300 })
+
+  await engine.start()
+
+  expect(engine.status).toEqual({ state: 'failed', reason: 'no-answer' })
+})
+
+test('an engine that exits at once has stopped', async () => {
+  const { engine } = create({ path: process.execPath, args: ['-e', 'process.exit(3)'] })
+
+  await engine.start()
+
+  expect(engine.status).toEqual({ state: 'failed', reason: 'stopped' })
+})
+
+test('an engine that exits later is reported as stopped', async () => {
+  const { engine } = create(standIn(`${answer}; setTimeout(() => process.exit(1), 100)`))
+
+  await engine.start()
+
+  await expect.poll(() => engine.status).toEqual({ state: 'failed', reason: 'stopped' })
+})
+
+test('stopping an engine is not reported as a failure', async () => {
+  const { engine, statuses } = create(standIn(answer))
+  await engine.start()
+
+  await engine.stop()
+
+  expect(statuses).toEqual([{ state: 'running', version: '1.2.3' }])
+})
+
+test('an engine that ignores the end of its input is killed', async () => {
+  const stubborn = standIn(answer)
+  const script = `setInterval(() => {}, 1000);${stubborn.args?.[1]}`.replace(
+    'process.exit(0)',
+    'undefined'
+  )
+  const { engine } = create({ path: process.execPath, args: ['-e', script], stopTimeout: 200 })
+  await engine.start()
+
+  await engine.stop()
+}, 3_000)

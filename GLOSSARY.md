@@ -55,20 +55,26 @@ _Avoid_: Named group, saved group, folder
 ### Protecting
 
 **Vault**:
-The encrypted store of the user's saved secrets: passwords, private keys and key passphrases. Creating one is optional until the user saves a secret.
+The encrypted store of the user's saved secrets: passwords, private keys and key passphrases. It does not hold the library. Creating one is optional until the user saves a secret.
 _Avoid_: Keychain, credential store
 
 **Master password**:
 The password that unlocks the vault. It cannot be recovered.
 
+**Launch screen**:
+The password screen shown each time Thirl starts. It offers to unlock the vault, create a new one, or continue without it.
+
+**Lock screen**:
+The password screen that hides every session while Thirl is locked. It offers to unlock the vault or continue without it, but not to create one.
+
 **Locked**:
-The state in which the vault is closed and a password screen hides every session. The sessions keep running and are shown again after unlocking.
+The state in which the vault is closed and the lock screen hides every session. The sessions keep running and are shown again after unlocking.
 
 **Continue without the vault**:
-Leaving the password screen without unlocking. It ends every running session first, and saved secrets stay unavailable until the vault is unlocked.
+Leaving a password screen without unlocking. From the lock screen it ends every running session, after the user confirms. Saved secrets stay unavailable until the vault is unlocked.
 
 **Backup**:
-One encrypted file that holds the library and the vault, protected by the master password.
+One encrypted file that holds the library and the vault, protected by the master password, or by a password chosen for the file when there is no vault.
 _Avoid_: Export, vault copy
 
 ### Inside the app

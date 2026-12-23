@@ -9,9 +9,10 @@ const APP_ID = 'com.thesereyn.thirl'
 
 function enginePath(): string {
   const name = process.platform === 'win32' ? 'Thirl.Engine.exe' : 'Thirl.Engine'
-  return app.isPackaged
-    ? join(process.resourcesPath, 'engine', name)
-    : join(app.getAppPath(), '../Thirl.Engine/bin/Debug/net11.0', name)
+  if (app.isPackaged) return join(process.resourcesPath, 'engine', name)
+  // Decided when the app is built, so that nothing on the user's machine can choose the engine.
+  const configuration = import.meta.env.MODE === 'measure' ? 'Release' : 'Debug'
+  return join(app.getAppPath(), `../Thirl.Engine/bin/${configuration}/net11.0`, name)
 }
 
 const engine = new Engine({

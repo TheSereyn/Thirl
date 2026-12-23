@@ -118,7 +118,10 @@ export class SessionRunner {
     void this.#print(session)
   }
 
-  /** Asks for more output only when the terminal has handled the last, so that the host cannot run ahead. */
+  /**
+   * Asks for more output only when the terminal has handled the last. So the engine's buffer fills
+   * when the terminal cannot keep up, and the host has to wait.
+   */
   async #print(session: Current): Promise<void> {
     while (this.#current === session) {
       const batch = await window.api.sessions.readOutput(session.id)

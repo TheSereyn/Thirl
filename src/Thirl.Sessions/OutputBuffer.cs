@@ -1,35 +1,50 @@
 namespace Thirl.Sessions;
 
-/// <summary>Holds what a host printed until the interface asks for it.</summary>
+/// <summary>
+/// Holds what a host printed until the interface asks for it. It holds a limited amount: a transport
+/// that writes to a full buffer waits, and so reads no more from the host.
+/// </summary>
 public sealed class OutputBuffer
 {
+    /// <summary>Enough to keep the interface busy, and little enough that Ctrl+C soon shows.</summary>
+    private const int Limit = 1024 * 1024;
     private const int MaxBatch = 256 * 1024;
 
-    private readonly Lock _lock = new();
+    /// <summary>An object and not a <see cref="Lock"/>, because a writer waits on it for room.</summary>
+    private readonly object _lock = new();
     private readonly Queue<byte[]> _chunks = [];
     private TaskCompletionSource _changed = NewSignal();
+    private int _held;
     private bool _completed;
 
+    /// <summary>Blocks the calling thread while the buffer is full. Output after the end is dropped.</summary>
     public void Write(ReadOnlySpan<byte> output)
     {
         lock (_lock)
         {
+            while (_held >= Limit && !_completed)
+            {
+                Monitor.Wait(_lock);
+            }
+
             if (_completed || output.IsEmpty)
             {
                 return;
             }
 
             _chunks.Enqueue(output.ToArray());
+            _held += output.Length;
             Signal();
         }
     }
 
-    /// <summary>No more output will come. What is held can still be read.</summary>
+    /// <summary>No more output will come. What is held can still be read, and a waiting writer goes on.</summary>
     public void Complete()
     {
         lock (_lock)
         {
             _completed = true;
+            Monitor.PulseAll(_lock);
             Signal();
         }
     }
@@ -69,7 +84,22 @@ public sealed class OutputBuffer
             size += next.Length;
         }
 
-        return taken.Count == 1 ? taken[0] : [.. taken.SelectMany(chunk => chunk)];
+        _held -= size;
+        Monitor.PulseAll(_lock);
+        if (taken.Count == 1)
+        {
+            return taken[0];
+        }
+
+        var batch = new byte[size];
+        var end = 0;
+        foreach (var chunk in taken)
+        {
+            chunk.CopyTo(batch, end);
+            end += chunk.Length;
+        }
+
+        return batch;
     }
 
     private void Signal()

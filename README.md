@@ -42,6 +42,15 @@ npm run test:app                                             # with a display
 ELECTRON_DISABLE_SANDBOX=1 xvfb-run -a npm run test:app      # in the dev container
 ```
 
+To measure how responsive the terminal is, in about three minutes and on a quiet computer. It makes the production builds, prints 1 GB from a local host, and fails if a target of [#8](https://github.com/TheSereyn/Thirl/issues/8) is missed. Linux only:
+
+```bash
+npm run measure                                              # with a display
+ELECTRON_DISABLE_SANDBOX=1 xvfb-run -a npm run measure       # in the dev container
+```
+
+Afterwards, run `npm run build` again before the whole-app tests, because this build starts the engine's Release build.
+
 The tests that connect start a real OpenSSH server on the loopback address, with a temporary account that they remove again. They need Linux, `sshd` and `sudo` without a password, as in the dev container, and are skipped on Windows.
 
 Every pull request runs these checks on Windows and Linux ([check.yml](.github/workflows/check.yml)). The whole-app tests run on Linux only.

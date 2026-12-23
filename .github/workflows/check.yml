@@ -48,8 +48,11 @@ jobs:
           node-version: 26.15.1
 
       # The C# half. Warnings are errors (Directory.Build.props).
+      - name: Restore the engine's packages
+        # Fails when a packages.lock.json does not match. "dotnet restore" on a computer updates it.
+        run: dotnet restore --locked-mode
       - name: Build the engine
-        run: dotnet build
+        run: dotnet build --no-restore
       - name: Check the C# format
         run: dotnet format --verify-no-changes --no-restore
       - name: Test the engine

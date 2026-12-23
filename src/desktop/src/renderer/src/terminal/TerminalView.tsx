@@ -9,18 +9,22 @@ interface TerminalViewProps {
   hidden: boolean
   /** It has a shell, so it gets the keys. */
   active: boolean
+  /** Lets a screen reader read what is printed. Drawing is slower then. */
+  forScreenReader: boolean
   /** Gets the terminal once it is on the page, and null when it goes. */
   onScreen: (screen: Screen | null) => void
+  /** The user wants the focus out of the terminal. */
+  onLeave: () => void
 }
 
 export function TerminalView(props: TerminalViewProps): React.JSX.Element {
-  const { hidden, active, onScreen } = props
+  const { hidden, active, forScreenReader, onScreen, onLeave } = props
   const container = useRef<HTMLDivElement>(null)
   const screen = useRef<Screen>(null)
 
   useEffect(() => {
     if (!container.current) return
-    const opened = openScreen(container.current)
+    const opened = openScreen(container.current, onLeave)
     screen.current = opened
     onScreen(opened)
     return () => {
@@ -28,7 +32,9 @@ export function TerminalView(props: TerminalViewProps): React.JSX.Element {
       screen.current = null
       opened.dispose()
     }
-  }, [onScreen])
+  }, [onScreen, onLeave])
+
+  useEffect(() => screen.current?.setForScreenReader(forScreenReader), [forScreenReader])
 
   useEffect(() => {
     if (active) screen.current?.focus()

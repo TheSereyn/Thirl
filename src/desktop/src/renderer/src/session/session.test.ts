@@ -1,63 +1,24 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from 'vitest'
-import type { Fake } from '../../../../test/fakeApi'
-import { openInterface } from '../../../../test/interface'
+import {
+  hostKey,
+  keyExchange,
+  change,
+  calls,
+  screen,
+  openReady,
+  expectFocus,
+  connect,
+  openConnected,
+  rows
+} from '../../../../test/session'
 import type { SessionStatus } from '../../../shared/session'
-
-const hostKey = { type: 'ssh-ed25519', fingerprint: 'SHA256:abcdefghijklmnopqrstuvwxyz0123456789' }
-
-function change(page: Page, status: SessionStatus): Promise<void> {
-  return page.evaluate((status) => window.fake.changeSession(status), status)
-}
-
-function calls(page: Page, name: string): Promise<unknown[][]> {
-  return page.evaluate((name) => window.fake.calls.filter((call) => call[0] === name), name)
-}
-
-/** What the terminal shows. The tests run without WebGL, so xterm.js draws with elements. */
-function screen(page: Page): Promise<string> {
-  return page.evaluate(() => document.querySelector('.xterm-rows')?.textContent ?? '')
-}
-
-/** Opens the interface and waits until it can connect. */
-async function openReady(prepare?: (fake: Fake) => void): Promise<Page> {
-  const page = await openInterface(prepare)
-  await page.getByText('Ready to connect').waitFor()
-  return page
-}
 
 /** Makes the engine refuse the next address. */
 function refuseNext(page: Page, code: number): Promise<void> {
   return page.evaluate((code) => {
     window.fake.opened = { ok: false, code }
   }, code)
-}
-
-async function expectFocus(page: Page, label: string): Promise<void> {
-  await expect
-    .poll(() => page.getByLabel(label).evaluate((box) => box === document.activeElement))
-    .toBe(true)
-}
-
-async function connect(page: Page): Promise<void> {
-  await page.keyboard.type('deploy@web-01')
-  await page.keyboard.press('Enter')
-  await change(page, { state: 'connecting' })
-  await change(page, { state: 'awaitingHostKey', hostKey })
-}
-
-/** Opens the interface with a session that has a shell. */
-async function openConnected(): Promise<Page> {
-  const page = await openReady()
-  await connect(page)
-  await change(page, { state: 'connected', keyExchange: 'mlkem768x25519-sha256' })
-  return page
-}
-
-/** The rows of the terminal that hold something. */
-async function rows(page: Page): Promise<string[]> {
-  const texts = await page.locator('.xterm-rows > div').allInnerTexts()
-  return texts.map((text) => text.replaceAll('\u00a0', ' ').trimEnd()).filter(Boolean)
 }
 
 function isFocused(element: Element): boolean {
@@ -227,7 +188,7 @@ test('sends the password from a masked field, and does not keep it', async () =>
 test('shows a character that was split between two batches', async () => {
   const page = await openReady()
   await connect(page)
-  await change(page, { state: 'connected', keyExchange: 'mlkem768x25519-sha256' })
+  await change(page, { state: 'connected', keyExchange })
 
   await page.evaluate(() => window.fake.print([0x3c, 0xc3]))
   await page.evaluate(() => window.fake.print([0xa9, 0x3e]))
@@ -238,7 +199,7 @@ test('shows a character that was split between two batches', async () => {
 test('sends keys to the host, and tells it when the window changes size', async () => {
   const page = await openReady()
   await connect(page)
-  await change(page, { state: 'connected', keyExchange: 'mlkem768x25519-sha256' })
+  await change(page, { state: 'connected', keyExchange })
   await page.getByRole('status').getByText('Connected to deploy@web-01').waitFor()
 
   await page.keyboard.type('ls é')
@@ -255,7 +216,7 @@ test('sends keys to the host, and tells it when the window changes size', async 
 test('says so when a session ends, and keeps its output on screen', async () => {
   const page = await openReady()
   await connect(page)
-  await change(page, { state: 'connected', keyExchange: 'mlkem768x25519-sha256' })
+  await change(page, { state: 'connected', keyExchange })
   await page.evaluate(() => window.fake.print('last words'))
 
   await change(page, { state: 'ended', reason: 'closedByHost', signInMethods: [] })
@@ -330,7 +291,7 @@ test('Reconnect opens a new shell below the old output, without a mouse', async 
   // Into the terminal and out of it again.
   await page.keyboard.press('Tab')
   await page.keyboard.press('Tab')
-  await expectFocus(page, 'Terminal input')
+  await expectFocus(page, 'Terminal. Press Ctrl+F6 to leave it.')
   await page.keyboard.press('Shift+Tab')
   await page.keyboard.press('Enter')
 
@@ -338,7 +299,7 @@ test('Reconnect opens a new shell below the old output, without a mouse', async 
   expect((await calls(page, 'open'))[1][1]).toBe('deploy@web-01')
   await change(page, { state: 'awaitingHostKey', hostKey })
   await page.getByRole('dialog', { name: 'Is this the right host?' }).waitFor()
-  await change(page, { state: 'connected', keyExchange: 'mlkem768x25519-sha256' })
+  await change(page, { state: 'connected', keyExchange })
   await page.evaluate(() => window.fake.print('new output'))
   await expect.poll(() => rows(page)).toEqual(['old output', 'ready>', 'new output'])
 })
@@ -527,7 +488,7 @@ test('cancels while it connects', async () => {
 test('ends the session on request', async () => {
   const page = await openReady()
   await connect(page)
-  await change(page, { state: 'connected', keyExchange: 'mlkem768x25519-sha256' })
+  await change(page, { state: 'connected', keyExchange })
 
   await page.getByRole('button', { name: 'End session' }).click()
 
@@ -539,7 +500,7 @@ test('ends the session on request', async () => {
 test('says so when the output ends before the session does', async () => {
   const page = await openReady()
   await connect(page)
-  await change(page, { state: 'connected', keyExchange: 'mlkem768x25519-sha256' })
+  await change(page, { state: 'connected', keyExchange })
   await page.evaluate(() => window.fake.print('last words'))
   await page.evaluate(() => window.fake.endOutput())
   await expect.poll(() => screen(page)).toContain('last words')

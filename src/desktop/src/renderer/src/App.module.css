@@ -15,7 +15,8 @@
 }
 
 .state {
-    flex: 1;
+    /* Goes to a line of its own before it breaks into single letters. */
+    flex: 1 1 min(100%, 24ch);
     overflow-wrap: anywhere;
 }
 

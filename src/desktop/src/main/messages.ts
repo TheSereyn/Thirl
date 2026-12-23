@@ -2,6 +2,7 @@ import type {
   EndReason,
   HostKey,
   HostQuestion,
+  KeyExchange,
   OutputBatch,
   SessionChange,
   SessionStatus
@@ -63,7 +64,7 @@ function parseStatus(message: Record<string, unknown>): SessionStatus {
         trustedKeys: asArray(message.trustedKeys).map(parseHostKey)
       }
     case 'connected':
-      return { state: message.state, keyExchange: asString(message.keyExchange) }
+      return { state: message.state, keyExchange: parseKeyExchange(message.keyExchange) }
     case 'ended': {
       const reason = asString(message.reason)
       if (!isEndReason(reason)) throw unexpected()
@@ -81,6 +82,11 @@ function parseStatus(message: Record<string, unknown>): SessionStatus {
 function parseHostKey(value: unknown): HostKey {
   const { type, fingerprint } = asRecord(value)
   return { type: asString(type), fingerprint: asString(fingerprint) }
+}
+
+function parseKeyExchange(value: unknown): KeyExchange {
+  const { name, isPostQuantum } = asRecord(value)
+  return { name: asString(name), isPostQuantum: asBoolean(isPostQuantum) }
 }
 
 function parseQuestion(value: unknown): HostQuestion {

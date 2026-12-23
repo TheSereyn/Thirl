@@ -32,7 +32,7 @@ public sealed record ConnectRequest(
 public interface IShell : IAsyncDisposable
 {
     /// <summary>The method that protects the session's keys.</summary>
-    string KeyExchange { get; }
+    KeyExchange KeyExchange { get; }
 
     /// <summary>Completes when the shell or its connection ends, with the reason.</summary>
     Task<EndReason> Ended { get; }

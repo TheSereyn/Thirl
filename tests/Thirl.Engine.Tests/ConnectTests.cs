@@ -26,7 +26,43 @@ public sealed class ConnectTests(OpenSshServer server)
         var session = await engine.ConnectAsync(server, cancellationToken);
 
         var connected = await engine.WaitForAsync(session, "connected", cancellationToken);
-        await Assert.That(connected.GetProperty("keyExchange").GetString()).IsEqualTo("mlkem768x25519-sha256");
+        var keyExchange = connected.GetProperty("keyExchange");
+        await Assert.That(keyExchange.GetProperty("name").GetString()).IsEqualTo("mlkem768x25519-sha256");
+        await Assert.That(keyExchange.GetProperty("isPostQuantum").GetBoolean()).IsTrue();
+    }
+
+    [Test]
+    public async Task Open_WhenTheHostHasNoPostQuantumKeyExchange_NamesAClassicalOne(CancellationToken cancellationToken)
+    {
+        await using var older = await OpenSshServer.StartAsync("--option", "KexAlgorithms curve25519-sha256");
+        await using var engine = new EngineClient();
+
+        var session = await engine.ConnectAsync(older, cancellationToken);
+
+        var keyExchange = (await engine.WaitForAsync(session, "connected", cancellationToken)).GetProperty("keyExchange");
+        await Assert.That(keyExchange.GetProperty("name").GetString()).IsEqualTo("curve25519-sha256");
+        await Assert.That(keyExchange.GetProperty("isPostQuantum").GetBoolean()).IsFalse();
+    }
+
+    [Test]
+    public async Task Write_OfALargePasteToASlowProgram_ArrivesWhole(CancellationToken cancellationToken)
+    {
+        const int Parts = 8;
+        const int PartSize = 1024 * 1024;
+        var stepLimit = TimeSpan.FromSeconds(3);
+        await using var engine = new EngineClient(stepLimit: stepLimit);
+        var session = await engine.ConnectAsync(server, cancellationToken);
+        await engine.ReadUntilAsync(session, "ready>", cancellationToken);
+        // Reads nothing for longer than any step of connecting may take.
+        await engine.WriteAsync(session, $"stty raw -echo; echo wai''ting; sleep {(stepLimit * 2).TotalSeconds}; head -c {Parts * PartSize} | wc -c\n", cancellationToken);
+        await engine.ReadUntilAsync(session, "waiting", cancellationToken);
+
+        for (var part = 0; part < Parts; part++)
+        {
+            await engine.WriteAsync(session, new string('x', PartSize), cancellationToken);
+        }
+
+        await engine.ReadUntilAsync(session, $"{Parts * PartSize}", cancellationToken);
     }
 
     [Test]

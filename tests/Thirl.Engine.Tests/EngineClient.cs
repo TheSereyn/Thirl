@@ -149,7 +149,7 @@ internal sealed class EngineClient : IAsyncDisposable
         return new JsonRpc(new HeaderDelimitedMessageHandler(stream, stream, formatter));
     }
 
-    private void OnSessionChanged(string sessionId, string state, JsonElement? hostKey, JsonElement? trustedKeys, string? keyExchange, string? reason, JsonElement? signInMethods, bool? again, string? instruction, JsonElement? questions)
+    private void OnSessionChanged(string sessionId, string state, JsonElement? hostKey, JsonElement? trustedKeys, JsonElement? keyExchange, string? reason, JsonElement? signInMethods, bool? again, string? instruction, JsonElement? questions)
     {
         lock (_changes)
         {

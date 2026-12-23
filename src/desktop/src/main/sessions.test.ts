@@ -47,7 +47,7 @@ test('gives the page the code of a refusal, and not its message', async () => {
 
 test('knows which sessions have a shell, and ends every session when the engine stops', () => {
   const { sessions } = sessionsThatAnswer(() => null)
-  const keyExchange = 'mlkem768x25519-sha256'
+  const keyExchange = { name: 'mlkem768x25519-sha256', isPostQuantum: true }
 
   sessions.follow({ sessionId: 'a', status: { state: 'awaitingPassword', again: false } })
   expect(sessions.hasShell).toBe(false)

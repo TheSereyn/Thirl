@@ -1,9 +1,11 @@
+import { useCallback, useRef, useState } from 'react'
 import styles from './App.module.css'
 import { EngineNotice } from './engine/EngineNotice'
 import { useEngineStatus } from './engine/useEngineStatus'
 import { ChangedKeyPrompt } from './session/ChangedKeyPrompt'
 import { EndedNotice } from './session/EndedNotice'
 import { HostKeyPrompt } from './session/HostKeyPrompt'
+import { KeyExchangeBadge } from './session/KeyExchangeBadge'
 import { PasswordPrompt } from './session/PasswordPrompt'
 import { QuestionsPrompt } from './session/QuestionsPrompt'
 import { QuickConnect } from './session/QuickConnect'
@@ -14,6 +16,8 @@ import { TerminalView } from './terminal/TerminalView'
 
 export function App(): React.JSX.Element {
   const engine = useEngineStatus()
+  const [forScreenReader, setForScreenReader] = useState(false)
+  const screenReaderButton = useRef<HTMLButtonElement>(null)
   const session = useSession()
   const { address, status, openFailure, attach, open, answerHostKey, answerPassword, end } = session
 
@@ -25,6 +29,9 @@ export function App(): React.JSX.Element {
   const isOver = !live && !noUsername && session.hasOutput
   const showTerminal = status?.state === 'connected' || isOver
 
+  // To this button, because it is always there and does no harm.
+  const leaveTerminal = useCallback(() => screenReaderButton.current?.focus(), [])
+
   return (
     <div className={styles.app}>
       <h1 className="visually-hidden">Thirl</h1>
@@ -32,6 +39,7 @@ export function App(): React.JSX.Element {
         {live ? (
           <>
             <span className={styles.state}>{describeState(address, status)}</span>
+            {status.state === 'connected' && <KeyExchangeBadge keyExchange={status.keyExchange} />}
             <button onClick={end}>{status.state === 'connected' ? 'End session' : 'Cancel'}</button>
           </>
         ) : noUsername ? (
@@ -45,6 +53,13 @@ export function App(): React.JSX.Element {
             onConnect={open}
           />
         )}
+        <button
+          ref={screenReaderButton}
+          aria-pressed={forScreenReader}
+          onClick={() => setForScreenReader(!forScreenReader)}
+        >
+          Screen reader mode
+        </button>
         <span className="visually-hidden" role="status">
           {live && describeState(address, status)}
         </span>
@@ -61,7 +76,9 @@ export function App(): React.JSX.Element {
         <TerminalView
           hidden={!showTerminal}
           active={status?.state === 'connected'}
+          forScreenReader={forScreenReader}
           onScreen={attach}
+          onLeave={leaveTerminal}
         />
         {noUsername && (
           <UsernamePrompt

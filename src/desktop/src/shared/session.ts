@@ -9,6 +9,12 @@ export interface HostKey {
   fingerprint: string
 }
 
+/** The method that protects the keys of a session. */
+export interface KeyExchange {
+  name: string
+  isPostQuantum: boolean
+}
+
 /** Something a host asks at sign-in, in its own words. */
 export interface HostQuestion {
   text: string
@@ -47,7 +53,7 @@ export type SessionStatus =
   | { state: 'awaitingPassword'; again: boolean }
   /** The host asks questions of its own, such as for a one-time code. */
   | { state: 'awaitingAnswers'; again: boolean; instruction: string; questions: HostQuestion[] }
-  | { state: 'connected'; keyExchange: string }
+  | { state: 'connected'; keyExchange: KeyExchange }
   /** `signInMethods` are the SSH names of what the host wants, for `noSupportedSignIn`. */
   | { state: 'ended'; reason: EndReason; signInMethods: string[] }
 

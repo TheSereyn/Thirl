@@ -10,7 +10,7 @@ import {
 import type { EngineFailure, EngineStatus } from '../shared/engineStatus'
 
 /** Matches Protocol.Version in Thirl.Contracts. */
-const PROTOCOL_VERSION = 3
+const PROTOCOL_VERSION = 4
 const START_TIMEOUT = 10_000
 const STOP_TIMEOUT = 3_000
 

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, net, protocol, session } from 'electron'
+import { app, BrowserWindow, Menu, net, protocol, session } from 'electron'
 import { isAbsolute, join, relative } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
@@ -52,6 +52,12 @@ export function createWindow(): BrowserWindow {
       // A minimised window would otherwise read so slowly that it holds up a program on the host.
       backgroundThrottling: false
     }
+  })
+  window.webContents.on('context-menu', (_event, { editFlags }) => {
+    Menu.buildFromTemplate([
+      { role: 'copy', enabled: editFlags.canCopy },
+      { role: 'paste', enabled: editFlags.canPaste }
+    ]).popup({ window })
   })
   // Thirl has no links to follow, so nothing leaves the window.
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))

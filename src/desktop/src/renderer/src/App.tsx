@@ -5,20 +5,22 @@ import { ChangedKeyPrompt } from './session/ChangedKeyPrompt'
 import { HostKeyPrompt } from './session/HostKeyPrompt'
 import { PasswordPrompt } from './session/PasswordPrompt'
 import { QuickConnect } from './session/QuickConnect'
+import { UsernamePrompt } from './session/UsernamePrompt'
 import { useSession } from './session/useSession'
 import { describeEnd, describeOpenFailure, describeState } from './session/words'
 import { TerminalView } from './terminal/TerminalView'
 
 export function App(): React.JSX.Element {
   const engine = useEngineStatus()
-  const { address, status, openFailure, attach, open, answerHostKey, answerPassword, end } =
-    useSession()
+  const session = useSession()
+  const { address, status, openFailure, attach, open, answerHostKey, answerPassword, end } = session
 
   const live = status && status.state !== 'ended'
   const problem =
     status?.state === 'ended'
       ? describeEnd(address, status.reason)
       : describeOpenFailure(openFailure)
+  const noUsername = openFailure === 'missingUsername'
   const showTerminal = status?.state === 'connected' || status?.state === 'ended'
 
   return (
@@ -30,6 +32,8 @@ export function App(): React.JSX.Element {
             <span className={styles.state}>{describeState(address, status)}</span>
             <button onClick={end}>{status.state === 'connected' ? 'End session' : 'Cancel'}</button>
           </>
+        ) : noUsername ? (
+          <span className={styles.state}>{address}</span>
         ) : (
           <QuickConnect
             ready={engine.state === 'running'}
@@ -48,7 +52,14 @@ export function App(): React.JSX.Element {
           active={status?.state === 'connected'}
           onScreen={attach}
         />
-        {!status && <EngineNotice status={engine} />}
+        {noUsername && (
+          <UsernamePrompt
+            address={address}
+            onAnswer={session.openAs}
+            onCancel={session.backToAddress}
+          />
+        )}
+        {!status && !noUsername && <EngineNotice status={engine} />}
         {status?.state === 'awaitingHostKey' && (
           <HostKeyPrompt address={address} hostKey={status.hostKey} onAnswer={answerHostKey} />
         )}

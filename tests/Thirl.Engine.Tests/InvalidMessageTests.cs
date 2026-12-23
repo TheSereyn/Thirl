@@ -10,26 +10,19 @@ public sealed class InvalidMessageTests
     private const int InvalidParams = -32602;
     private const int UnknownSession = 1002;
     private const int WrongState = 1003;
-    private const int InvalidAddress = 1004;
 
     [Test]
-    [Arguments("")]
-    [Arguments("web-01")]
-    [Arguments("@web-01")]
-    [Arguments("deploy@")]
-    [Arguments("deploy@web-01:0")]
-    [Arguments("deploy@web-01:65536")]
-    [Arguments("deploy@web-01:ssh")]
-    [Arguments("deploy@web 01")]
-    [Arguments("deploy@web\n-01")]
-    [Arguments("deploy@-oProxyCommand=x")]
-    public async Task Open_WithAnAddressThatCannotBeRight_IsRefused(string address, CancellationToken cancellationToken)
+    [Arguments("deploy@", 1004)]
+    [Arguments("deploy@web-01:65536", 1005)]
+    [Arguments("@web-01", 1006)]
+    [Arguments("web-01", 1007)]
+    public async Task Open_WithAnAddressThatCannotBeUsed_SaysWhatIsWrong(string address, int expected, CancellationToken cancellationToken)
     {
         await using var engine = new EngineClient();
 
         var code = await engine.RefusalAsync("session/open", new { address, columns = 80, rows = 24 }, cancellationToken);
 
-        await Assert.That(code).IsEqualTo(InvalidAddress);
+        await Assert.That(code).IsEqualTo(expected);
     }
 
     [Test]

@@ -3,6 +3,8 @@ namespace Thirl.Sessions;
 /// <summary>A connection failed. The reason is all that leaves the engine.</summary>
 public class TransportException : Exception
 {
+    public EndReason Reason { get; init; } = EndReason.Failed;
+
     public TransportException()
     {
     }

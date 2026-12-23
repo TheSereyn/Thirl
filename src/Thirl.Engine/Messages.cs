@@ -21,6 +21,18 @@ internal static class Messages
         };
     }
 
+    public static int ToCode(AddressProblem problem)
+    {
+        return problem switch
+        {
+            AddressProblem.InvalidHost => ErrorCodes.InvalidHost,
+            AddressProblem.InvalidPort => ErrorCodes.InvalidPort,
+            AddressProblem.InvalidUsername => ErrorCodes.InvalidUsername,
+            AddressProblem.MissingUsername => ErrorCodes.MissingUsername,
+            _ => throw new ArgumentOutOfRangeException(nameof(problem), problem, "Unknown problem."),
+        };
+    }
+
     public static HostKeyDecision ToDecision(HostKeyAnswer answer)
     {
         return answer switch

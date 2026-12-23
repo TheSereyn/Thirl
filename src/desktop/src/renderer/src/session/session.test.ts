@@ -26,6 +26,19 @@ async function openReady(prepare?: (fake: Fake) => void): Promise<Page> {
   return page
 }
 
+/** Makes the engine refuse the next address. */
+function refuseNext(page: Page, code: number): Promise<void> {
+  return page.evaluate((code) => {
+    window.fake.opened = { ok: false, code }
+  }, code)
+}
+
+async function expectFocus(page: Page, label: string): Promise<void> {
+  await expect
+    .poll(() => page.getByLabel(label).evaluate((box) => box === document.activeElement))
+    .toBe(true)
+}
+
 async function connect(page: Page): Promise<void> {
   await page.keyboard.type('deploy@web-01')
   await page.keyboard.press('Enter')
@@ -238,27 +251,97 @@ test('says so when a session ends, and keeps its output on screen', async () => 
     .toBe(true)
 })
 
-test('announces a connection that fails', async () => {
+test.each([
+  ['failed', 'Check the port'],
+  ['nameNotFound', 'Could not find deploy@web-01'],
+  ['refused', 'refused the connection'],
+  ['noAnswer', 'did not answer'],
+  ['noSharedAlgorithm', 'offers only old encryption'],
+  ['signInFailed', 'did not accept the username or the password']
+] as const)('announces a connection that ends with %s', async (reason, words) => {
   const page = await openReady()
   await connect(page)
 
-  await change(page, { state: 'ended', reason: 'failed' })
+  await change(page, { state: 'ended', reason })
 
-  await page.getByRole('alert').getByText('Could not connect to deploy@web-01').waitFor()
+  await page.getByRole('alert').getByText(words).waitFor()
+  expect(await page.getByLabel('Address').inputValue()).toBe('deploy@web-01')
+  await expectFocus(page, 'Address')
 })
 
-test('announces an address that cannot be right, and returns to it', async () => {
-  const page = await openReady((fake) => {
-    fake.opened = { ok: false, code: 1004 }
-  })
+test.each([
+  [1004, 'not the name or the address of a host'],
+  [1005, 'That port can’t be right'],
+  [1006, 'That username can’t be right']
+])('announces why an address is refused, and returns to it (%i)', async (code, words) => {
+  const page = await openReady()
+  await refuseNext(page, code)
 
-  await page.keyboard.type('web-01')
+  await page.keyboard.type('wrong')
   await page.keyboard.press('Enter')
 
-  await page.getByRole('alert').getByText('such as deploy@web-01').waitFor()
-  const address = page.getByLabel('Address')
-  expect(await address.inputValue()).toBe('web-01')
-  await expect.poll(() => address.evaluate((box) => box === document.activeElement)).toBe(true)
+  await page.getByRole('alert').getByText(words).waitFor()
+  expect(await page.getByLabel('Address').inputValue()).toBe('wrong')
+  await expectFocus(page, 'Address')
+})
+
+test('Cancel ends a session that the engine has not confirmed yet', async () => {
+  const page = await openReady()
+  const answer = await page.evaluateHandle(() => {
+    let release = (): void => {}
+    window.fake.beforeOpened = new Promise((resolve) => (release = resolve))
+    return { release }
+  })
+  await page.keyboard.type('deploy@web-01')
+  await page.keyboard.press('Enter')
+
+  await page.getByRole('button', { name: 'Cancel' }).click()
+  await answer.evaluate(({ release }) => release())
+
+  await expect.poll(() => calls(page, 'close')).toEqual([['close', 'session-1']])
+})
+
+test('asks for a missing username, and keeps the address', async () => {
+  const page = await openReady()
+  await refuseNext(page, 1007)
+  await page.keyboard.type(' [::1]:2222 ')
+  await page.keyboard.press('Enter')
+
+  await page.getByRole('dialog', { name: 'Who signs in?' }).waitFor()
+  await expectFocus(page, 'Username on [::1]:2222')
+  await page.evaluate(() => (window.fake.opened = { ok: true, value: 'session-1' }))
+  await page.keyboard.type('deploy')
+  await page.keyboard.press('Enter')
+
+  await page.getByRole('status').getByText('Connecting to deploy@[::1]:2222').waitFor()
+  expect((await calls(page, 'open')).map((call) => call[1])).toEqual([
+    '[::1]:2222',
+    'deploy@[::1]:2222'
+  ])
+})
+
+test('Escape at the username goes back to the address', async () => {
+  const page = await openReady()
+  await refuseNext(page, 1007)
+  await page.keyboard.type('web-01')
+  await page.keyboard.press('Enter')
+  await page.getByRole('dialog', { name: 'Who signs in?' }).waitFor()
+
+  await page.keyboard.press('Escape')
+
+  await expectFocus(page, 'Address')
+  expect(await page.getByLabel('Address').inputValue()).toBe('web-01')
+})
+
+test('cancels while it connects', async () => {
+  const page = await openReady()
+  await page.keyboard.type('deploy@web-01')
+  await page.keyboard.press('Enter')
+  await change(page, { state: 'connecting' })
+
+  await page.getByRole('button', { name: 'Cancel' }).click()
+
+  await expect.poll(() => calls(page, 'close')).toEqual([['close', 'session-1']])
 })
 
 test('ends the session on request', async () => {

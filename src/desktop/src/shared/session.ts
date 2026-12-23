@@ -15,6 +15,11 @@ export type HostKeyAnswer = 'cancel' | 'once' | 'trust' | 'replace'
 /** Why a session ended. The interface turns each reason into words. */
 export type EndReason =
   | 'failed'
+  | 'nameNotFound'
+  | 'refused'
+  | 'noAnswer'
+  | 'noSharedAlgorithm'
+  | 'signInFailed'
   | 'hostKeyChanged'
   | 'trustedHostsUnavailable'
   | 'closedByHost'
@@ -51,5 +56,8 @@ export const errorCodes = {
   engineUnavailable: -1,
   unknownSession: 1002,
   wrongState: 1003,
-  invalidAddress: 1004
+  invalidHost: 1004,
+  invalidPort: 1005,
+  invalidUsername: 1006,
+  missingUsername: 1007
 }

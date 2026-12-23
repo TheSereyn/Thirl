@@ -114,7 +114,7 @@ public sealed class Session : IAsyncDisposable
         catch (TransportException error)
         {
             await Console.Error.WriteLineAsync($"Session {Id} failed: {error.InnerException?.GetType().Name ?? error.Message}");
-            reason = EndReason.Failed;
+            reason = error.Reason;
         }
 
         Change(new SessionStatus.Ended(reason));

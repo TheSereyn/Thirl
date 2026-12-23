@@ -5,10 +5,17 @@ import type { SessionView } from './sessionRunner'
 
 export function describeOpenFailure(failure: SessionView['openFailure']): string | undefined {
   switch (failure) {
-    case 'invalidAddress':
-      return 'That address can’t be right. Type a user and a host, such as deploy@web-01 or deploy@web-01:2222.'
+    case 'invalidHost':
+      return 'That is not the name or the address of a host. Type one such as web-01, 192.0.2.7 or 2001:db8::7.'
+    case 'invalidPort':
+      return 'That port can’t be right. Type a number from 1 to 65535 after the host, such as web-01:2222 or [2001:db8::7]:2222.'
+    case 'invalidUsername':
+      return 'That username can’t be right. Type only a user before the @, such as deploy@web-01.'
     case 'unavailable':
       return 'Thirl could not start the session. Try again.'
+    case 'missingUsername':
+      // Asked for in a prompt.
+      return undefined
     case undefined:
       return undefined
   }
@@ -35,7 +42,17 @@ export function describeState(address: string, status: SessionStatus): string | 
 export function describeEnd(address: string, reason: EndReason): string {
   switch (reason) {
     case 'failed':
-      return `Could not connect to ${address}. Check the address and the password, and try again.`
+      return `Could not connect to ${address}. The host closed the connection, or did not answer as an SSH server does. Check the port.`
+    case 'nameNotFound':
+      return `Could not find ${address}. Check the spelling, and whether you need a VPN to look it up.`
+    case 'refused':
+      return `${address} refused the connection. Check the port, and that the host’s SSH server is running.`
+    case 'noAnswer':
+      return `${address} did not answer. Check the address, your network, and whether a firewall is in the way.`
+    case 'noSharedAlgorithm':
+      return `${address} offers only old encryption that Thirl does not allow, because it is no longer safe. Update the SSH server on the host.`
+    case 'signInFailed':
+      return `${address} did not accept the username or the password. Check both, and try again.`
     case 'hostKeyChanged':
       return `${address} stays blocked, because its key is not the one you accepted. Nothing was sent, including your password.`
     case 'trustedHostsUnavailable':

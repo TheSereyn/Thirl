@@ -26,6 +26,11 @@ export function parseChange(value: unknown): SessionChange {
 
 const endReasons: Record<EndReason, true> = {
   failed: true,
+  nameNotFound: true,
+  refused: true,
+  noAnswer: true,
+  noSharedAlgorithm: true,
+  signInFailed: true,
   hostKeyChanged: true,
   trustedHostsUnavailable: true,
   closedByHost: true,

@@ -15,7 +15,7 @@ test('connects with a password and runs a command, without a mouse', async () =>
 
     await page.keyboard.type(server.address)
     await signIn(page, 'not-the-password')
-    await expect(page.getByRole('alert')).toContainText('Could not connect')
+    await expect(page.getByRole('alert')).toContainText('did not accept')
 
     // The address is still there, and has the focus. The host is trusted by now.
     await page.keyboard.press('Enter')

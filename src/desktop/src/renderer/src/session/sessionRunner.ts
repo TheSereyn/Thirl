@@ -9,6 +9,9 @@ import type { Screen } from '../terminal/screen'
 /** The most input to send at once, in bytes. */
 const maxWrite = 256 * 1024
 
+export type OpenFailure =
+  'invalidHost' | 'invalidPort' | 'invalidUsername' | 'missingUsername' | 'unavailable'
+
 /** What the interface shows about the session. */
 export interface SessionView {
   /** The last address the user connected to. */
@@ -16,7 +19,7 @@ export interface SessionView {
   /** Where the session with it is, or how it ended. */
   status?: SessionStatus
   /** Why the last address did not lead to a session. */
-  openFailure?: 'invalidAddress' | 'unavailable'
+  openFailure?: OpenFailure
 }
 
 /** The session that the engine has for us. */
@@ -36,6 +39,8 @@ export class SessionRunner {
   readonly #early = new Map<string, SessionStatus>()
   #address = ''
   #opening = false
+  /** Set when the user cancels before the engine has said which session it opened. */
+  #endOnceOpen = false
   #current?: Current
 
   constructor(screen: Screen, onView: (view: SessionView) => void) {
@@ -46,9 +51,11 @@ export class SessionRunner {
 
   async open(address: string): Promise<void> {
     if (this.#opening || (this.#current && !this.#current.ended)) return
+    address = address.trim()
     // The last session can still be drawing its output.
     if (this.#current) this.#release(this.#current)
     this.#opening = true
+    this.#endOnceOpen = false
     this.#address = address
     this.#screen.clear()
     this.#show({ state: 'connecting' })
@@ -56,17 +63,19 @@ export class SessionRunner {
     const result = await window.api.sessions.open(address, this.#screen.size)
     this.#opening = false
     if (!result.ok) {
-      const invalid = result.code === errorCodes.invalidAddress
-      this.#onView({
-        address,
-        openFailure: invalid ? 'invalidAddress' : 'unavailable'
-      })
+      this.#onView({ address, openFailure: openFailureOf(result.code) })
       return
     }
     this.#current = { id: result.value, ended: false }
     const early = this.#early.get(result.value)
     this.#early.clear()
     if (early) this.#onStatus(this.#current, early)
+    if (this.#endOnceOpen) await this.end()
+  }
+
+  /** Opens the last address again, for a user that it did not name. */
+  async openAs(username: string): Promise<void> {
+    await this.open(`${username.trim()}@${this.#address}`)
   }
 
   async answerHostKey(answer: HostKeyAnswer): Promise<void> {
@@ -79,6 +88,7 @@ export class SessionRunner {
 
   /** Ends the session, whatever it is doing. The engine then reports the end. */
   async end(): Promise<void> {
+    this.#endOnceOpen = this.#opening
     if (this.#current) await window.api.sessions.close(this.#current.id)
   }
 
@@ -149,5 +159,20 @@ export class SessionRunner {
 
   #show(status: SessionStatus): void {
     this.#onView({ address: this.#address, status })
+  }
+}
+
+function openFailureOf(code: number): OpenFailure {
+  switch (code) {
+    case errorCodes.invalidHost:
+      return 'invalidHost'
+    case errorCodes.invalidPort:
+      return 'invalidPort'
+    case errorCodes.invalidUsername:
+      return 'invalidUsername'
+    case errorCodes.missingUsername:
+      return 'missingUsername'
+    default:
+      return 'unavailable'
   }
 }

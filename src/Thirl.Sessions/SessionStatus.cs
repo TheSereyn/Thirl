@@ -28,8 +28,23 @@ public abstract record SessionStatus
 /// <summary>Why a session ended. The interface turns each reason into words.</summary>
 public enum EndReason
 {
-    /// <summary>The connection could not be made.</summary>
+    /// <summary>The connection could not be made, for a reason without a code of its own.</summary>
     Failed,
+
+    /// <summary>No address belongs to the name of the host.</summary>
+    NameNotFound,
+
+    /// <summary>The host answered that nothing listens on the port.</summary>
+    Refused,
+
+    /// <summary>The host could not be reached, or did not answer in time.</summary>
+    NoAnswer,
+
+    /// <summary>The host offers only algorithms that Thirl does not allow.</summary>
+    NoSharedAlgorithm,
+
+    /// <summary>The host did not accept the user or the password.</summary>
+    SignInFailed,
 
     /// <summary>The host offered another key than the one that was accepted or trusted.</summary>
     HostKeyChanged,

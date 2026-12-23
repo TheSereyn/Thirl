@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 
 namespace Thirl.Sessions;
@@ -56,11 +55,9 @@ public sealed class KnownHosts
         return NameOf(address.Host, address.Port);
     }
 
-    /// <summary>OpenSSH leaves out the usual port. A name means the same in any case.</summary>
-    [SuppressMessage("Globalization", "CA1308", Justification = "OpenSSH writes and compares the names in lower case.")]
+    /// <summary>OpenSSH leaves out the usual port.</summary>
     private static string NameOf(string host, int port)
     {
-        host = host.ToLowerInvariant();
         return port == HostAddress.DefaultPort ? host : string.Create(CultureInfo.InvariantCulture, $"[{host}]:{port}");
     }
 
@@ -103,7 +100,7 @@ public sealed class KnownHosts
             host = text[1..end];
         }
 
-        return HostAddress.IsHost(host) ? NameOf(host, port) : throw new FormatException("Not the name of one host.");
+        return HostAddress.TryParseHost(host, out var name) ? NameOf(name, port) : throw new FormatException("Not the name of one host.");
     }
 
     /// <param name="Text">The line as it stands in the file.</param>

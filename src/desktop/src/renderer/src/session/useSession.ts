@@ -7,6 +7,10 @@ interface SessionControl extends SessionView {
   /** Gives the session its terminal, or takes it away. */
   attach: (screen: Screen | null) => void
   open: (address: string) => void
+  /** Opens the last address again, for a user that it did not name. */
+  openAs: (username: string) => void
+  /** Goes back to the address, without opening a session. */
+  backToAddress: () => void
   answerHostKey: (answer: HostKeyAnswer) => void
   answerPassword: (password: string) => void
   end: () => void
@@ -36,6 +40,8 @@ export function useSession(): SessionControl {
     ...view,
     attach,
     open: (address) => run((current) => current.open(address)),
+    openAs: (username) => run((current) => current.openAs(username)),
+    backToAddress: () => setView(({ address }) => ({ address })),
     answerHostKey: (answer) => run((current) => current.answerHostKey(answer)),
     answerPassword: (password) => run((current) => current.answerPassword(password)),
     end: () => run((current) => current.end())

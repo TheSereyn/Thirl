@@ -68,6 +68,14 @@ internal sealed class TelnetConnection(Socket socket) : IDisposable
         socket.Close();
     }
 
+    /// <summary>Closes the connection without a look at what still comes, and refuses that once this time has passed.</summary>
+    public async Task HangUpAsync(TimeSpan distance, CancellationToken cancellationToken)
+    {
+        socket.Shutdown(SocketShutdown.Send);
+        await Task.Delay(distance, cancellationToken);
+        socket.Close();
+    }
+
     /// <summary>Breaks the connection, as a router does when it restarts.</summary>
     public void Break()
     {

@@ -54,14 +54,19 @@ internal sealed class TestHost : ITransport
             return isAccepted;
         }
 
+        public Task<IReadOnlyList<string>> AskQuestionAsync(string question)
+        {
+            return request.AskQuestionsAsync(HostQuestions.Create("", [new HostQuestion(question, IsVisible: false)], again: false), cancellationToken);
+        }
+
         public void Fail(EndReason reason)
         {
             _result.TrySetException(new TransportException { Reason = reason });
         }
 
-        public Task<string> AskPasswordAsync()
+        public Task<Secret> AskPasswordAsync(bool again = false)
         {
-            return request.AskPasswordAsync(false, cancellationToken);
+            return request.AskPasswordAsync(again, cancellationToken);
         }
     }
 }

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { readlinkSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { enginesOf } from '../e2e/thirl'
 import { withSession } from './host'
@@ -9,7 +9,7 @@ import { line, linesOf, measureEcho, measureOutput, memoryOf, run } from './sess
 test('a flood of output leaves the terminal responsive and the engine small', async () => {
   await withSession([], async ({ app, page, folder }) => {
     const [engine] = enginesOf(app)
-    expect(readlinkSync(`/proc/${engine}/exe`)).toContain('/Release/')
+    expect(readFileSync(`/proc/${engine}/cmdline`, 'utf8')).toContain('/Release/')
 
     // The flood comes first, so that its memory is compared with an engine that has done nothing yet.
     const before = memoryOf(engine, 'VmRSS')

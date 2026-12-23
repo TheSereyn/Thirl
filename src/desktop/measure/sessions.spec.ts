@@ -154,7 +154,13 @@ function memoryOfApp(app: ElectronApplication): number {
     pid !== undefined && (pid === root || isOurs(parents.get(pid)))
   return [...parents.keys()]
     .filter(isOurs)
-    .map((pid) => inMegabytes(readProcess(pid, 'smaps_rollup'), 'Pss') || 0)
+    .map(
+      (pid) =>
+        inMegabytes(readProcess(pid, 'smaps_rollup'), 'Pss') ||
+        // The engine shows no more than this. It is never less than its PSS.
+        inMegabytes(readProcess(pid, 'status'), 'VmRSS') ||
+        0
+    )
     .reduce((sum, value) => sum + value, 0)
 }
 

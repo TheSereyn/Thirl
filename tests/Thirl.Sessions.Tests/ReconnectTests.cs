@@ -1,30 +1,11 @@
 using System.Text;
-using System.Threading.Channels;
 
 namespace Thirl.Sessions.Tests;
 
 /// <summary>What a session does by itself after its connection drops.</summary>
 [Timeout(30_000)]
-public sealed class ReconnectTests : IAsyncDisposable
+public sealed class ReconnectTests : SessionScenario
 {
-    private static readonly HostKey _key = HostKey.FromBytes([0, 0, 0, 3, (byte)'o', (byte)'n', (byte)'e', 1]);
-    private static readonly HostKey _otherKey = HostKey.FromBytes([0, 0, 0, 3, (byte)'o', (byte)'n', (byte)'e', 2]);
-
-    private readonly TestTime _time = new();
-    private readonly TestHost _host = new();
-    private readonly SessionList _sessions;
-    private readonly Channel<(Session Session, SessionStatus Status)> _changes = Channel.CreateUnbounded<(Session, SessionStatus)>();
-
-    public ReconnectTests()
-    {
-        _sessions = new SessionList(_host, new TrustedHosts(new MemoryFile()), (session, status) => _changes.Writer.TryWrite((session, status)), _time);
-    }
-
-    public ValueTask DisposeAsync()
-    {
-        return _sessions.DisposeAsync();
-    }
-
     [Test]
     [Arguments(EndReason.ConnectionLost)]
     [Arguments(EndReason.ClosedByHost)]
@@ -38,9 +19,9 @@ public sealed class ReconnectTests : IAsyncDisposable
         await Assert.That(waiting.Reason).IsEqualTo(reason);
         await Assert.That(waiting.Attempt).IsEqualTo(1);
         await Assert.That(waiting.Delay).IsBetween(TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1.1));
-        _time.Pass(TimeSpan.FromSeconds(2));
+        Time.Pass(TimeSpan.FromSeconds(2));
         await NextAsync<SessionStatus.Connecting>(cancellationToken);
-        var again = (await _host.NextAsync(cancellationToken)).Accept(_key);
+        var again = (await Host.NextAsync(cancellationToken)).Accept(Key);
         again.Print("new"u8);
         await NextAsync<SessionStatus.Connected>(cancellationToken);
 
@@ -64,8 +45,8 @@ public sealed class ReconnectTests : IAsyncDisposable
     [Test]
     public async Task AFirstAttempt_ThatFails_IsFinal(CancellationToken cancellationToken)
     {
-        _sessions.Open(Address(), new TerminalSize(80, 24));
-        (await _host.NextAsync(cancellationToken)).Fail(EndReason.Refused);
+        Sessions.Open(Address(), new TerminalSize(80, 24));
+        (await Host.NextAsync(cancellationToken)).Fail(EndReason.Refused);
 
         await NextAsync<SessionStatus.Connecting>(cancellationToken);
         await Assert.That((await NextAsync<SessionStatus.Ended>(cancellationToken)).Reason).IsEqualTo(EndReason.Refused);
@@ -83,8 +64,8 @@ public sealed class ReconnectTests : IAsyncDisposable
         {
             waits.Add(waiting.Delay.TotalSeconds);
             await Assert.That(waiting.Attempt).IsEqualTo(waits.Count);
-            _time.Pass(waiting.Delay);
-            (await _host.NextAsync(cancellationToken)).Fail(failures[waits.Count % failures.Length]);
+            Time.Pass(waiting.Delay);
+            (await Host.NextAsync(cancellationToken)).Fail(failures[waits.Count % failures.Length]);
             await NextAsync<SessionStatus.Connecting>(cancellationToken);
         }
 
@@ -97,7 +78,7 @@ public sealed class ReconnectTests : IAsyncDisposable
         await Assert.That(waits.SkipLast(1).Skip(5)).All(wait => wait is >= 30 and <= 33);
         // One wait can end up to a second late, because the clock goes by the second.
         await Assert.That(waits.Sum()).IsBetween(575, 600);
-        await Assert.That((_last as SessionStatus.Ended)?.Reason).IsEqualTo(EndReason.GaveUp);
+        await Assert.That((Last as SessionStatus.Ended)?.Reason).IsEqualTo(EndReason.GaveUp);
     }
 
     [Test]
@@ -120,7 +101,7 @@ public sealed class ReconnectTests : IAsyncDisposable
         var (_, shell) = await ConnectAsync(cancellationToken);
         shell.End(EndReason.ConnectionLost);
 
-        await Assert.That((await NextAttemptAsync(cancellationToken)).Show(_otherKey)).IsFalse();
+        await Assert.That((await NextAttemptAsync(cancellationToken)).Show(OtherKey)).IsFalse();
 
         await Assert.That((await NextAsync<SessionStatus.Ended>(cancellationToken)).Reason).IsEqualTo(EndReason.HostKeyChanged);
     }
@@ -129,16 +110,16 @@ public sealed class ReconnectTests : IAsyncDisposable
     public async Task AKey_ThatWasRefusedWhileConnected_IsNotAcceptedAfterADrop(CancellationToken cancellationToken)
     {
         await ConnectAsync(cancellationToken, HostKeyDecision.Trust);
-        _sessions.Open(Address(), new TerminalSize(80, 24));
+        Sessions.Open(Address(), new TerminalSize(80, 24));
         await NextAsync<SessionStatus.Connecting>(cancellationToken);
-        var first = await _host.NextAsync(cancellationToken);
-        var shell = first.Accept(_key);
+        var first = await Host.NextAsync(cancellationToken);
+        var shell = first.Accept(Key);
         await NextAsync<SessionStatus.Connected>(cancellationToken);
 
-        await Assert.That(first.Show(_otherKey)).IsFalse();
+        await Assert.That(first.Show(OtherKey)).IsFalse();
         shell.End(EndReason.ConnectionLost);
 
-        await Assert.That((await NextAttemptAsync(cancellationToken)).Show(_otherKey)).IsFalse();
+        await Assert.That((await NextAttemptAsync(cancellationToken)).Show(OtherKey)).IsFalse();
         await Assert.That((await NextAsync<SessionStatus.Ended>(cancellationToken)).Reason).IsEqualTo(EndReason.HostKeyChanged);
     }
 
@@ -150,10 +131,10 @@ public sealed class ReconnectTests : IAsyncDisposable
         var attempt = await NextAttemptAsync(cancellationToken);
         _ = attempt.AskPasswordAsync();
         await NextAsync<SessionStatus.AwaitingPassword>(cancellationToken);
-        _time.Pass(TimeSpan.FromMinutes(15));
+        Time.Pass(TimeSpan.FromMinutes(15));
         session.AnswerPassword("secret");
         await NextAsync<SessionStatus.Connecting>(cancellationToken);
-        shell = attempt.Accept(_key);
+        shell = attempt.Accept(Key);
         await NextAsync<SessionStatus.Connected>(cancellationToken);
 
         shell.End(EndReason.ConnectionLost);
@@ -176,21 +157,21 @@ public sealed class ReconnectTests : IAsyncDisposable
             await NextAsync<SessionStatus.WaitingToReconnect>(cancellationToken);
         }
 
-        _time.Pass(TimeSpan.FromSeconds(2));
+        Time.Pass(TimeSpan.FromSeconds(2));
         List<TestHost.Attempt> attempts = [];
         for (var count = 0; count < 10; count++)
         {
             await NextAsync<SessionStatus.Connecting>(cancellationToken);
-            attempts.Add(await _host.NextAsync(cancellationToken));
+            attempts.Add(await Host.NextAsync(cancellationToken));
         }
 
-        _time.Pass(TimeSpan.FromMinutes(11));
+        Time.Pass(TimeSpan.FromMinutes(11));
         attempts[0].Fail(EndReason.NoAnswer);
 
         // The one that failed, and the one that waited for its turn.
         await Assert.That((await NextAsync<SessionStatus.Ended>(cancellationToken)).Reason).IsEqualTo(EndReason.GaveUp);
         await Assert.That((await NextAsync<SessionStatus.Ended>(cancellationToken)).Reason).IsEqualTo(EndReason.GaveUp);
-        await Assert.That(_host.Waiting).IsEqualTo(0);
+        await Assert.That(Host.Waiting).IsEqualTo(0);
     }
 
     [Test]
@@ -212,18 +193,18 @@ public sealed class ReconnectTests : IAsyncDisposable
     {
         var (_, shell) = await ConnectAsync(cancellationToken);
         shell.End(EndReason.ConnectionLost);
-        shell = (await NextAttemptAsync(cancellationToken)).Accept(_key);
+        shell = (await NextAttemptAsync(cancellationToken)).Accept(Key);
         await NextAsync<SessionStatus.Connected>(cancellationToken);
-        _time.Pass(TimeSpan.FromSeconds(50));
+        Time.Pass(TimeSpan.FromSeconds(50));
 
         shell.End(EndReason.ConnectionLost);
         var early = await NextAsync<SessionStatus.WaitingToReconnect>(cancellationToken);
         await Assert.That(early.Attempt).IsEqualTo(2);
-        _time.Pass(early.Delay);
-        shell = (await _host.NextAsync(cancellationToken)).Accept(_key);
+        Time.Pass(early.Delay);
+        shell = (await Host.NextAsync(cancellationToken)).Accept(Key);
         await NextAsync<SessionStatus.Connecting>(cancellationToken);
         await NextAsync<SessionStatus.Connected>(cancellationToken);
-        _time.Pass(TimeSpan.FromSeconds(60));
+        Time.Pass(TimeSpan.FromSeconds(60));
 
         shell.End(EndReason.ConnectionLost);
         await Assert.That((await NextAsync<SessionStatus.WaitingToReconnect>(cancellationToken)).Attempt).IsEqualTo(1);
@@ -242,10 +223,10 @@ public sealed class ReconnectTests : IAsyncDisposable
         }
 
         await NextAsync<SessionStatus.WaitingToReconnect>(cancellationToken);
-        _time.Sleep(TimeSpan.FromHours(8), isCounted);
+        Time.Sleep(TimeSpan.FromHours(8), isCounted);
 
         await NextAsync<SessionStatus.Connecting>(cancellationToken);
-        (await _host.NextAsync(cancellationToken)).Fail(EndReason.NoAnswer);
+        (await Host.NextAsync(cancellationToken)).Fail(EndReason.NoAnswer);
         // It would have given up if the hours counted.
         await NextAsync<SessionStatus.WaitingToReconnect>(cancellationToken);
     }
@@ -261,7 +242,7 @@ public sealed class ReconnectTests : IAsyncDisposable
         session.ReconnectNow();
 
         await NextAsync<SessionStatus.Connecting>(cancellationToken);
-        (await _host.NextAsync(cancellationToken)).Accept(_key);
+        (await Host.NextAsync(cancellationToken)).Accept(Key);
         await NextAsync<SessionStatus.Connected>(cancellationToken);
     }
 
@@ -287,8 +268,8 @@ public sealed class ReconnectTests : IAsyncDisposable
 
         await Assert.That((await NextAsync<SessionStatus.Ended>(cancellationToken)).Reason).IsEqualTo(EndReason.ClosedByHost);
         // A host that asks just then gets nobody to answer.
-        await Assert.That(async () => await (attempt?.AskPasswordAsync() ?? Task.FromCanceled<string>(new CancellationToken(true)))).Throws<OperationCanceledException>();
-        await Assert.That(_changes.Reader.Count).IsEqualTo(0);
+        await Assert.That(async () => await (attempt?.AskPasswordAsync() ?? Task.FromCanceled<Secret>(new CancellationToken(true)))).Throws<OperationCanceledException>();
+        await Assert.That(Unseen).IsEqualTo(0);
         await Assert.That(session.StopRetrying).Throws<WrongStateException>();
     }
 
@@ -299,7 +280,7 @@ public sealed class ReconnectTests : IAsyncDisposable
         shell.End(EndReason.ConnectionLost);
         await NextAsync<SessionStatus.WaitingToReconnect>(cancellationToken);
 
-        await _sessions.CloseAsync(session.Id);
+        await Sessions.CloseAsync(session.Id);
 
         await Assert.That((await NextAsync<SessionStatus.Ended>(cancellationToken)).Reason).IsEqualTo(EndReason.ClosedByUser);
     }
@@ -319,83 +300,26 @@ public sealed class ReconnectTests : IAsyncDisposable
             await NextAsync<SessionStatus.WaitingToReconnect>(cancellationToken);
         }
 
-        _time.Pass(TimeSpan.FromSeconds(2));
+        Time.Pass(TimeSpan.FromSeconds(2));
         List<TestHost.Attempt> attempts = [];
         for (var count = 0; count < 10; count++)
         {
             await NextAsync<SessionStatus.Connecting>(cancellationToken);
-            attempts.Add(await _host.NextAsync(cancellationToken));
+            attempts.Add(await Host.NextAsync(cancellationToken));
         }
 
         await Task.Delay(100, cancellationToken);
-        await Assert.That(_host.Waiting).IsEqualTo(0);
+        await Assert.That(Host.Waiting).IsEqualTo(0);
 
         // One that succeeds, and one that has to ask the user, make room for the last two.
-        attempts[0].Accept(_key);
-        await _host.NextAsync(cancellationToken);
+        attempts[0].Accept(Key);
+        await Host.NextAsync(cancellationToken);
         _ = attempts[1].AskPasswordAsync();
-        await _host.NextAsync(cancellationToken);
-    }
-
-    private SessionStatus? _last;
-
-    private async Task<(Session Session, TestShell Shell)> ConnectAsync(CancellationToken cancellationToken, HostKeyDecision decision = HostKeyDecision.Once)
-    {
-        var session = _sessions.Open(Address(), new TerminalSize(80, 24));
-        (await _host.NextAsync(cancellationToken)).Show(_key);
-        await NextAsync<SessionStatus.Connecting>(cancellationToken);
-        await NextAsync<SessionStatus.AwaitingHostKey>(cancellationToken);
-        session.AnswerHostKey(decision);
-        await NextAsync<SessionStatus.Connecting>(cancellationToken);
-        var shell = (await _host.NextAsync(cancellationToken)).Accept(_key);
-        await NextAsync<SessionStatus.Connected>(cancellationToken);
-        return (session, shell);
-    }
-
-    /// <summary>Waits as long as the session does, and gives its next attempt.</summary>
-    private async Task<TestHost.Attempt> NextAttemptAsync(CancellationToken cancellationToken)
-    {
-        _time.Pass((await NextAsync<SessionStatus.WaitingToReconnect>(cancellationToken)).Delay);
-        await NextAsync<SessionStatus.Connecting>(cancellationToken);
-        return await _host.NextAsync(cancellationToken);
-    }
-
-    private async Task<SessionStatus> NextAsync(CancellationToken cancellationToken)
-    {
-        return _last = (await _changes.Reader.ReadAsync(cancellationToken)).Status;
-    }
-
-    private async Task<T> NextAsync<T>(CancellationToken cancellationToken)
-        where T : SessionStatus
-    {
-        var status = await NextAsync(cancellationToken);
-        return status as T ?? throw new InvalidOperationException($"Expected {typeof(T).Name}, but the session is {status}.");
+        await Host.NextAsync(cancellationToken);
     }
 
     private static async Task<string> ReadAsync(Session session, CancellationToken cancellationToken)
     {
         return Encoding.UTF8.GetString((await session.ReadOutputAsync(cancellationToken)).Span);
-    }
-
-    private static HostAddress Address()
-    {
-        HostAddress.Parse("deploy@web-01", out var address);
-        return address ?? throw new InvalidOperationException("The address is not valid.");
-    }
-
-    private sealed class MemoryFile : ITrustedHostsFile
-    {
-        private string _text = "";
-
-        public Task<string> ReadAsync(CancellationToken cancellationToken)
-        {
-            return Task.FromResult(_text);
-        }
-
-        public Task ChangeAsync(Func<string, string?> change, CancellationToken cancellationToken)
-        {
-            _text = change(_text) ?? _text;
-            return Task.CompletedTask;
-        }
     }
 }

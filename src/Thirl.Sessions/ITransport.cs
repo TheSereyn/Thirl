@@ -18,14 +18,14 @@ public interface ITransport
 /// <param name="Size">The size of the terminal.</param>
 /// <param name="PreferredKeyTypes">The types of host key to ask for first. The host chooses among all that are offered.</param>
 /// <param name="AcceptHostKey">Decides on the host's key, before anything is sent to sign in.</param>
-/// <param name="AskPasswordAsync">Asks the user for the password, when the host wants it. True when the last one was wrong.</param>
+/// <param name="AskPasswordAsync">Gives the password, when the host wants it. True when the last one was wrong. The transport disposes it as soon as the host has answered.</param>
 /// <param name="AskQuestionsAsync">Asks the user what the host asks. The answers are in the order of the questions.</param>
 public sealed record ConnectRequest(
     HostAddress Address,
     TerminalSize Size,
     IReadOnlyList<string> PreferredKeyTypes,
     Func<HostKey, bool> AcceptHostKey,
-    Func<bool, CancellationToken, Task<string>> AskPasswordAsync,
+    Func<bool, CancellationToken, Task<Secret>> AskPasswordAsync,
     Func<HostQuestions, CancellationToken, Task<IReadOnlyList<string>>> AskQuestionsAsync);
 
 /// <summary>A running shell on a host.</summary>

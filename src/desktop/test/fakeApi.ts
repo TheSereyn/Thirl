@@ -66,6 +66,7 @@ export function installFakeApi(): void {
     stored: {
       settings: {
         screenReaderMode: false,
+        keepPasswords: true,
         terminalScheme: 'thirl',
         terminalFont: '',
         terminalFontSize: 14

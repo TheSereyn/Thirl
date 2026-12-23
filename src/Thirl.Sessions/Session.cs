@@ -23,8 +23,8 @@ public sealed class Session : IAsyncDisposable
     /// <summary>The shells whose output was not read to its end, the oldest first.</summary>
     private readonly Queue<IShell> _unread = [];
 
-    private readonly AwakeClock _clock;
-    private readonly SemaphoreSlim _attempts;
+    private readonly Retries _retries;
+    private readonly SessionPassword _password;
 
     /// <summary>The key that the host has to show when the session connects again.</summary>
     private HostKey? _accepted;
@@ -44,15 +44,15 @@ public sealed class Session : IAsyncDisposable
     private Task? _stopping;
     private bool _hasEnded;
 
-    internal Session(ITransport transport, TrustedHosts trustedHosts, HostAddress address, TerminalSize size, Action<Session, SessionStatus> onChange, AwakeClock clock, SemaphoreSlim attempts)
+    internal Session(ITransport transport, TrustedHosts trustedHosts, Retries retries, PasswordKeeping passwords, HostAddress address, TerminalSize size, Action<Session, SessionStatus> onChange)
     {
         _transport = transport;
         _trustedHosts = trustedHosts;
         _address = address;
         _size = size;
         _onChange = onChange;
-        _clock = clock;
-        _attempts = attempts;
+        _retries = retries;
+        _password = new SessionPassword(passwords);
         _life = Task.Run(LiveAsync);
     }
 
@@ -131,6 +131,12 @@ public sealed class Session : IAsyncDisposable
         return output;
     }
 
+    /// <summary>Forgets the password that would sign it in again. It then asks the user after a drop.</summary>
+    public void ForgetPassword()
+    {
+        _password.Forget();
+    }
+
     /// <summary>Connects again without waiting any longer.</summary>
     /// <exception cref="WrongStateException">The session does not wait to reconnect.</exception>
     public void ReconnectNow()
@@ -167,10 +173,26 @@ public sealed class Session : IAsyncDisposable
     {
         await _closing.CancelAsync();
         await _life;
+        _password.Dispose();
         _closing.Dispose();
     }
 
     private async Task LiveAsync()
+    {
+        SessionStatus.Ended end;
+        try
+        {
+            end = await LiveToTheEndAsync();
+        }
+        finally
+        {
+            _password.Dispose();
+        }
+
+        Change(end);
+    }
+
+    private async Task<SessionStatus.Ended> LiveToTheEndAsync()
     {
         var end = await LiveOnceAsync(ConnectAsync, _closing.Token);
         var plan = new RetryPlan();
@@ -182,11 +204,11 @@ public sealed class Session : IAsyncDisposable
                 plan = new RetryPlan();
             }
 
-            plan.Drop(connected, _clock.Now);
+            plan.Drop(connected, _retries.Now);
             end = await ReconnectAsync(plan, end.Reason);
         }
 
-        Change(end);
+        return end;
     }
 
     /// <summary>Connects, and stays connected until something ends that. Then <see cref="_connected"/> tells since when.</summary>
@@ -207,7 +229,7 @@ public sealed class Session : IAsyncDisposable
             }
 
             LetNextTry();
-            _connected = _clock.Now;
+            _connected = _retries.Now;
             Change(new SessionStatus.Connected(shell.KeyExchange));
             try
             {
@@ -250,6 +272,7 @@ public sealed class Session : IAsyncDisposable
     private async Task<SessionStatus.Ended> ReconnectAsync(RetryPlan plan, EndReason dropped)
     {
         _connected = null;
+        _password.AllowOffer();
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(_closing.Token);
         lock (_lock)
         {
@@ -258,10 +281,10 @@ public sealed class Session : IAsyncDisposable
 
         try
         {
-            while (plan.Next(_clock.Now, RandomNumberGenerator.GetInt32(1000) / 1000.0) is { } delay)
+            while (plan.Next(_retries.Now, RandomNumberGenerator.GetInt32(1000) / 1000.0) is { } delay)
             {
                 var isByUser = await WaitToReconnectAsync(new SessionStatus.WaitingToReconnect(dropped, plan.Attempt, delay), stop.Token);
-                if (!isByUser && plan.IsOver(_clock.Now))
+                if (!isByUser && plan.IsOver(_retries.Now))
                 {
                     break;
                 }
@@ -277,6 +300,8 @@ public sealed class Session : IAsyncDisposable
                 {
                     return end;
                 }
+
+                _password.ForgetIfOffered();
             }
 
             return Ended(EndReason.GaveUp);
@@ -340,8 +365,7 @@ public sealed class Session : IAsyncDisposable
 
     private async Task AwaitTurnAsync(TimeSpan delay, CancellationToken cancellationToken)
     {
-        await _clock.DelayAsync(delay, cancellationToken);
-        await _attempts.WaitAsync(cancellationToken);
+        await _retries.WaitForTurnAsync(delay, cancellationToken);
         Volatile.Write(ref _isTrying, true);
     }
 
@@ -350,7 +374,7 @@ public sealed class Session : IAsyncDisposable
     {
         if (Interlocked.Exchange(ref _isTrying, false))
         {
-            _attempts.Release();
+            _retries.EndTurn();
         }
     }
 
@@ -453,9 +477,30 @@ public sealed class Session : IAsyncDisposable
         return _transport.OpenAsync(new ConnectRequest(_address, _size, types, acceptHostKey, AskPasswordAsync, AskQuestionsAsync), cancellationToken);
     }
 
-    private async Task<string> AskPasswordAsync(bool again, CancellationToken cancellationToken)
+    /// <summary>The password that worked before, or else the one that the user types now.</summary>
+    private async Task<Secret> AskPasswordAsync(bool again, CancellationToken cancellationToken)
     {
-        var password = await AskAsync(ref _passwordAnswer, new SessionStatus.AwaitingPassword(again), cancellationToken);
+        if (again)
+        {
+            _password.Forget();
+        }
+
+        return (again ? null : await _password.TakeAsync(cancellationToken)) ?? await AskUserPasswordAsync(again, cancellationToken);
+    }
+
+    private async Task<Secret> AskUserPasswordAsync(bool again, CancellationToken cancellationToken)
+    {
+        var password = Secret.Of(await AskAsync(ref _passwordAnswer, new SessionStatus.AwaitingPassword(again), cancellationToken));
+        try
+        {
+            await _password.KeepAsync(password, cancellationToken);
+        }
+        catch
+        {
+            password.Dispose();
+            throw;
+        }
+
         Change(new SessionStatus.Connecting());
         return password;
     }

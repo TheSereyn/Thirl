@@ -94,10 +94,56 @@ public sealed class EndedTests(OpenSshServer server)
     }
 
     [Test]
-    public async Task Session_ThatDropped_GetsANewShell(CancellationToken cancellationToken)
+    public async Task Session_ThatDropped_SignsInAgain_WithoutShowingThePassword(CancellationToken cancellationToken)
+    {
+        using (var key = new KeyGuard().TryCreate())
+        {
+            Skip.When(key is null, "This computer cannot protect a password.");
+        }
+
+        await using var relay = new Relay(server.Port);
+        await using var engine = new EngineClient();
+        var session = await engine.ConnectAsync(server, cancellationToken, port: relay.Port);
+        await engine.ReadUntilAsync(session, "ready>", cancellationToken);
+
+        relay.Break();
+
+        await engine.WaitForAsync(session, "connected", cancellationToken, times: 2);
+        await engine.ReadToEndAsync(session, cancellationToken);
+        await engine.WriteAsync(session, "echo $((6 * 7))\n", cancellationToken);
+        await engine.ReadUntilAsync(session, "42", cancellationToken);
+        await Assert.That(engine.StatesOf(session).Count(state => state == "awaitingPassword")).IsEqualTo(1);
+        await Assert.That(engine.ChangesOf(session)).DoesNotContain(server.Password);
+    }
+
+    [Test]
+    public async Task Session_ThatDropped_WhenTheSettingsCannotBeRead_AsksTheUser(CancellationToken cancellationToken)
+    {
+        var dataFolder = Directory.CreateTempSubdirectory("thirl-");
+        try
+        {
+            // Perhaps the user had switched it off.
+            await File.WriteAllTextAsync(Path.Combine(dataFolder.FullName, "settings.json"), "{ damaged", cancellationToken);
+            await using var relay = new Relay(server.Port);
+            await using var engine = new EngineClient(dataFolder.FullName);
+            var session = await engine.ConnectAsync(server, cancellationToken, port: relay.Port);
+
+            relay.Break();
+
+            await engine.WaitForAsync(session, "awaitingPassword", cancellationToken, times: 2);
+        }
+        finally
+        {
+            dataFolder.Delete(recursive: true);
+        }
+    }
+
+    [Test]
+    public async Task Session_ThatDropped_WithoutAKeptPassword_AsksTheUser(CancellationToken cancellationToken)
     {
         await using var relay = new Relay(server.Port);
         await using var engine = new EngineClient();
+        await engine.CallAsync("settings/change", new { keepPasswords = false }, cancellationToken);
         var session = await engine.ConnectAsync(server, cancellationToken, port: relay.Port);
         await engine.ReadUntilAsync(session, "ready>", cancellationToken);
 

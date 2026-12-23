@@ -34,6 +34,10 @@ function checkChanges(value: unknown): Partial<Settings> {
     if (typeof value.screenReaderMode !== 'boolean') throw invalid()
     changes.screenReaderMode = value.screenReaderMode
   }
+  if ('keepPasswords' in value) {
+    if (typeof value.keepPasswords !== 'boolean') throw invalid()
+    changes.keepPasswords = value.keepPasswords
+  }
   if ('terminalScheme' in value) {
     if (!isTerminalScheme(value.terminalScheme)) throw invalid()
     changes.terminalScheme = value.terminalScheme

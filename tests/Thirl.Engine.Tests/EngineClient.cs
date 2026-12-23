@@ -90,6 +90,15 @@ internal sealed class EngineClient : IAsyncDisposable
         }
     }
 
+    /// <summary>All that the engine said about a session, as text.</summary>
+    public string ChangesOf(string sessionId)
+    {
+        lock (_changes)
+        {
+            return string.Join('\n', _changes.Where(change => change.GetProperty("sessionId").GetString() == sessionId).Select(change => change.GetRawText()));
+        }
+    }
+
     /// <summary>Every state that a session has been in, in order.</summary>
     public IReadOnlyList<string?> StatesOf(string sessionId)
     {

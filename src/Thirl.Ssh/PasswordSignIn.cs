@@ -1,5 +1,8 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.InteropServices;
 using Renci.SshNet;
+using Thirl.Sessions;
+using Session = Renci.SshNet.Session;
 
 namespace Thirl.Ssh;
 
@@ -7,7 +10,7 @@ namespace Thirl.Ssh;
 /// Signs in with a password, but asks for it only once the host wants one, and again while it is wrong and
 /// the host allows more attempts. SSH.NET's own method needs the password before it connects, and tries once.
 /// </summary>
-internal sealed class PasswordSignIn(string username, SignInProgress progress, Func<bool, CancellationToken, Task<string>> ask) : AuthenticationMethod(username)
+internal sealed class PasswordSignIn(string username, SignInProgress progress, Func<bool, CancellationToken, Task<Secret>> ask) : AuthenticationMethod(username)
 {
     public override string Name => "password";
 
@@ -17,8 +20,9 @@ internal sealed class PasswordSignIn(string username, SignInProgress progress, F
         progress.Follow(session);
         for (var again = false; ; again = true)
         {
-            // Held by this attempt only.
-            var method = new PasswordAuthenticationMethod(Username, progress.Ask(cancellationToken => ask(again, cancellationToken)));
+            // Overwritten once the host has answered. SSH.NET sends it and waits for that in one call, and keeps no copy.
+            using var password = progress.Ask(cancellationToken => ask(again, cancellationToken));
+            var method = new PasswordAuthenticationMethod(Username, ArrayOf(password));
             var result = method.Authenticate(session);
             progress.Decided();
             AllowedAuthentications = method.AllowedAuthentications;
@@ -27,5 +31,12 @@ internal sealed class PasswordSignIn(string username, SignInProgress progress, F
                 return result;
             }
         }
+    }
+
+    private static byte[] ArrayOf(Secret password)
+    {
+        return MemoryMarshal.TryGetArray(password.Bytes, out var bytes) && bytes.Array is { } array
+            ? array
+            : throw new InvalidOperationException("The password is not in an array.");
     }
 }

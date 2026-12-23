@@ -11,6 +11,7 @@ namespace Thirl.Engine;
 internal sealed class SettingsFile(string dataFolder) : IAsyncDisposable
 {
     private const string ScreenReaderMode = "screenReaderMode";
+    private const string KeepPasswords = "keepPasswords";
     private const string TerminalScheme = "terminalScheme";
     private const string TerminalFont = "terminalFont";
     private const string TerminalFontSize = "terminalFontSize";
@@ -82,6 +83,11 @@ internal sealed class SettingsFile(string dataFolder) : IAsyncDisposable
                     values[ScreenReaderMode] = screenReaderMode;
                 }
 
+                if (request.KeepPasswords is { } keepPasswords)
+                {
+                    values[KeepPasswords] = keepPasswords;
+                }
+
                 if (request.TerminalScheme is { } scheme)
                 {
                     values[TerminalScheme] = NameOf(scheme);
@@ -108,6 +114,8 @@ internal sealed class SettingsFile(string dataFolder) : IAsyncDisposable
         var scheme = Find<string>(values, TerminalScheme);
         return new SettingsInfo(
             Find<bool>(values, ScreenReaderMode),
+            // Null, and not false, when there is no usable value.
+            Find<bool?>(values, KeepPasswords) ?? true,
             Enum.GetValues<Contracts.TerminalScheme>().FirstOrDefault(one => NameOf(one) == scheme),
             Find<string>(values, TerminalFont) is { } font && IsFontName(font) ? font : "",
             Find<int>(values, TerminalFontSize) is var size && IsFontSize(size) ? size : DefaultFontSize);

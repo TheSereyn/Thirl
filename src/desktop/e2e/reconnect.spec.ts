@@ -26,22 +26,34 @@ test.afterEach(async () => {
   await server.stop()
 })
 
-test('gets a working shell again after the connection is cut', async () => {
+/** Runs a command in the shell that has the focus, and waits for its output. */
+async function run(command: string, output: string): Promise<void> {
+  await page.keyboard.type(command)
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.xterm-rows:visible')).toContainText(output)
+}
+
+test('gets a working shell again after the connection is cut, and asks only when it has to', async () => {
   const terminal = page.locator('.xterm-rows:visible')
   await expect(terminal).toContainText('ready>')
-  await page.keyboard.type('echo $((6 * 7))')
-  await page.keyboard.press('Enter')
-  await expect(terminal).toContainText('42')
+  await run('echo $((6 * 7))', '42')
 
   relay.cut()
 
-  // Nobody presses anything until the host asks for the password.
+  // Nobody presses anything.
+  await expect(page.getByText('Trying again', { exact: false }).first()).toBeVisible()
+  await expect(page.locator('.xterm-helper-textarea:focus')).toBeAttached()
+  await run('echo $((7 * 8))', '56')
+  await expect(terminal).toContainText('42')
+
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('checkbox', { name: 'Keep passwords in memory' }).uncheck()
+  await page.keyboard.press('Escape')
+  relay.cut()
+
   await expect(page.getByRole('dialog')).toBeFocused()
   await page.keyboard.press('Tab')
   await answerPassword(page, server.password)
   await expect(page.locator('.xterm-helper-textarea:focus')).toBeAttached()
-  await page.keyboard.type('echo $((7 * 8))')
-  await page.keyboard.press('Enter')
-  await expect(terminal).toContainText('56')
-  await expect(terminal).toContainText('42')
+  await run('echo $((8 * 9))', '72')
 })

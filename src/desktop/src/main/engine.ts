@@ -10,7 +10,7 @@ import {
 import type { EngineFailure, EngineStatus } from '../shared/engineStatus'
 
 /** Matches Protocol.Version in Thirl.Contracts. */
-const PROTOCOL_VERSION = 7
+const PROTOCOL_VERSION = 8
 const START_TIMEOUT = 10_000
 const STOP_TIMEOUT = 3_000
 
@@ -28,6 +28,8 @@ const connectionErrors: number[] = [
 export interface EngineOptions {
   path: string
   args?: string[]
+  /** Environment variables, on top of those of the app. */
+  env?: Record<string, string>
   startTimeout?: number
   stopTimeout?: number
   onStatus: (status: EngineStatus) => void
@@ -78,8 +80,13 @@ export class Engine {
 
   /** Returns why it did not start. */
   async #launch(): Promise<EngineFailure | undefined> {
-    const { path, args = [] } = this.#options
-    const child = spawn(path, args, { stdio: 'pipe', shell: false, windowsHide: true })
+    const { path, args = [], env } = this.#options
+    const child = spawn(path, args, {
+      stdio: 'pipe',
+      shell: false,
+      windowsHide: true,
+      env: { ...process.env, ...env }
+    })
     this.#child = child
     child.stderr.on('data', (chunk: Buffer) => process.stderr.write(chunk))
 

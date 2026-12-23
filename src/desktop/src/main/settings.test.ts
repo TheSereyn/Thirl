@@ -14,6 +14,7 @@ function settingsThatAnswer(answer: () => unknown): { settings: SettingsCalls; s
 
 const stored = {
   screenReaderMode: true,
+  keepPasswords: false,
   terminalScheme: 'dracula',
   terminalFont: 'Fira Code',
   terminalFontSize: 20
@@ -35,6 +36,7 @@ test.each([
   null,
   {},
   { settings: { ...stored, screenReaderMode: 'yes' }, isUnreadable: false },
+  { settings: { ...stored, keepPasswords: undefined }, isUnreadable: false },
   { settings: { ...stored, terminalScheme: 'solarized' }, isUnreadable: false },
   { settings: { ...stored, terminalFont: 'a\nb' }, isUnreadable: false },
   { settings: { ...stored, terminalFontSize: 7 }, isUnreadable: false }
@@ -64,6 +66,7 @@ test.each([
   'on',
   { screenReaderMode: 1 },
   { screenReaderMode: null },
+  { keepPasswords: 'no' },
   { terminalScheme: 'solarized' },
   { terminalFont: 5 },
   { terminalFont: 'a\u0007b' },

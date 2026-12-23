@@ -11,6 +11,8 @@ export const longestFontName = 100
 export interface Settings {
   /** Lets a screen reader read what the terminal shows. */
   screenReaderMode: boolean
+  /** A session keeps its password in the engine's memory, to sign in again after a drop. */
+  keepPasswords: boolean
   terminalScheme: TerminalSchemeName
   /** The name of an installed font. Empty for the one that comes with Thirl. */
   terminalFont: string
@@ -20,6 +22,7 @@ export interface Settings {
 
 export const defaultSettings: Settings = {
   screenReaderMode: false,
+  keepPasswords: true,
   terminalScheme: 'thirl',
   terminalFont: '',
   terminalFontSize: 14

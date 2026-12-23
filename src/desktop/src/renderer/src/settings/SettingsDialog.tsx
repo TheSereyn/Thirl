@@ -29,7 +29,8 @@ interface SettingsDialogProps {
 /** Lies at the side, so that the user sees what a change does to the terminal. */
 export function SettingsDialog(props: SettingsDialogProps): React.JSX.Element {
   const { settings, onChange, children, onClose } = props
-  const { screenReaderMode, terminalScheme, terminalFont, terminalFontSize } = settings
+  const { screenReaderMode, keepPasswords, terminalScheme, terminalFont, terminalFontSize } =
+    settings
   const dialog = useRef<HTMLDialogElement>(null)
   const id = useId()
   /** What the user types, which can be no size yet. */
@@ -108,6 +109,22 @@ export function SettingsDialog(props: SettingsDialogProps): React.JSX.Element {
           />
           Screen reader mode
         </label>
+
+        <div>
+          <label className={styles.check}>
+            <input
+              type="checkbox"
+              checked={keepPasswords}
+              aria-describedby={`${id}-passwords`}
+              onChange={(event) => onChange({ keepPasswords: event.target.checked })}
+            />
+            Keep passwords in memory to reconnect
+          </label>
+          <p id={`${id}-passwords`} className={styles.hint}>
+            Each is encrypted, never saved, and gone when its session ends. When this is off, Thirl
+            asks for the password after a drop.
+          </p>
+        </div>
       </div>
     </dialog>
   )

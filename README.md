@@ -4,7 +4,7 @@ Thirl is an open-source, dark-themed terminal client for SSH, serial console and
 
 It is for people who look after many servers, network devices and serial consoles, and want them all in one window.
 
-> **Status:** early development. The app opens and starts its engine, but cannot connect to a host yet. There is nothing to download.
+> **Status:** early development. The app connects to one SSH host at a time with a password. It does not remember hosts or save anything yet, and there is nothing to download.
 
 ## Getting started
 
@@ -42,6 +42,8 @@ npm run test:app                                             # with a display
 ELECTRON_DISABLE_SANDBOX=1 xvfb-run -a npm run test:app      # in the dev container
 ```
 
+The tests that connect start a real OpenSSH server on the loopback address, with a temporary account that they remove again. They need Linux, `sshd` and `sudo` without a password, as in the dev container, and are skipped on Windows.
+
 Every pull request runs these checks on Windows and Linux ([check.yml](.github/workflows/check.yml)). The whole-app tests run on Linux only.
 
 ### Run
@@ -75,9 +77,13 @@ src/
 │       ├── preload/        # The small, typed API the interface can call
 │       └── renderer/       # React interface
 ├── Thirl.Engine/           # .NET process: message handling, composition root
-├── Thirl.<Feature>/        # One per feature: business rules and use cases, no infrastructure
+├── Thirl.Sessions/         # Sessions: addresses, host keys, status and output. No infrastructure
+├── Thirl.Ssh/              # The SSH connection behind a session, with SSH.NET
+├── Thirl.<Feature>/        # One per feature to come
 └── Thirl.Contracts/        # Records exchanged with the interface
 tests/
+├── Thirl.Engine.Tests/     # The engine, through its messages
+└── openssh-server/         # Starts a real OpenSSH server for the tests
 ```
 
 [AGENTS.md](AGENTS.md) describes how we work and the design rules, and [CODING_STANDARDS.md](CODING_STANDARDS.md) has the coding standards.

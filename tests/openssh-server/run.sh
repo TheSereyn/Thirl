@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+# Runs a real OpenSSH server for the tests, on a loopback port and with a temporary account.
+#
+# Usage: sudo run.sh [--port PORT] [--option 'Keyword value']... [--host-key TYPE]...
+#
+# Prints one line once the server answers:   ready PORT USER PASSWORD
+# The server's own log goes to stderr.
+# Runs until its input closes, then removes the account, the keys and the processes. So
+# nothing is left behind when the test that started it crashes.
+#
+# --option goes at the top of sshd_config, where the first value of a keyword wins.
+# --host-key is a type for ssh-keygen. The default is ed25519.
+set -euo pipefail
+
+port=''
+options=()
+host_keys=()
+while (($#)); do
+  case $1 in
+    --port) port=$2 ;;
+    --option) options+=("$2") ;;
+    --host-key) host_keys+=("$2") ;;
+    *) echo "Unknown argument: $1" >&2; exit 2 ;;
+  esac
+  shift 2
+done
+((${#host_keys[@]})) || host_keys=(ed25519)
+
+user="thirl-$(od -An -N4 -tx4 /dev/urandom | tr -d ' ')"
+password="$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')"
+folder="$(mktemp -d)"
+server=''
+
+cleanup() {
+  trap - EXIT
+  if [[ -n $server ]]; then
+    # Its children too. A connection that has not signed in outlives the server.
+    pkill -KILL -f "^sshd-(session|auth): $user" 2>/dev/null || true
+    kill "$server" 2>/dev/null || true
+  fi
+  pkill -KILL -u "$user" 2>/dev/null || true
+  # userdel refuses while a process of the user is still ending.
+  for _ in {1..20}; do
+    flock /var/lock/thirl-tests userdel --remove "$user" 2>/dev/null
+    id "$user" &>/dev/null || break
+    sleep 0.1
+  done
+  rm -rf "$folder"
+}
+trap cleanup EXIT
+trap 'exit 1' INT TERM HUP
+
+# From an empty template, because /etc/skel holds large tools on GitHub's machines.
+mkdir "$folder/skel"
+flock /var/lock/thirl-tests useradd --create-home --skel "$folder/skel" --shell /bin/bash "$user"
+flock /var/lock/thirl-tests chpasswd <<<"$user:$password"
+# A quiet home and a plain prompt make the output predictable.
+touch "/home/$user/.hushlogin"
+echo "PS1='ready> '; unset PROMPT_COMMAND" >"/home/$user/.bashrc"
+echo '. ~/.bashrc' >"/home/$user/.bash_profile"
+
+{
+  ((${#options[@]})) && printf '%s\n' "${options[@]}"
+  for type in "${host_keys[@]}"; do
+    ssh-keygen -q -t "$type" -N '' -f "$folder/$type"
+    echo "HostKey $folder/$type"
+  done
+  echo "ListenAddress 127.0.0.1"
+  echo "ListenAddress ::1"
+  echo "PidFile none"
+  echo "LogLevel DEBUG1"
+  echo "AllowUsers $user"
+  echo "PasswordAuthentication yes"
+  echo "KbdInteractiveAuthentication no"
+  echo "UsePAM no"
+  echo "PrintMotd no"
+  echo "StrictModes no"
+  echo "MaxStartups 100"
+  # The tests drop many connections before signing in, all from one address.
+  echo "PerSourcePenalties no"
+} >"$folder/sshd_config"
+
+mkdir -p /run/sshd
+answers() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
+
+for _ in {1..20}; do
+  chosen="${port:-$((20000 + RANDOM % 12000))}"
+  if [[ -n $port ]] || ! answers "$chosen"; then
+    /usr/sbin/sshd -D -e -p "$chosen" -f "$folder/sshd_config" </dev/null &
+    server=$!
+    for _ in {1..50}; do
+      kill -0 "$server" 2>/dev/null || break
+      if answers "$chosen"; then
+        echo "ready $chosen $user $password"
+        cat >/dev/null # Wait for the input to close.
+        exit 0
+      fi
+      sleep 0.05
+    done
+  fi
+done
+echo 'sshd did not start' >&2
+exit 1

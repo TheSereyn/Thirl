@@ -1,0 +1,44 @@
+import { expect, test } from 'vitest'
+import { parseChange, parseOutput, parseSessionId } from './messages'
+
+test('parseOutput keeps the bytes of a split character', () => {
+  const batch = parseOutput({
+    data: Buffer.from([0x3c, 0xc3]).toString('base64'),
+    completed: false
+  })
+
+  expect([...batch.data]).toEqual([0x3c, 0xc3])
+  expect(batch.completed).toBe(false)
+})
+
+test('parseChange keeps only what belongs to the state', () => {
+  const hostKey = { type: 'ssh-ed25519', fingerprint: 'SHA256:x' }
+  const change = { sessionId: 's', hostKey, keyExchange: null, reason: null, extra: 1 }
+
+  expect(parseChange({ ...change, state: 'awaitingHostKey' })).toEqual({
+    sessionId: 's',
+    status: { state: 'awaitingHostKey', hostKey }
+  })
+  expect(parseChange({ ...change, state: 'ended', reason: 'closedByHost' })).toEqual({
+    sessionId: 's',
+    status: { state: 'ended', reason: 'closedByHost' }
+  })
+})
+
+test.each([
+  null,
+  {},
+  { sessionId: 's', state: 'flying' },
+  { sessionId: 's', state: 'awaitingHostKey', hostKey: null },
+  { sessionId: 's', state: 'connected', keyExchange: null },
+  { sessionId: 's', state: 'ended', reason: 'toString' },
+  { sessionId: 1, state: 'connecting' }
+])('parseChange rejects %j', (value) => {
+  expect(() => parseChange(value)).toThrow()
+})
+
+test('parseSessionId and parseOutput reject what they do not know', () => {
+  expect(() => parseSessionId({ id: 's' })).toThrow()
+  expect(() => parseOutput({ data: 'eA==' })).toThrow()
+  expect(() => parseOutput({ data: 1, completed: true })).toThrow()
+})

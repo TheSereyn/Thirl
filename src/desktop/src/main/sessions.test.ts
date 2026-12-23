@@ -1,0 +1,42 @@
+import { ResponseError, type MessageConnection } from 'vscode-jsonrpc/node'
+import { expect, test } from 'vitest'
+import { Sessions } from './sessions'
+
+/** Sessions on a connection that records what it is asked, and answers each request the same way. */
+function sessionsThatAnswer(answer: () => unknown): { sessions: Sessions; sent: unknown[][] } {
+  const sent: unknown[][] = []
+  const sendRequest = async (...request: unknown[]): Promise<unknown> => {
+    sent.push(request)
+    return answer()
+  }
+  const connection = { sendRequest } as unknown as MessageConnection
+  return { sessions: new Sessions(() => connection), sent }
+}
+
+const size = { columns: 80, rows: 24 }
+
+test.each<[string, (sessions: Sessions) => unknown]>([
+  ['an address that is not text', (s) => s.open(42, size)],
+  ['a very long address', (s) => s.open('a'.repeat(1025), size)],
+  ['a missing size', (s) => s.open('deploy@web-01', undefined)],
+  ['a size of zero', (s) => s.resize('id', { columns: 0, rows: 24 })],
+  ['a size that is not whole', (s) => s.resize('id', { columns: 80.5, rows: 24 })],
+  ['a session id that is an object', (s) => s.close({})],
+  ['an answer about the key that is not a boolean', (s) => s.answerHostKey('id', 'yes')],
+  ['a very long password', (s) => s.answerPassword('id', 'a'.repeat(4097))],
+  ['input that is not bytes', (s) => s.write('id', 'ls')],
+  ['too much input', (s) => s.write('id', new Uint8Array(1024 * 1024 + 1))]
+])('refuses %s, and sends nothing', (_, call) => {
+  const { sessions, sent } = sessionsThatAnswer(() => null)
+
+  expect(() => call(sessions)).toThrow('Invalid value from the page')
+  expect(sent).toEqual([])
+})
+
+test('gives the page the code of a refusal, and not its message', async () => {
+  const { sessions } = sessionsThatAnswer(() => {
+    throw new ResponseError(1002, 'There is no such session.')
+  })
+
+  expect(await sessions.close('id')).toEqual({ ok: false, code: 1002 })
+})

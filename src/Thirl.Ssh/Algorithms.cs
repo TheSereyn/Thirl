@@ -1,0 +1,79 @@
+using Renci.SshNet;
+
+namespace Thirl.Ssh;
+
+/// <summary>
+/// What Thirl offers a host, best first. Anything else that SSH.NET knows is removed: SHA-1, CBC
+/// ciphers and other legacy algorithms, and host certificates, which Thirl cannot check.
+/// </summary>
+internal static class Algorithms
+{
+    private static readonly string[] _keyExchanges =
+    [
+        // Post-quantum hybrids
+        "mlkem768x25519-sha256",
+        "sntrup761x25519-sha512",
+        "sntrup761x25519-sha512@openssh.com",
+
+        // Classical
+        "curve25519-sha256",
+        "curve25519-sha256@libssh.org",
+        "ecdh-sha2-nistp256",
+        "ecdh-sha2-nistp384",
+        "ecdh-sha2-nistp521",
+        "diffie-hellman-group-exchange-sha256",
+        "diffie-hellman-group16-sha512",
+        "diffie-hellman-group18-sha512",
+        "diffie-hellman-group14-sha256",
+    ];
+
+    private static readonly string[] _hostKeys =
+    [
+        "ssh-ed25519",
+        "ecdsa-sha2-nistp256",
+        "ecdsa-sha2-nistp384",
+        "ecdsa-sha2-nistp521",
+        "rsa-sha2-512",
+        "rsa-sha2-256",
+    ];
+
+    private static readonly string[] _ciphers =
+    [
+        "aes256-gcm@openssh.com",
+        "aes128-gcm@openssh.com",
+        "chacha20-poly1305@openssh.com",
+        "aes256-ctr",
+        "aes192-ctr",
+        "aes128-ctr",
+    ];
+
+    private static readonly string[] _macs =
+    [
+        "hmac-sha2-256-etm@openssh.com",
+        "hmac-sha2-512-etm@openssh.com",
+        "hmac-sha2-256",
+        "hmac-sha2-512",
+    ];
+
+    private static readonly string[] _compressions = ["none"];
+
+    public static void Restrict(ConnectionInfo connection)
+    {
+        Keep(connection.KeyExchangeAlgorithms, _keyExchanges);
+        Keep(connection.HostKeyAlgorithms, _hostKeys);
+        Keep(connection.Encryptions, _ciphers);
+        Keep(connection.HmacAlgorithms, _macs);
+        Keep(connection.CompressionAlgorithms, _compressions);
+    }
+
+    /// <summary>Leaves only the named algorithms, in this order.</summary>
+    private static void Keep<T>(IOrderedDictionary<string, T> offered, string[] names)
+    {
+        var kept = names.Select(name => (name, algorithm: offered[name])).ToList();
+        offered.Clear();
+        foreach (var (name, algorithm) in kept)
+        {
+            offered.Add(name, algorithm);
+        }
+    }
+}

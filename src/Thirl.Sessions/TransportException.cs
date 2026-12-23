@@ -1,0 +1,37 @@
+namespace Thirl.Sessions;
+
+/// <summary>A connection failed. The reason is all that leaves the engine.</summary>
+public class TransportException : Exception
+{
+    public TransportException()
+    {
+    }
+
+    public TransportException(string message)
+        : base(message)
+    {
+    }
+
+    public TransportException(string message, Exception innerException)
+        : base(message, innerException)
+    {
+    }
+}
+
+/// <summary>The host offered a key that was not accepted.</summary>
+public sealed class HostKeyRefusedException : TransportException
+{
+    public HostKeyRefusedException()
+    {
+    }
+
+    public HostKeyRefusedException(string message)
+        : base(message)
+    {
+    }
+
+    public HostKeyRefusedException(string message, Exception innerException)
+        : base(message, innerException)
+    {
+    }
+}

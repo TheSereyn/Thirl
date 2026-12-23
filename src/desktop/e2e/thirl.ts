@@ -1,4 +1,4 @@
-import { _electron as electron, type ElectronApplication } from '@playwright/test'
+import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
 import { readdirSync, readFileSync, readlinkSync } from 'node:fs'
 
 /** Starts the built app. */
@@ -8,6 +8,16 @@ export function launchThirl(): Promise<ElectronApplication> {
     // Playwright turns Chromium's sandbox off by default. Users run with it on.
     chromiumSandbox: process.env['ELECTRON_DISABLE_SANDBOX'] !== '1'
   })
+}
+
+/** The app's page, drawing its terminal with elements that a test can read, and not with WebGL. */
+export async function readablePage(app: ElectronApplication): Promise<Page> {
+  const page = await app.firstWindow()
+  await page.addInitScript(() => {
+    HTMLCanvasElement.prototype.getContext = () => null
+  })
+  await page.reload()
+  return page
 }
 
 /** The engine processes that an app started. Reads /proc, so it works on Linux only. */

@@ -1,0 +1,15 @@
+.details {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: var(--space-2xs) var(--space-md);
+}
+
+.details dt {
+    color: var(--color-text-muted);
+}
+
+.details dd {
+    font-family: var(--font-family-mono);
+    overflow-wrap: anywhere;
+    user-select: text;
+}

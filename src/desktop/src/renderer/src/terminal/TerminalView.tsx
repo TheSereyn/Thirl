@@ -1,0 +1,42 @@
+import '@xterm/xterm/css/xterm.css'
+
+import { useEffect, useRef } from 'react'
+import { openScreen, type Screen } from './screen'
+import styles from './TerminalView.module.css'
+
+interface TerminalViewProps {
+  /** Hidden, it keeps its size and its output. */
+  hidden: boolean
+  /** It has a shell, so it gets the keys. */
+  active: boolean
+  /** Gets the terminal once it is on the page, and null when it goes. */
+  onScreen: (screen: Screen | null) => void
+}
+
+export function TerminalView(props: TerminalViewProps): React.JSX.Element {
+  const { hidden, active, onScreen } = props
+  const container = useRef<HTMLDivElement>(null)
+  const screen = useRef<Screen>(null)
+
+  useEffect(() => {
+    if (!container.current) return
+    const opened = openScreen(container.current)
+    screen.current = opened
+    onScreen(opened)
+    return () => {
+      onScreen(null)
+      screen.current = null
+      opened.dispose()
+    }
+  }, [onScreen])
+
+  useEffect(() => {
+    if (active) screen.current?.focus()
+  }, [active])
+
+  return (
+    <div className={styles.frame} data-hidden={hidden} inert={hidden}>
+      <div ref={container} className={styles.terminal} data-testid="terminal" />
+    </div>
+  )
+}

@@ -1,0 +1,42 @@
+namespace Thirl.Sessions;
+
+/// <summary>A way to reach a host, such as SSH.</summary>
+public interface ITransport
+{
+    /// <summary>
+    /// Connects, signs in and starts a shell.
+    /// </summary>
+    /// <exception cref="HostKeyRefusedException">
+    /// <see cref="ConnectRequest.AcceptHostKey"/> refused the key. Nothing was sent to sign in.
+    /// </exception>
+    /// <exception cref="TransportException">The connection failed.</exception>
+    Task<IShell> OpenAsync(ConnectRequest request, CancellationToken cancellationToken);
+}
+
+/// <summary>What a transport needs to connect.</summary>
+/// <param name="Address">The host and the user.</param>
+/// <param name="Size">The size of the terminal.</param>
+/// <param name="AcceptHostKey">Decides on the host's key, before anything is sent to sign in.</param>
+/// <param name="AskPasswordAsync">Asks the user for the password, when the host wants it.</param>
+public sealed record ConnectRequest(
+    HostAddress Address,
+    TerminalSize Size,
+    Func<HostKey, bool> AcceptHostKey,
+    Func<CancellationToken, Task<string>> AskPasswordAsync);
+
+/// <summary>A running shell on a host.</summary>
+public interface IShell : IAsyncDisposable
+{
+    /// <summary>The method that protects the session's keys.</summary>
+    string KeyExchange { get; }
+
+    /// <summary>Completes when the shell or its connection ends, with the reason.</summary>
+    Task<EndReason> Ended { get; }
+
+    /// <summary>The next output, as the bytes the host sent. Empty when there is no more.</summary>
+    ValueTask<ReadOnlyMemory<byte>> ReadOutputAsync(CancellationToken cancellationToken);
+
+    Task WriteAsync(ReadOnlyMemory<byte> input, CancellationToken cancellationToken);
+
+    void Resize(TerminalSize size);
+}

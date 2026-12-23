@@ -1,0 +1,17 @@
+.form {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-xs);
+}
+
+.address {
+    flex: 1 1 var(--field-width);
+    max-inline-size: var(--measure);
+}
+
+.problem {
+    flex-basis: 100%;
+    color: var(--color-danger);
+}

@@ -1,23 +1,148 @@
 using StreamJsonRpc;
 using Thirl.Contracts;
+using Thirl.Sessions;
 
 namespace Thirl.Engine;
 
-/// <summary>The calls that the engine answers.</summary>
-internal sealed class EngineApi
+/// <summary>The calls that the engine answers. It checks each one, although the main process has done so too.</summary>
+internal sealed class EngineApi(SessionList sessions)
 {
+    private const int MaxWrite = 1024 * 1024;
+    private const int MaxPassword = 4096;
+
     [JsonRpcMethod("engine/hello", UseSingleObjectParameterDeserialization = true)]
     public static HelloResponse Hello(HelloRequest request)
     {
         if (request.ProtocolVersion != Protocol.Version)
         {
-            throw new LocalRpcException($"Expected protocol version {Protocol.Version}.")
-            {
-                ErrorCode = ErrorCodes.VersionMismatch,
-            };
+            throw Refuse(ErrorCodes.VersionMismatch, $"Expected protocol version {Protocol.Version}.");
         }
 
         var version = typeof(EngineApi).Assembly.GetName().Version?.ToString() ?? "unknown";
         return new HelloResponse(Protocol.Version, version);
+    }
+
+    [JsonRpcMethod("session/open", UseSingleObjectParameterDeserialization = true)]
+    public OpenSessionResponse OpenSession(OpenSessionRequest request)
+    {
+        if (!HostAddress.TryParse(request.Address, out var address))
+        {
+            throw Refuse(ErrorCodes.InvalidAddress, "The address is not valid.");
+        }
+
+        return new OpenSessionResponse(sessions.Open(address, SizeOf(request.Columns, request.Rows)).Id);
+    }
+
+    [JsonRpcMethod("session/answerHostKey", UseSingleObjectParameterDeserialization = true)]
+    public void AnswerHostKey(AnswerHostKeyRequest request)
+    {
+        InState(() => Find(request.SessionId).AnswerHostKey(request.Accept));
+    }
+
+    [JsonRpcMethod("session/answerPassword", UseSingleObjectParameterDeserialization = true)]
+    public void AnswerPassword(AnswerPasswordRequest request)
+    {
+        if (request.Password.Length > MaxPassword)
+        {
+            throw RefuseValue("The password is too long.");
+        }
+
+        InState(() => Find(request.SessionId).AnswerPassword(request.Password));
+    }
+
+    [JsonRpcMethod("session/write", UseSingleObjectParameterDeserialization = true)]
+    public Task WriteAsync(WriteRequest request, CancellationToken cancellationToken)
+    {
+        if (request.Data.Length > MaxWrite)
+        {
+            throw RefuseValue("The input is too long.");
+        }
+
+        return InStateAsync(async () =>
+        {
+            await Find(request.SessionId).WriteAsync(request.Data, cancellationToken);
+            return true;
+        });
+    }
+
+    [JsonRpcMethod("session/resize", UseSingleObjectParameterDeserialization = true)]
+    public void Resize(ResizeRequest request)
+    {
+        Find(request.SessionId).Resize(SizeOf(request.Columns, request.Rows));
+    }
+
+    [JsonRpcMethod("session/readOutput", UseSingleObjectParameterDeserialization = true)]
+    public Task<OutputBatch> ReadOutputAsync(ReadOutputRequest request, CancellationToken cancellationToken)
+    {
+        return InStateAsync(async () =>
+        {
+            var output = await Find(request.SessionId).ReadOutputAsync(cancellationToken);
+            return new OutputBatch(output, Completed: output.IsEmpty);
+        });
+    }
+
+    [JsonRpcMethod("session/close", UseSingleObjectParameterDeserialization = true)]
+    public async Task CloseAsync(CloseSessionRequest request)
+    {
+        if (!await sessions.CloseAsync(request.SessionId))
+        {
+            throw UnknownSession();
+        }
+    }
+
+    private Session Find(string sessionId)
+    {
+        return sessions.TryGet(sessionId, out var session) ? session : throw UnknownSession();
+    }
+
+    private static TerminalSize SizeOf(int columns, int rows)
+    {
+        try
+        {
+            return new TerminalSize(columns, rows);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            throw RefuseValue("The size is not valid.");
+        }
+    }
+
+    private static void InState(Action call)
+    {
+        try
+        {
+            call();
+        }
+        catch (WrongStateException error)
+        {
+            throw Refuse(ErrorCodes.WrongState, error.Message);
+        }
+    }
+
+    private static async Task<T> InStateAsync<T>(Func<Task<T>> call)
+    {
+        try
+        {
+            return await call();
+        }
+        catch (WrongStateException error)
+        {
+            throw Refuse(ErrorCodes.WrongState, error.Message);
+        }
+    }
+
+    private static LocalRpcException UnknownSession()
+    {
+        return Refuse(ErrorCodes.UnknownSession, "There is no such session.");
+    }
+
+    private static LocalRpcException RefuseValue(string message)
+    {
+        return Refuse((int)StreamJsonRpc.Protocol.JsonRpcErrorCode.InvalidParams, message);
+    }
+
+    private static LocalRpcException Refuse(int code, string message)
+    {
+        return new LocalRpcException(message) { ErrorCode = code };
     }
 }

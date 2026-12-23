@@ -75,8 +75,9 @@ public sealed record HostAddress
             return AddressProblem.MissingUsername;
         }
 
+        // A slash is the sign of a link, such as ssh://deploy@web-01.
         var username = text[..at];
-        if (username.Length is 0 or > MaxUsername || username.Any(character => char.IsWhiteSpace(character) || char.IsControl(character)))
+        if (username.Length is 0 or > MaxUsername || username.Any(character => char.IsWhiteSpace(character) || char.IsControl(character) || character == '/'))
         {
             return AddressProblem.InvalidUsername;
         }

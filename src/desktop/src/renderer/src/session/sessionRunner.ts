@@ -9,6 +9,9 @@ import type { Screen } from '../terminal/screen'
 /** The most input to send at once, in bytes. */
 const maxWrite = 256 * 1024
 
+export type OpenFailure =
+  'invalidHost' | 'invalidPort' | 'invalidUsername' | 'missingUsername' | 'unavailable'
+
 /** What the interface shows about the session. */
 export interface SessionView {
   /** The last address the user connected to. */
@@ -16,7 +19,7 @@ export interface SessionView {
   /** Where the session with it is, or how it ended. */
   status?: SessionStatus
   /** Why the last address did not lead to a session. */
-  openFailure?: 'invalidAddress' | 'unavailable'
+  openFailure?: OpenFailure
 }
 
 /** The session that the engine has for us. */
@@ -56,11 +59,7 @@ export class SessionRunner {
     const result = await window.api.sessions.open(address, this.#screen.size)
     this.#opening = false
     if (!result.ok) {
-      const invalid = result.code === errorCodes.invalidAddress
-      this.#onView({
-        address,
-        openFailure: invalid ? 'invalidAddress' : 'unavailable'
-      })
+      this.#onView({ address, openFailure: openFailureOf(result.code) })
       return
     }
     this.#current = { id: result.value, ended: false }
@@ -149,5 +148,20 @@ export class SessionRunner {
 
   #show(status: SessionStatus): void {
     this.#onView({ address: this.#address, status })
+  }
+}
+
+function openFailureOf(code: number): OpenFailure {
+  switch (code) {
+    case errorCodes.invalidHost:
+      return 'invalidHost'
+    case errorCodes.invalidPort:
+      return 'invalidPort'
+    case errorCodes.invalidUsername:
+      return 'invalidUsername'
+    case errorCodes.missingUsername:
+      return 'missingUsername'
+    default:
+      return 'unavailable'
   }
 }

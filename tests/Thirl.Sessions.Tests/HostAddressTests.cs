@@ -50,7 +50,6 @@ public sealed class HostAddressTests
     [Arguments("deploy@web\n-01")]
     [Arguments("deploy@-oProxyCommand=x")]
     [Arguments("deploy@web-01/path")]
-    [Arguments("ssh://deploy@web-01")]
     [Arguments("deploy@*.example.com")]
     [Arguments("deploy@web..example")]
     [Arguments("deploy@192.0.2")]
@@ -92,6 +91,7 @@ public sealed class HostAddressTests
 
     [Test]
     [Arguments("@web-01")]
+    [Arguments("ssh://deploy@web-01")]
     [Arguments("two words@web-01")]
     [Arguments("tab\there@web-01")]
     [Arguments("nul\0@web-01")]

@@ -1,5 +1,6 @@
 .app {
     block-size: 100%;
+    container: window / inline-size;
     display: flex;
     flex-direction: column;
 }
@@ -13,7 +14,7 @@
 }
 
 /* The tabs get a row of their own where the buttons would leave no room for them. */
-@media (width < 60rem) {
+@container window (inline-size < 60rem) {
     .strip {
         flex-wrap: wrap;
     }

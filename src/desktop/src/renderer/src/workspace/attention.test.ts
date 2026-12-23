@@ -202,3 +202,41 @@ test.each([1100, 480])(
     for (const button of await buttons.all()) expect(await button.evaluate(isInView)).toBe(true)
   }
 )
+
+test('a screen reader hears one message when all panes of a tab end together', async () => {
+  const page = await openConnected()
+  for (let pane = 2; pane <= 4; pane++) {
+    await page.keyboard.press('Control+Shift+D')
+    await expectFocus(page, 'Address')
+    await page.keyboard.press('Enter')
+    await change(page, { state: 'connected', keyExchange })
+    await expectFocus(page, TERMINAL)
+  }
+
+  for (let id = 1; id <= 4; id++) await change(page, ended('engineStopped'), `session-${id}`)
+
+  // The pane in use says it itself.
+  await expect
+    .poll(async () => (await said(page)).at(-1), { timeout: 5000 })
+    .toBe('3 sessions have ended.')
+  expect(await page.getByRole('alert').count()).toBe(1)
+})
+
+test('a screen reader hears nothing about what is over before its turn', async () => {
+  const page = await openMany(4)
+  await change(page, dropped, 'session-1')
+  const heard = async (): Promise<string> => (await said(page)).join(' ')
+  await expect.poll(heard).toContain('Lost the connection to deploy@web-01')
+
+  await change(page, { state: 'awaitingPassword', again: false }, 'session-3')
+  await page.getByTitle('Close deploy@web-03').click()
+  await change(page, dropped, 'session-2')
+  await page.getByRole('tab', { name: 'deploy@web-02' }).click()
+  await change(page, { state: 'connected', keyExchange }, 'session-2')
+  await change(page, ended('connectionLost'), 'session-1')
+
+  await expect.poll(heard, { timeout: 5000 }).toContain('connection to deploy@web-01 was lost')
+  expect(await heard()).toContain('Connected to deploy@web-02 again.')
+  expect(await heard()).not.toContain('deploy@web-03 needs you')
+  expect(await heard()).not.toContain('Lost the connection to deploy@web-02')
+}, 15_000)

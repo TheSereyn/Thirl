@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import type { Message, WorkspaceAction } from './workspace'
+import type { Workspace, WorkspaceAction } from './workspace'
 
 /** Long enough for a screen reader to notice a message, which it then reads in its own time. */
 const LIFETIME = 10_000
@@ -10,12 +10,13 @@ const GATHERING = 200
 const PAUSE = 3000
 
 interface AnnouncementsProps {
-  messages: Message[]
+  workspace: Workspace
   dispatch: (action: WorkspaceAction) => void
 }
 
 /** Tells a screen reader what happens in the window, also in the panes that do not show. */
-export function Announcements({ messages, dispatch }: AnnouncementsProps): React.JSX.Element {
+export function Announcements({ workspace, dispatch }: AnnouncementsProps): React.JSX.Element {
+  const { messages, news, newsRound } = workspace
   const oldest = messages.at(0)?.id
 
   // Old news would mislead someone who reads the page later.
@@ -25,7 +26,7 @@ export function Announcements({ messages, dispatch }: AnnouncementsProps): React
     return () => clearTimeout(timer)
   }, [oldest, dispatch])
 
-  const hasNews = messages.some(({ isHeard }) => !isHeard)
+  const hasNews = news.size > 0
   const lastNews = useRef(-PAUSE)
   useEffect(() => {
     if (!hasNews) return
@@ -35,15 +36,14 @@ export function Announcements({ messages, dispatch }: AnnouncementsProps): React
       dispatch({ type: 'hear' })
     }, wait)
     return () => clearTimeout(timer)
-  }, [hasNews, dispatch])
+    // More news can come while a round goes out, and that needs a round of its own.
+  }, [hasNews, newsRound, dispatch])
 
   return (
     <div className="visually-hidden" role="status" aria-atomic="false">
-      {messages
-        .filter(({ isHeard }) => isHeard)
-        .map(({ id, text }) => (
-          <p key={id}>{text}</p>
-        ))}
+      {messages.map(({ id, text }) => (
+        <p key={id}>{text}</p>
+      ))}
     </div>
   )
 }

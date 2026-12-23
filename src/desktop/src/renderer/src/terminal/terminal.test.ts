@@ -357,3 +357,19 @@ test('goes on drawing when WebGL stops working', async () => {
   await print(page, ' and after')
   await expect.poll(() => rows(page)).toEqual(['before and after'])
 }, 20_000)
+
+test.each([1100, 760, 700, 640, 560, 480])(
+  'leaves the terminal most of a window that is %i wide',
+  async (width) => {
+    const page = await openConnected()
+
+    // Fonts differ between systems, so this also tries a wide one.
+    for (const letterSpacing of ['normal', '2px']) {
+      await page.evaluate((value) => (document.body.style.letterSpacing = value), letterSpacing)
+      await page.setViewportSize({ width, height: 420 })
+
+      const bar = await page.locator('header').boundingBox()
+      expect(bar?.height).toBeLessThan(420 / 2)
+    }
+  }
+)

@@ -49,6 +49,12 @@ export async function openConnected(): Promise<Page> {
   const page = await openReady()
   await connect(page)
   await change(page, { state: 'connected', keyExchange })
+  // The keys before that would go nowhere.
+  await expect
+    .poll(() =>
+      page.locator('.xterm-helper-textarea').evaluate((box) => box === document.activeElement)
+    )
+    .toBe(true)
   return page
 }
 

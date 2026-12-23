@@ -33,7 +33,8 @@ public sealed partial class SeveralSessionsTests(OpenSshServer server)
         await stop.CancelAsync();
         var printed = await flood;
         await Assert.That(printed.Length).IsGreaterThan(1024 * 1024);
-        await Assert.That(OnlyFlood().IsMatch(printed)).IsTrue();
+        // The last read before the flood can have taken a part of its first line.
+        await Assert.That(OnlyFlood().IsMatch(printed[(printed.IndexOf('\n', StringComparison.Ordinal) + 1)..])).IsTrue();
     }
 
     [Test]
@@ -64,7 +65,7 @@ public sealed partial class SeveralSessionsTests(OpenSshServer server)
         return output.ToString();
     }
 
-    /// <summary>Whole lines of the flood, except where the reading began and stopped.</summary>
-    [GeneratedRegex(@"\A(?:ready> )?(?:flood\r\n)*(?:flood\r?|floo|flo|fl|f)?\z", RegexOptions.NonBacktracking)]
+    /// <summary>Whole lines of the flood, except where the reading stopped.</summary>
+    [GeneratedRegex(@"\A(?:flood\r\n)*(?:flood\r?|floo|flo|fl|f)?\z", RegexOptions.NonBacktracking)]
     private static partial Regex OnlyFlood();
 }

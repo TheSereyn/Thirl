@@ -1,4 +1,4 @@
-import { memo, useCallback, useRef } from 'react'
+import { memo, useCallback, useRef, type CSSProperties } from 'react'
 import type { EngineStatus } from '../../../shared/engineStatus'
 import { ChangedKeyPrompt } from '../session/ChangedKeyPrompt'
 import { EndedNotice } from '../session/EndedNotice'
@@ -11,18 +11,31 @@ import { QuickConnect } from '../session/QuickConnect'
 import type { SessionView } from '../session/sessionView'
 import { UsernamePrompt } from '../session/UsernamePrompt'
 import { useSession } from '../session/useSession'
-import { describeEnd, describeOpenFailure, describeState } from '../session/words'
+import { describeEnd, describeOpenFailure, describePane, describeState } from '../session/words'
 import { TerminalView } from '../terminal/TerminalView'
-import { tabId, type WorkspaceAction } from '../workspace/workspace'
+import type { Place } from '../workspace/layout'
+import { insetOf } from '../workspace/place'
+import type { WorkspaceAction } from '../workspace/workspace'
 import { ClosePrompt } from './ClosePrompt'
 import styles from './Pane.module.css'
-import { PaneTurn, usePaneFocus } from './paneFocus'
+import { PaneActions } from './PaneActions'
+import { PaneHasFocus, PaneTurn, usePaneFocus } from './paneFocus'
 
 interface PaneProps {
   id: string
+  /** The id of its tab. */
+  tab: string
   view: SessionView
-  /** Asks the user whether to close it. */
-  closing: boolean
+  /** Where it is in its tab. */
+  place: Place
+  /** Its tab has other panes. */
+  isSplit: boolean
+  /** Its tab is the one that shows. */
+  isShown: boolean
+  /** How many sessions the user is asked to end here. Not 0 while a question about that lies over it. */
+  ending: number
+  /** That question is about the whole tab. */
+  isTabClosing: boolean
   /** Not 0 while the user works in this pane. See PaneTurn. */
   turn: number
   engine: EngineStatus
@@ -37,13 +50,20 @@ interface PaneProps {
  * while another tab shows, so that it loses no output.
  */
 export const Pane = memo(function Pane(props: PaneProps): React.JSX.Element {
-  const { id, view, closing, turn, engine, forScreenReader, dispatch, onLeave } = props
+  const { id, tab, view, place, isSplit, isShown, ending, isTabClosing, turn } = props
+  const { engine, forScreenReader, dispatch, onLeave } = props
+  const closing = ending > 0
   const { address, status, openFailure } = view
   const onView = useCallback(
     (change: (last: SessionView) => SessionView) => dispatch({ type: 'view', id, change }),
     [dispatch, id]
   )
   const session = useSession(onView)
+  const pane = useRef<HTMLElement>(null)
+  const hasFocus = useCallback(() => !!pane.current?.contains(document.activeElement), [])
+  const enter = (): void => {
+    if (!turn) dispatch({ type: 'enter', pane: id })
+  }
   const { attach, open, answerHostKey, answerPassword, end } = session
 
   const live = status && status.state !== 'ended'
@@ -57,102 +77,116 @@ export const Pane = memo(function Pane(props: PaneProps): React.JSX.Element {
 
   return (
     <PaneTurn value={turn}>
-      <section
-        id={id}
-        className={styles.pane}
-        role="tabpanel"
-        aria-labelledby={tabId(id)}
-        hidden={!turn}
-      >
-        <header className={styles.bar}>
-          {live ? (
-            <>
-              <span className={styles.state}>{describeState(address, status)}</span>
-              {connected && <KeyExchangeBadge keyExchange={status.keyExchange} />}
-              <button onClick={end}>{connected ? 'End session' : 'Cancel'}</button>
-            </>
-          ) : noUsername ? (
-            <span className={styles.state}>{address}</span>
-          ) : isOver ? (
-            <QuickConnect
-              ready={engine.state === 'running'}
-              address={address}
-              autoFocus={false}
-              onConnect={open}
-            />
-          ) : (
-            <span className={styles.state}>Not connected</span>
-          )}
-        </header>
-        {isOver && (
-          <EndedNotice
-            key={view.step}
-            reason={problem ?? ''}
-            engine={engine}
-            onReconnect={session.reconnect}
-          />
-        )}
-        <div className={styles.content}>
-          <TerminalView
-            tabShown={turn > 0}
-            hidden={!showTerminal}
-            covered={closing}
-            active={connected}
-            forScreenReader={forScreenReader && turn > 0}
-            onScreen={attach}
-            onLeave={onLeave}
-          />
-          {status?.state === 'connecting' && <Connecting />}
-          {closing && (
-            <ClosePrompt
-              address={address}
-              onClose={() => dispatch({ type: 'close', id, confirmed: true })}
-              onKeep={() => dispatch({ type: 'keep', id })}
-            />
-          )}
-          {noUsername && (
-            <UsernamePrompt
-              address={address}
-              onAnswer={session.openAs}
-              onCancel={session.backToAddress}
-            />
-          )}
-          {!live && !isOver && !noUsername && (
-            <NewSession engine={engine} address={address} problem={problem} onConnect={open} />
-          )}
-          {status?.state === 'awaitingHostKey' && (
-            <HostKeyPrompt address={address} hostKey={status.hostKey} onAnswer={answerHostKey} />
-          )}
-          {status?.state === 'hostKeyChanged' && (
-            <ChangedKeyPrompt
-              address={address}
-              hostKey={status.hostKey}
-              trustedKeys={status.trustedKeys}
-              onAnswer={answerHostKey}
-            />
-          )}
-          {status?.state === 'awaitingPassword' && (
-            <PasswordPrompt
+      <PaneHasFocus value={hasFocus}>
+        <section
+          ref={pane}
+          className={styles.pane}
+          style={{ '--inset': insetOf(place) } as CSSProperties}
+          role="group"
+          aria-label={describePane(view)}
+          data-split={isSplit}
+          data-current={isSplit && turn > 0}
+          onFocus={enter}
+          onClick={() => {
+            // Not while the user selects text, such as a fingerprint, because the focus would end that.
+            if (!hasFocus() && getSelection()?.isCollapsed) dispatch({ type: 'enter', pane: id })
+          }}
+        >
+          <header className={styles.bar}>
+            {live ? (
+              <>
+                <span className={styles.state}>{describeState(address, status)}</span>
+                {connected && <KeyExchangeBadge keyExchange={status.keyExchange} />}
+                <button onClick={end}>{connected ? 'End session' : 'Cancel'}</button>
+              </>
+            ) : noUsername ? (
+              <span className={styles.state}>{address}</span>
+            ) : isOver ? (
+              <QuickConnect
+                ready={engine.state === 'running'}
+                address={address}
+                autoFocus={false}
+                onConnect={open}
+              />
+            ) : (
+              <span className={styles.state}>
+                {address ? `Not connected to ${address}` : 'Not connected'}
+              </span>
+            )}
+            <PaneActions pane={id} isSplit={isSplit} dispatch={dispatch} />
+          </header>
+          {isOver && (
+            <EndedNotice
               key={view.step}
-              address={address}
-              again={status.again}
-              onAnswer={answerPassword}
-              onCancel={end}
+              reason={problem ?? ''}
+              engine={engine}
+              onReconnect={session.reconnect}
             />
           )}
-          {status?.state === 'awaitingAnswers' && (
-            <QuestionsPrompt
-              key={view.step}
-              address={address}
-              instruction={status.instruction}
-              questions={status.questions}
-              again={status.again}
-              onAnswer={session.answerQuestions}
-              onCancel={end}
+          <div className={styles.content}>
+            <TerminalView
+              tabShown={isShown}
+              hidden={!showTerminal}
+              covered={closing}
+              active={connected}
+              forScreenReader={forScreenReader && turn > 0}
+              onScreen={attach}
+              onLeave={onLeave}
             />
-          )}
-        </div>
-      </section>
+            {status?.state === 'connecting' && <Connecting />}
+            {closing && (
+              <ClosePrompt
+                address={address}
+                count={ending}
+                isTab={isTabClosing}
+                onClose={() => dispatch({ type: 'confirm', tab })}
+                onKeep={() => dispatch({ type: 'keep', tab })}
+              />
+            )}
+            {noUsername && (
+              <UsernamePrompt
+                address={address}
+                onAnswer={session.openAs}
+                onCancel={session.backToAddress}
+              />
+            )}
+            {!live && !isOver && !noUsername && (
+              <NewSession engine={engine} address={address} problem={problem} onConnect={open} />
+            )}
+            {status?.state === 'awaitingHostKey' && (
+              <HostKeyPrompt address={address} hostKey={status.hostKey} onAnswer={answerHostKey} />
+            )}
+            {status?.state === 'hostKeyChanged' && (
+              <ChangedKeyPrompt
+                address={address}
+                hostKey={status.hostKey}
+                trustedKeys={status.trustedKeys}
+                onAnswer={answerHostKey}
+              />
+            )}
+            {status?.state === 'awaitingPassword' && (
+              <PasswordPrompt
+                key={view.step}
+                address={address}
+                again={status.again}
+                onAnswer={answerPassword}
+                onCancel={end}
+              />
+            )}
+            {status?.state === 'awaitingAnswers' && (
+              <QuestionsPrompt
+                key={view.step}
+                address={address}
+                instruction={status.instruction}
+                questions={status.questions}
+                again={status.again}
+                onAnswer={session.answerQuestions}
+                onCancel={end}
+              />
+            )}
+          </div>
+        </section>
+      </PaneHasFocus>
     </PaneTurn>
   )
 })

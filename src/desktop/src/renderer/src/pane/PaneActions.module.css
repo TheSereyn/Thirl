@@ -1,0 +1,30 @@
+.actions {
+    flex: none;
+    display: flex;
+    margin-inline-start: auto;
+}
+
+.action {
+    display: grid;
+    place-items: center;
+    inline-size: var(--space-lg);
+    block-size: var(--space-lg);
+    padding: 0;
+    border: none;
+    background: none;
+}
+
+/* A small picture of the two panes. */
+.halves {
+    inline-size: var(--space-md);
+    block-size: var(--space-md);
+    border: var(--border-width) solid currentcolor;
+}
+
+.halves[data-direction='row'] {
+    background: linear-gradient(to right, transparent 50%, currentcolor 50%);
+}
+
+.halves[data-direction='column'] {
+    background: linear-gradient(to bottom, transparent 50%, currentcolor 50%);
+}

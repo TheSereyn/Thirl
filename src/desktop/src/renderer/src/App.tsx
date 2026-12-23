@@ -1,10 +1,10 @@
 import { useCallback, useReducer, useRef } from 'react'
 import styles from './App.module.css'
 import { useEngineStatus } from './engine/useEngineStatus'
-import { Pane } from './pane/Pane'
 import { SettingsNotice } from './settings/SettingsNotice'
 import { useSettings } from './settings/useSettings'
 import { Announcements } from './workspace/Announcements'
+import { TabPanel } from './workspace/TabPanel'
 import { TabStrip } from './workspace/TabStrip'
 import { useShortcuts } from './workspace/useShortcuts'
 import { changeWorkspace, emptyWorkspace } from './workspace/workspace'
@@ -14,9 +14,9 @@ export function App(): React.JSX.Element {
   const { settings, problem, change, dismiss } = useSettings(engine.state)
   const forScreenReader = settings.screenReaderMode
   const [workspace, dispatch] = useReducer(changeWorkspace, emptyWorkspace)
-  const { panes, current, turn, messages } = workspace
+  const { tabs, current, turn, messages } = workspace
   const strip = useRef<HTMLElement>(null)
-  useShortcuts(dispatch)
+  useShortcuts(dispatch, (tabs.find(({ id }) => id === current)?.panes.length ?? 0) > 1)
 
   // To the tab of the pane, from where every other tab and button is near.
   const leaveTerminal = useCallback(
@@ -28,7 +28,7 @@ export function App(): React.JSX.Element {
     <div className={styles.app}>
       <h1 className="visually-hidden">Thirl</h1>
       <header ref={strip} className={styles.strip}>
-        <TabStrip panes={panes} current={current} dispatch={dispatch} />
+        <TabStrip tabs={tabs} current={current} dispatch={dispatch} />
         <button
           className={styles.newTab}
           title="Ctrl+Shift+T"
@@ -50,18 +50,16 @@ export function App(): React.JSX.Element {
           onDismiss={() => {
             dismiss()
             // The button has gone, so the focus goes back to the pane.
-            dispatch({ type: 'select', id: current })
+            dispatch({ type: 'select', tab: current })
           }}
         />
       )}
-      <main className={styles.panes}>
-        {panes.map((pane) => (
-          <Pane
-            key={pane.id}
-            id={pane.id}
-            view={pane.view}
-            closing={pane.closing}
-            turn={pane.id === current ? turn : 0}
+      <main className={styles.tabs}>
+        {tabs.map((tab) => (
+          <TabPanel
+            key={tab.id}
+            tab={tab}
+            turn={tab.id === current ? turn : 0}
             engine={engine}
             forScreenReader={forScreenReader}
             dispatch={dispatch}

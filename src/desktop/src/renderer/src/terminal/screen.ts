@@ -4,6 +4,7 @@ import { characterWidths } from './characterWidths'
 import { drawLess } from './drawing'
 import { letterOf } from './keys'
 import { thirlScheme } from './schemes'
+import { forgetScrollPosition } from './scrollPosition'
 import { drawWithWebgl } from './webgl'
 import { freeMemoryOf } from '../../../shared/freeMemory'
 import type { TerminalSize } from '../../../shared/session'
@@ -12,10 +13,14 @@ import type { TerminalSize } from '../../../shared/session'
 const CANCEL = '\x18'
 /** What Ctrl+Shift+6 sends. It stops a command on Cisco equipment. */
 const RECORD_SEPARATOR = '\x1e'
+/** How many lines a terminal keeps above the screen. */
+const scrollback = 10_000
 /** The most output that a terminal handles at once, in bytes. A few milliseconds of work. */
 const pieceSize = 16 * 1024
 /** The engine collects this much, in bytes, only while the terminal cannot keep up. */
 const floodSize = 64 * 1024
+/** The longest time between two sizes of a terminal while the user drags, in milliseconds. */
+const longestRest = 200
 const NORMAL_SCREEN = '\x1b[?1049l'
 const SOFT_RESET = '\x1b[!p'
 /** The palette, and the colours of text, background and cursor. A host can change them all. */
@@ -53,7 +58,7 @@ export function openScreen(container: HTMLElement, onLeave: () => void): Screen 
   const terminal = new Terminal({
     // For the widths of characters.
     allowProposedApi: true,
-    scrollback: 10_000,
+    scrollback,
     fontFamily: token('--font-family-mono'),
     fontSize: Number.parseFloat(token('--font-size-terminal')),
     // For schemes with faint colours. It changes them as they are drawn.
@@ -72,13 +77,12 @@ export function openScreen(container: HTMLElement, onLeave: () => void): Screen 
   const drawing = drawLess(terminal)
   let isShown = false
   let stopWebgl: (() => void) | undefined
-  fit.fit()
+  fitWithoutLoss(terminal, fit)
 
   // A pane that does not show has no size. Its terminal keeps the one it had.
-  const observer = new ResizeObserver(() => {
-    if (container.clientWidth > 0) fit.fit()
+  const stopFitting = onResize(container, () => {
+    if (container.clientWidth > 0) fitWithoutLoss(terminal, fit)
   })
-  observer.observe(container)
 
   return {
     get size() {
@@ -139,11 +143,55 @@ export function openScreen(container: HTMLElement, onLeave: () => void): Screen 
       void write(terminal, OWN_COLOURS)
     },
     dispose: () => {
-      observer.disconnect()
+      stopFitting()
       stopPaste()
       stopWebgl?.()
       terminal.dispose()
     }
+  }
+}
+
+/**
+ * Gives a terminal the size of its container. In a narrower one, a long line takes several rows, and xterm.js
+ * drops the oldest rows beyond its limit. So the limit goes up first, and then back to what the old lines need.
+ */
+function fitWithoutLoss(terminal: Terminal, fit: FitAddon): void {
+  const columns = fit.proposeDimensions()?.cols ?? terminal.cols
+  if (columns !== terminal.cols) {
+    const { scrollback = 0 } = terminal.options
+    terminal.options.scrollback = scrollback * Math.max(1, Math.ceil(terminal.cols / columns))
+  }
+  fit.fit()
+  const needed = Math.max(scrollback, terminal.buffer.normal.length - terminal.rows)
+  if (terminal.options.scrollback !== needed) terminal.options.scrollback = needed
+  forgetScrollPosition(terminal)
+}
+
+/**
+ * Calls back when an element has another size. A full terminal takes long to break its lines again, so while
+ * the user drags, it rests four times as long as that took, up to a limit that nobody notices. It always
+ * gets the last size.
+ */
+function onResize(element: HTMLElement, callback: () => void): () => void {
+  let timer: number | undefined
+  let nextAt = 0
+  const run = (): void => {
+    clearTimeout(timer)
+    timer = undefined
+    const start = performance.now()
+    callback()
+    const end = performance.now()
+    nextAt = end + Math.min(4 * (end - start), longestRest)
+  }
+  const observer = new ResizeObserver(() => {
+    const wait = nextAt - performance.now()
+    if (wait <= 0) run()
+    else timer ??= window.setTimeout(run, wait)
+  })
+  observer.observe(element)
+  return () => {
+    observer.disconnect()
+    clearTimeout(timer)
   }
 }
 

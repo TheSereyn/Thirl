@@ -323,9 +323,10 @@ test('Ctrl+F6 leaves the terminal, and Tab stays with the host', async () => {
   const focused = page.locator(':focus')
   expect(await focused.getAttribute('role')).toBe('tab')
   // And from there as everywhere else.
-  for (const name of ['New tab', 'Screen reader mode', 'End session']) {
+  const names = ['New tab', 'Screen reader mode', 'End session', 'Split right', 'Split below']
+  for (const name of names) {
     await page.keyboard.press('Tab')
-    expect(await focused.innerText()).toBe(name)
+    expect((await focused.getAttribute('aria-label')) ?? (await focused.innerText())).toBe(name)
   }
   await page.keyboard.press('Tab')
   await expectFocus(page, TERMINAL)
@@ -498,6 +499,37 @@ test('a terminal draws with WebGL only while it shows', async () => {
   await expect.poll(() => webglUse(page)).toEqual(alone)
   expect(await page.locator('.xterm-rows').filter({ visible: true }).count()).toBe(0)
 }, 20_000)
+
+test('of many panes that show, some are drawn with WebGL and the others all the same', async () => {
+  const page = await openWithWebgl()
+  await page.setViewportSize({ width: 1600, height: 1200 })
+  // Chromium takes the oldest context away beyond 16, also from a terminal that shows.
+  const panes = page.getByRole('group', { name: /connected$/ })
+  for (let count = 1; count < 18; count++) {
+    // Halves every pane before it halves one of them again, so that each keeps some space.
+    const level = Math.floor(Math.log2(count))
+    const name = level % 2 ? 'Split below' : 'Split right'
+    await panes
+      .nth(count - 2 ** level)
+      .getByRole('button', { name })
+      .click()
+    await expectFocus(page, 'Address')
+    await page.keyboard.press('Enter')
+    await change(page, { state: 'connected', keyExchange }, `session-${count + 1}`)
+    await expectFocus(page, TERMINAL)
+  }
+
+  await expect.poll(async () => (await webglUse(page)).held).toBe(12)
+  // Those without a context have rows of text on the page.
+  const withElements = page.locator('.xterm-rows').filter({ visible: true })
+  await expect.poll(() => withElements.count()).toBe(6)
+  await print(page, 'last', 'session-18')
+  await withElements.getByText('last').waitFor()
+
+  // They all give it back, and the new tab takes one for itself.
+  await page.keyboard.press('Control+Shift+T')
+  await expect.poll(async () => (await webglUse(page)).held).toBe(1)
+}, 40_000)
 
 test.each([1100, 760, 700, 640, 560, 480])(
   'leaves the terminal most of a window that is %i wide',

@@ -2,6 +2,7 @@ import { chromium } from '@playwright/test'
 import { createServer } from 'vite'
 import type { TestProject } from 'vitest/node'
 import renderer from '../vite.renderer.config'
+import { installFakeApi } from './fakeApi'
 
 declare module 'vitest' {
   interface ProvidedContext {
@@ -30,6 +31,7 @@ export default async function servePage(project: TestProject): Promise<() => Pro
 async function openOnce(url: string): Promise<void> {
   const browser = await chromium.launch()
   const page = await browser.newPage()
+  await page.addInitScript(installFakeApi)
   await page.goto(url, { waitUntil: 'networkidle' })
   await browser.close()
 }

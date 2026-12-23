@@ -2,10 +2,12 @@ import { isReconnecting, progressOf, showsTerminal, type SessionView } from '../
 import {
   announceDrop,
   describeEnd,
+  describeNews,
   describePane,
   describeState,
   describeTab,
-  nameOf
+  nameOf,
+  type News
 } from '../session/words'
 import {
   paneBeside,
@@ -48,6 +50,8 @@ export interface PaneState {
   view: SessionView
   /** Not 0 while the user searches its output. Goes up when they ask for that again. */
   searching: number
+  /** Its session ended unexpectedly, and the user has not been here since. */
+  hasUnseenEnd: boolean
 }
 
 export interface Closing {
@@ -60,6 +64,13 @@ export interface Closing {
 export interface Message {
   id: number
   text: string
+  /**
+   * What happened in panes where the user does not work, with a text for each pane. More of the same joins it, until
+   * a screen reader gets it. So many sessions that drop together make one message.
+   */
+  news?: { kind: News; texts: ReadonlyMap<string, string> }
+  /** A screen reader has it. */
+  isHeard: boolean
 }
 
 export type WorkspaceAction =
@@ -85,6 +96,12 @@ export type WorkspaceAction =
   | { type: 'search'; pane?: string }
   | { type: 'endSearch'; pane: string }
   | { type: 'view'; id: string; change: (last: SessionView) => SessionView }
+  /** Goes to the next session that needs the user, or else to the next one that reconnects. */
+  | { type: 'attend' }
+  /** Gives the focus back to the current pane. */
+  | { type: 'return' }
+  /** A screen reader gets all messages so far. */
+  | { type: 'hear' }
   | { type: 'said'; id: number }
 
 export const emptyWorkspace: Workspace = {
@@ -111,7 +128,26 @@ export function countEnding(tab: TabState): number {
   ).length
 }
 
+/** Sessions that reconnect, and those that need the user. Not the one that the user is with, if that needs them. */
+export function countAttention(workspace: Workspace): { reconnecting: number; needing: number } {
+  const panes = panesInOrder(workspace)
+  return {
+    reconnecting: panes.filter(({ view }) => isReconnecting(view)).length,
+    needing: panes.filter((pane) => needsUser(workspace, pane)).length
+  }
+}
+
 export function changeWorkspace(last: Workspace, action: WorkspaceAction): Workspace {
+  return see(change(last, action))
+}
+
+/** The user sees the pane that they are in. */
+function see(workspace: Workspace): Workspace {
+  const pane = currentPane(tabInUse(workspace))
+  return pane.hasUnseenEnd ? changePane(workspace, pane.id, { hasUnseenEnd: false }) : workspace
+}
+
+function change(last: Workspace, action: WorkspaceAction): Workspace {
   switch (action.type) {
     case 'open': {
       const tab = newTab(last.count + 1)
@@ -155,6 +191,12 @@ export function changeWorkspace(last: Workspace, action: WorkspaceAction): Works
       return changePane(last, action.pane, { searching: 0 })
     case 'view':
       return show(last, action.id, action.change)
+    case 'attend':
+      return attend(last)
+    case 'return':
+      return goTo(last, last.current)
+    case 'hear':
+      return { ...last, messages: last.messages.map((message) => ({ ...message, isHeard: true })) }
     case 'said':
       return { ...last, messages: last.messages.filter(({ id }) => id !== action.id) }
   }
@@ -166,7 +208,7 @@ function newTab(number: number): TabState {
 }
 
 function newPane(number: number, address: string): PaneState {
-  return { id: `pane-${number}`, view: { address }, searching: 0 }
+  return { id: `pane-${number}`, view: { address }, searching: 0, hasUnseenEnd: false }
 }
 
 function isConnected(view: SessionView): boolean {
@@ -222,6 +264,30 @@ function enter(last: Workspace, id: string): Workspace {
   if (id === tab.current) return next
   const name = describePane(paneIn(tab, id).view)
   return say(next, `${name}. Pane ${order.indexOf(id) + 1} of ${order.length}.`)
+}
+
+/** The panes of all tabs, as the user sees them. */
+function panesInOrder({ tabs }: Workspace): PaneState[] {
+  return tabs.flatMap((tab) => panesOf(tab.layout).map((id) => paneIn(tab, id)))
+}
+
+function needsUser(workspace: Workspace, pane: PaneState): boolean {
+  if (pane.id === tabInUse(workspace).current) return false
+  return pane.hasUnseenEnd || progressOf(pane.view) === 'needsUser'
+}
+
+function attend(last: Workspace): Workspace {
+  const panes = panesInOrder(last)
+  const index = panes.findIndex(({ id }) => id === tabInUse(last).current)
+  const others = [...panes.slice(index + 1), ...panes.slice(0, index)]
+  const next =
+    others.find((pane) => needsUser(last, pane)) ?? others.find(({ view }) => isReconnecting(view))
+  // The only one is where the user is.
+  if (!next) return goTo(last, last.current)
+  const tab = tabWith(last, next.id)!
+  return tab.id === last.current
+    ? enter(last, next.id)
+    : goTo(changeTab(last, tab.id, { current: next.id }), tab.id)
 }
 
 function search(last: Workspace, id: string): Workspace {
@@ -286,17 +352,24 @@ function show(last: Workspace, id: string, change: (last: SessionView) => Sessio
   const view = change(before)
   // The next session has nothing to search yet.
   const kept = showsTerminal(view) ? {} : { searching: 0 }
-  const panes = tab.panes.map((pane) => (pane.id === id ? { ...pane, view, ...kept } : pane))
+  // The pane in use says it itself.
+  const hasUnseenEnd = endedUnexpectedly(view)
+  const panes = tab.panes.map((pane) =>
+    pane.id === id ? { ...pane, view, hasUnseenEnd, ...kept } : pane
+  )
   const closing = closingAfter({ ...tab, panes })
   // Another pane asks now, so the user who was answering goes there.
   const current = closing && tab.closing?.pane === tab.current ? closing.pane : tab.current
   const next = changeTab(last, tab.id, { panes, closing, current })
   const isShown = tab.id === last.current
-  const text =
-    view.status === before.status && !view.openFailure
-      ? undefined
-      : newsOf(before, view, { isShown, isCurrent: isShown && id === tab.current })
-  return text ? say(next, text) : next
+  if (view.status === before.status && !view.openFailure) return next
+  const text = describeChange(before, view, { isShown, isCurrent: isShown && id === tab.current })
+  return text ? tell(next, id, text) : next
+}
+
+function endedUnexpectedly({ status }: SessionView): boolean {
+  if (status?.state !== 'ended') return false
+  return status.reason !== 'closedByUser' && status.reason !== 'shellEnded'
 }
 
 /** There is nothing to ask any more once the sessions have ended by themselves. */
@@ -311,23 +384,67 @@ function closingAfter({ closing, panes }: TabState): Closing | undefined {
  * What to say about a session that changed. Of one that the user does not work in, only what matters now:
  * it dropped, reconnected or ended, or it needs them. A pane that shows says itself how its session ended.
  */
-function newsOf(
+function describeChange(
   before: SessionView,
   view: SessionView,
   { isShown, isCurrent }: { isShown: boolean; isCurrent: boolean }
-): string | undefined {
+): string | { kind: News; text: string } | undefined {
   const { address, status, hadShell } = view
+  const news = (kind: News, text: string): string | { kind: News; text: string } =>
+    isCurrent ? text : { kind, text }
   if (status?.state === 'waitingToReconnect') {
     // Once for each drop, and not at every attempt.
-    return isConnected(before) ? announceDrop(address, status.reason) : undefined
+    return isConnected(before) ? news('dropped', announceDrop(address, status.reason)) : undefined
   }
-  if (status?.state === 'connected' && hadShell) return `Connected to ${address} again.`
+  if (status?.state === 'connected' && hadShell) {
+    return news('connectedAgain', `Connected to ${address} again.`)
+  }
   if (isCurrent) return isReconnecting(view) ? undefined : describeState(view)
-  if (status?.state === 'ended') return isShown ? undefined : describeEnd(address, status)
-  return progressOf(view) === 'needsUser' ? `${nameOf(address)} needs you.` : undefined
+  if (status?.state === 'ended') {
+    return isShown ? undefined : news('ended', describeEnd(address, status))
+  }
+  return progressOf(view) === 'needsUser'
+    ? news('needsUser', `${nameOf(address)} needs you.`)
+    : undefined
+}
+
+/** Says what happened to a pane. News waits a moment for more of the same. */
+function tell(
+  last: Workspace,
+  pane: string,
+  what: string | { kind: News; text: string }
+): Workspace {
+  if (typeof what === 'string') return say(last, what)
+  const { kind, text } = what
+  // Only the latest about each pane is still true.
+  const waiting = last.messages.filter(({ isHeard }) => !isHeard)
+  const others = waiting.flatMap(({ id, news }) => withoutPane(id, news!, pane))
+  const same = others.find(({ news }) => news?.kind === kind)
+  const messages = [
+    ...last.messages.filter(({ isHeard }) => isHeard),
+    ...others.filter((message) => message !== same)
+  ].sort((one, other) => one.id - other.id)
+  const texts = new Map([...(same?.news?.texts ?? []), [pane, text]])
+  const count = last.count + 1
+  return keep({ ...last, count }, [...messages, newsMessage(count, { kind, texts })])
+}
+
+function withoutPane(id: number, news: NonNullable<Message['news']>, pane: string): Message[] {
+  const texts = new Map([...news.texts].filter(([other]) => other !== pane))
+  return texts.size > 0 ? [newsMessage(id, { ...news, texts })] : []
+}
+
+function newsMessage(id: number, news: NonNullable<Message['news']>): Message {
+  const [first] = news.texts.values()
+  const text = news.texts.size > 1 ? describeNews(news.kind, news.texts.size) : first!
+  return { id, text, news, isHeard: false }
 }
 
 function say(last: Workspace, text: string): Workspace {
   const count = last.count + 1
-  return { ...last, count, messages: [...last.messages, { id: count, text }].slice(-10) }
+  return keep({ ...last, count }, [...last.messages, { id: count, text, isHeard: true }])
+}
+
+function keep(last: Workspace, messages: Message[]): Workspace {
+  return { ...last, messages: messages.slice(-10) }
 }

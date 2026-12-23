@@ -6,6 +6,7 @@ import { SettingsNotice } from './settings/SettingsNotice'
 import { useSettings } from './settings/useSettings'
 import { TerminalLook } from './terminal/look'
 import { Announcements } from './workspace/Announcements'
+import { Attention } from './workspace/Attention'
 import { TabPanel } from './workspace/TabPanel'
 import { TabStrip } from './workspace/TabStrip'
 import { useShortcuts } from './workspace/useShortcuts'
@@ -45,6 +46,9 @@ export function App(): React.JSX.Element {
         >
           New tab
         </button>
+        <div className={styles.attention}>
+          <Attention workspace={workspace} dispatch={dispatch} />
+        </div>
         <button
           className={styles.mode}
           aria-pressed={forScreenReader}

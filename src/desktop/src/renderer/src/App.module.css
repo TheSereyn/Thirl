@@ -12,6 +12,13 @@
     border-block-end: var(--border-width) solid var(--color-border);
 }
 
+/* The tabs get a row of their own where the buttons would leave no room for them. */
+@media (width < 60rem) {
+    .strip {
+        flex-wrap: wrap;
+    }
+}
+
 /* The tabs share one cell, and only the current one shows. */
 .tabs {
     flex: 1;
@@ -24,13 +31,16 @@
     grid-area: 1 / 1;
 }
 
+/* Takes the room between the tabs and the settings, also when it is empty. */
+.attention {
+    flex: none;
+    align-self: center;
+    margin-inline-end: auto;
+}
+
 .newTab,
 .mode,
 .settings {
     flex: none;
     align-self: center;
-}
-
-.mode {
-    margin-inline-start: auto;
 }

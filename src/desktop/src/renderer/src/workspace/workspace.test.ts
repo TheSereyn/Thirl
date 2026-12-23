@@ -287,8 +287,10 @@ test('a screen reader hears where the user goes, and what matters in other tabs'
   await page.keyboard.press('Enter')
   await page.keyboard.press('Control+Tab')
   await change(page, { state: 'awaitingPassword', again: false }, 'session-3')
-  await expect.poll(async () => (await said(page)).at(-1)).toBe('deploy@web-03 needs you.')
-})
+  await expect
+    .poll(async () => (await said(page)).at(-1), { timeout: 5000 })
+    .toBe('deploy@web-03 needs you.')
+}, 15_000)
 
 test('a screen reader gets only the output of the pane in use', async () => {
   const page = await openConnected()

@@ -17,10 +17,16 @@ interface TabStripProps {
 export function TabStrip({ tabs, current, dispatch }: TabStripProps): React.JSX.Element {
   const strip = useRef<HTMLDivElement>(null)
 
+  // Also when the strip gets less room, because the counts or a narrower window take it.
   useEffect(() => {
-    document
-      .getElementById(nameId(current))
-      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    const show = (): void =>
+      document
+        .getElementById(nameId(current))
+        ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    show()
+    const observer = new ResizeObserver(show)
+    observer.observe(strip.current!)
+    return () => observer.disconnect()
   }, [current])
 
   const onKeyDown = (event: React.KeyboardEvent, tab: string): void => {

@@ -187,28 +187,30 @@ test('a screen reader hears that any session drops, connects again and needs the
   const page = await openConnected()
   await openAnother(page, 'deploy@web-02')
   const last = async (): Promise<string | undefined> => (await said(page)).at(-1)
+  // There is a pause between news, so that many drops make no flood.
+  const toSay = { timeout: 5000 }
 
   for (const [id, address] of [
     ['session-1', 'deploy@web-01'],
     ['session-2', 'deploy@web-02']
   ] as const) {
     await drop(page, id)
-    await expect.poll(last).toBe(`Lost the connection to ${address}. Trying again.`)
+    await expect.poll(last, toSay).toBe(`Lost the connection to ${address}. Trying again.`)
     // Not at every attempt.
     await change(page, { state: 'connecting' }, id)
     await change(page, waiting(2000, 2), id)
     expect(await last()).toBe(`Lost the connection to ${address}. Trying again.`)
     await change(page, { state: 'connected', keyExchange }, id)
-    await expect.poll(last).toBe(`Connected to ${address} again.`)
+    await expect.poll(last, toSay).toBe(`Connected to ${address} again.`)
   }
 
   // One that drops again so soon goes on with its count.
   await page.evaluate(() => window.fake.endOutput('session-1'))
   await change(page, waiting(2000, 2), 'session-1')
-  await expect.poll(last).toBe('Lost the connection to deploy@web-01. Trying again.')
+  await expect.poll(last, toSay).toBe('Lost the connection to deploy@web-01. Trying again.')
   await change(page, { state: 'awaitingPassword', again: false }, 'session-1')
-  await expect.poll(last).toBe('deploy@web-01 needs you.')
-})
+  await expect.poll(last, toSay).toBe('deploy@web-01 needs you.')
+}, 40_000)
 
 test('a changed key after a drop is shown like any other', async () => {
   const page = await openConnected()

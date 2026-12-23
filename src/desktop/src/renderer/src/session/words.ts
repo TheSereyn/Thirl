@@ -54,6 +54,34 @@ export function announceDrop(address: string, reason: EndReason): string {
     : `Lost the connection to ${address}. Trying again.`
 }
 
+/** Something that happened to a session in which the user does not work. */
+export type News = 'dropped' | 'connectedAgain' | 'ended' | 'needsUser'
+
+/** The same news about several sessions at once. */
+export function describeNews(news: News, sessions: number): string {
+  switch (news) {
+    case 'dropped':
+      return `${sessions} sessions lost their connection. Trying again.`
+    case 'connectedAgain':
+      return `${sessions} sessions are connected again.`
+    case 'ended':
+      return `${sessions} sessions have ended.`
+    case 'needsUser':
+      return `${sessions} sessions need you.`
+  }
+}
+
+/** How many sessions reconnect or need the user. Empty when there are none. */
+export function describeAttention(counts: { reconnecting: number; needing: number }): string {
+  const { reconnecting, needing } = counts
+  return [
+    reconnecting > 0 && `${reconnecting} reconnecting`,
+    needing > 0 && `${needing} ${needing === 1 ? 'needs' : 'need'} you`
+  ]
+    .filter(Boolean)
+    .join(', ')
+}
+
 /** What a tab is called. Only what the user typed, because a host may not rename it. */
 export function nameOf(address: string): string {
   return address || 'New tab'

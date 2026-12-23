@@ -42,7 +42,7 @@ npm run test:app                                             # with a display
 ELECTRON_DISABLE_SANDBOX=1 xvfb-run -a npm run test:app      # in the dev container
 ```
 
-To measure how responsive the terminal is, in about three minutes and on a quiet computer. It makes the production builds, prints 1 GB from a local host, and fails if a target of [#8](https://github.com/TheSereyn/Thirl/issues/8) is missed. Linux only:
+To measure how responsive the terminal is, in about ten minutes and on a quiet computer. It makes the production builds and prints gigabytes from a local host, with one session and with 100. It fails if a target of [#8](https://github.com/TheSereyn/Thirl/issues/8) or [#34](https://github.com/TheSereyn/Thirl/issues/34) is missed. Linux only:
 
 ```bash
 npm run measure                                              # with a display

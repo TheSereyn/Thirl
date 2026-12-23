@@ -1,4 +1,5 @@
 using Renci.SshNet;
+using Thirl.Sessions;
 
 namespace Thirl.Ssh;
 
@@ -8,14 +9,16 @@ namespace Thirl.Ssh;
 /// </summary>
 internal static class Algorithms
 {
-    private static readonly string[] _keyExchanges =
+    /// <summary>Each combines a post-quantum method with a classical one, so it is as safe as the better of the two.</summary>
+    private static readonly string[] _postQuantum =
     [
-        // Post-quantum hybrids
         "mlkem768x25519-sha256",
         "sntrup761x25519-sha512",
         "sntrup761x25519-sha512@openssh.com",
+    ];
 
-        // Classical
+    private static readonly string[] _classical =
+    [
         "curve25519-sha256",
         "curve25519-sha256@libssh.org",
         "ecdh-sha2-nistp256",
@@ -61,11 +64,18 @@ internal static class Algorithms
     /// <param name="preferredKeyTypes">The types of host key to offer before the others, as a key names its type.</param>
     public static void Restrict(ConnectionInfo connection, IReadOnlyList<string> preferredKeyTypes)
     {
-        Keep(connection.KeyExchangeAlgorithms, _keyExchanges);
+        Keep(connection.KeyExchangeAlgorithms, [.. _postQuantum, .. _classical]);
         Keep(connection.HostKeyAlgorithms, [.. _hostKeys.OrderByDescending(name => preferredKeyTypes.Contains(KeyTypeOf(name)))]);
         Keep(connection.Encryptions, _ciphers);
         Keep(connection.HmacAlgorithms, _macs);
         Keep(connection.CompressionAlgorithms, _compressions);
+    }
+
+    /// <summary>The method that the two sides agreed on.</summary>
+    public static KeyExchange KeyExchangeOf(ConnectionInfo connection)
+    {
+        var name = connection.CurrentKeyExchangeAlgorithm ?? "";
+        return new KeyExchange(name, _postQuantum.Contains(name));
     }
 
     /// <summary>An RSA key has one type, and several algorithms that sign with it.</summary>

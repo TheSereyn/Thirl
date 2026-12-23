@@ -33,7 +33,7 @@ internal sealed class SshShell : IShell
         _client = client;
         _stream = stream;
         _heartBeat = heartBeat;
-        KeyExchange = client.ConnectionInfo.CurrentKeyExchangeAlgorithm ?? "";
+        KeyExchange = Algorithms.KeyExchangeOf(client.ConnectionInfo);
 
         _stream.DataReceived += (_, _) => Drain();
         _stream.Closed += (_, _) => End(EndReason.ShellEnded);
@@ -54,7 +54,7 @@ internal sealed class SshShell : IShell
         }
     }
 
-    public string KeyExchange { get; }
+    public KeyExchange KeyExchange { get; }
 
     public Task<EndReason> Ended => _ended.Task;
 

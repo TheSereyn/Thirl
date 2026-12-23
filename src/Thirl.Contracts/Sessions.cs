@@ -66,7 +66,7 @@ public sealed record SessionChanged(
     SessionPhase State,
     HostKeyInfo? HostKey = null,
     IReadOnlyList<HostKeyInfo>? TrustedKeys = null,
-    string? KeyExchange = null,
+    KeyExchangeInfo? KeyExchange = null,
     string? Reason = null,
     IReadOnlyList<string>? SignInMethods = null,
     bool? Again = null,
@@ -78,6 +78,10 @@ public sealed record SessionChanged(
 public sealed record HostQuestionInfo(string Text, bool IsVisible);
 
 public sealed record HostKeyInfo(string Type, string Fingerprint);
+
+/// <param name="Name">The method's name in SSH, such as <c>mlkem768x25519-sha256</c>.</param>
+/// <param name="IsPostQuantum">Whether it also protects against a quantum computer.</param>
+public sealed record KeyExchangeInfo(string Name, bool IsPostQuantum);
 
 public enum SessionPhase
 {

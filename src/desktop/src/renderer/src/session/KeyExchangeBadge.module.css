@@ -1,0 +1,14 @@
+.badge {
+    padding: var(--space-2xs) var(--space-xs);
+    border: var(--border-width) dashed var(--color-text-muted);
+    border-radius: var(--radius-sm);
+}
+
+.badge[data-post-quantum='true'] {
+    border: var(--border-width) solid var(--color-primary);
+}
+
+.name {
+    color: var(--color-text-muted);
+    font-family: var(--font-family-mono);
+}

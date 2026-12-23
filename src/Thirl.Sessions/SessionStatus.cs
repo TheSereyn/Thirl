@@ -24,7 +24,7 @@ public abstract record SessionStatus
     /// <summary>The host asks questions of its own.</summary>
     public sealed record AwaitingAnswers(HostQuestions Asked) : SessionStatus;
 
-    public sealed record Connected(string KeyExchange) : SessionStatus;
+    public sealed record Connected(KeyExchange KeyExchange) : SessionStatus;
 
     /// <param name="Reason">Why.</param>
     /// <param name="SignInMethods">What the host wants, for <see cref="EndReason.NoSupportedSignIn"/>. Otherwise empty.</param>

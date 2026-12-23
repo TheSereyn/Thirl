@@ -21,7 +21,7 @@ internal static class Messages
                 Again: asked.Again,
                 Instruction: asked.Instruction,
                 Questions: [.. asked.Questions.Select(question => new HostQuestionInfo(question.Text, question.IsVisible))]),
-            SessionStatus.Connected(var keyExchange) => new(sessionId, SessionPhase.Connected, KeyExchange: keyExchange),
+            SessionStatus.Connected(var keyExchange) => new(sessionId, SessionPhase.Connected, KeyExchange: new KeyExchangeInfo(keyExchange.Name, keyExchange.IsPostQuantum)),
             SessionStatus.Ended(var reason, var methods) => new(sessionId, SessionPhase.Ended, Reason: JsonNamingPolicy.CamelCase.ConvertName(reason.ToString()), SignInMethods: methods),
             _ => throw new ArgumentOutOfRangeException(nameof(status), status, "Unknown status."),
         };

@@ -1,6 +1,7 @@
 import { FitAddon } from '@xterm/addon-fit'
 import { WebglAddon } from '@xterm/addon-webgl'
 import { Terminal, type IBuffer } from '@xterm/xterm'
+import { characterWidths } from './characterWidths'
 import type { TerminalSize } from '../../../shared/session'
 
 /** Ends an escape sequence that was cut off. */
@@ -23,14 +24,22 @@ export interface Screen {
   goBelow: () => Promise<void>
   /** Takes the screen and the mouse back from a program that has gone, so that the output can be read and selected. */
   release: () => void
+  setForScreenReader: (on: boolean) => void
   focus: () => void
   clear: () => void
   dispose: () => void
 }
 
-export function openScreen(container: HTMLElement): Screen {
+/** Tab belongs to the program in the terminal, so another key leaves it. */
+Terminal.strings.promptLabel = 'Terminal. Press Ctrl+F6 to leave it.'
+
+/** @param onLeave The user wants the focus out of the terminal. */
+export function openScreen(container: HTMLElement, onLeave: () => void): Screen {
   const token = tokensOf(container)
   const terminal = new Terminal({
+    // For the widths of characters.
+    allowProposedApi: true,
+    scrollback: 10_000,
     fontFamily: token('--font-family-mono'),
     fontSize: Number.parseFloat(token('--font-size-terminal')),
     theme: {
@@ -42,13 +51,15 @@ export function openScreen(container: HTMLElement): Screen {
   })
   const fit = new FitAddon()
   terminal.loadAddon(fit)
+  terminal.unicode.register(characterWidths)
+  terminal.unicode.activeVersion = characterWidths.version
+  ignoreRequests(terminal)
+  let hasShell = false
+  handleKeys(terminal, onLeave, () => hasShell)
+  const stopPaste = handlePaste(terminal, container)
   terminal.open(container)
   drawWithWebgl(terminal)
   fit.fit()
-
-  // Without a program that uses Tab, it moves the focus as everywhere else.
-  let hasShell = false
-  terminal.attachCustomKeyEventHandler(({ key }) => hasShell || key !== 'Tab')
 
   const observer = new ResizeObserver(() => fit.fit())
   observer.observe(container)
@@ -87,13 +98,79 @@ export function openScreen(container: HTMLElement): Screen {
       const isFullScreen = terminal.buffer.active.type === 'alternate'
       void write(terminal, `${CANCEL}${NO_REPORTS}${isFullScreen ? NORMAL_SCREEN : ''}`)
     },
+    setForScreenReader: (on) => {
+      terminal.options.screenReaderMode = on
+    },
     focus: () => terminal.focus(),
     clear: () => terminal.reset(),
     dispose: () => {
       observer.disconnect()
+      stopPaste()
       terminal.dispose()
     }
   }
+}
+
+/**
+ * What a host prints may change the terminal only. xterm.js ignores by itself what would move or rename
+ * the window. These two are ignored here: links, which it would open, and the clipboard, which an add-on
+ * would give to the host.
+ */
+function ignoreRequests(terminal: Terminal): void {
+  const LINK = 8
+  const CLIPBOARD = 52
+  for (const request of [LINK, CLIPBOARD]) terminal.parser.registerOscHandler(request, () => true)
+}
+
+/** The keys that are for Thirl. All others go to the host. */
+function handleKeys(terminal: Terminal, onLeave: () => void, hasShell: () => boolean): void {
+  terminal.attachCustomKeyEventHandler((event) => {
+    const { ctrlKey, shiftKey, altKey, metaKey, code } = event
+    if (altKey || metaKey) return true
+    // Without a program that uses Tab, it moves the focus as everywhere else.
+    if (code === 'Tab' && !hasShell()) return false
+    const isPressed = event.type === 'keydown'
+
+    if (ctrlKey && !shiftKey && code === 'F6') {
+      if (isPressed) onLeave()
+      return false
+    }
+
+    // Without a selection, Ctrl+C is for the host.
+    const isCopy = code === 'KeyC' && (shiftKey || terminal.hasSelection())
+    if (ctrlKey && (isCopy || (code === 'Insert' && !shiftKey))) {
+      if (isPressed) {
+        event.preventDefault()
+        if (terminal.hasSelection()) document.execCommand('copy')
+        terminal.clearSelection()
+      }
+      return false
+    }
+
+    // The browser pastes, and handlePaste gets the text. The page itself may not read the clipboard.
+    const isPaste = ctrlKey ? shiftKey && code === 'KeyV' : shiftKey && code === 'Insert'
+    return !isPaste
+  })
+}
+
+/** Cleans what the user pastes, before xterm.js sends it. */
+function handlePaste(terminal: Terminal, container: HTMLElement): () => void {
+  const onPaste = (event: ClipboardEvent): void => {
+    event.preventDefault()
+    event.stopPropagation()
+    terminal.paste(withoutControls(event.clipboardData?.getData('text/plain') ?? ''))
+  }
+  // Before xterm.js, which listens further inside.
+  container.addEventListener('paste', onPaste, { capture: true })
+  return () => container.removeEventListener('paste', onPaste, { capture: true })
+}
+
+/**
+ * A program tells a paste from typing by the sequence around it. Text that holds the end of that
+ * sequence could run commands. No control character has a use in a paste, except tabs and line ends.
+ */
+function withoutControls(text: string): string {
+  return text.replace(/(?![\t\r\n])\p{Cc}/gu, '')
 }
 
 function write(terminal: Terminal, output: string | Uint8Array): Promise<void> {

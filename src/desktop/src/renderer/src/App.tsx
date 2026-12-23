@@ -1,9 +1,11 @@
+import { useCallback, useRef, useState } from 'react'
 import styles from './App.module.css'
 import { EngineNotice } from './engine/EngineNotice'
 import { useEngineStatus } from './engine/useEngineStatus'
 import { ChangedKeyPrompt } from './session/ChangedKeyPrompt'
 import { EndedNotice } from './session/EndedNotice'
 import { HostKeyPrompt } from './session/HostKeyPrompt'
+import { KeyExchangeBadge } from './session/KeyExchangeBadge'
 import { PasswordPrompt } from './session/PasswordPrompt'
 import { QuestionsPrompt } from './session/QuestionsPrompt'
 import { QuickConnect } from './session/QuickConnect'
@@ -14,6 +16,8 @@ import { TerminalView } from './terminal/TerminalView'
 
 export function App(): React.JSX.Element {
   const engine = useEngineStatus()
+  const [forScreenReader, setForScreenReader] = useState(false)
+  const bar = useRef<HTMLElement>(null)
   const session = useSession()
   const { address, status, openFailure, attach, open, answerHostKey, answerPassword, end } = session
 
@@ -25,13 +29,29 @@ export function App(): React.JSX.Element {
   const isOver = !live && !noUsername && session.hasOutput
   const showTerminal = status?.state === 'connected' || isOver
 
+  const leaveTerminal = useCallback(
+    () => bar.current?.querySelector<HTMLElement>('button, input')?.focus(),
+    []
+  )
+
   return (
     <div className={styles.app}>
       <h1 className="visually-hidden">Thirl</h1>
-      <header className={styles.bar}>
+      <header ref={bar} className={styles.bar}>
         {live ? (
           <>
             <span className={styles.state}>{describeState(address, status)}</span>
+            {status.state === 'connected' && (
+              <>
+                <KeyExchangeBadge keyExchange={status.keyExchange} />
+                <button
+                  aria-pressed={forScreenReader}
+                  onClick={() => setForScreenReader(!forScreenReader)}
+                >
+                  Screen reader mode
+                </button>
+              </>
+            )}
             <button onClick={end}>{status.state === 'connected' ? 'End session' : 'Cancel'}</button>
           </>
         ) : noUsername ? (
@@ -61,7 +81,9 @@ export function App(): React.JSX.Element {
         <TerminalView
           hidden={!showTerminal}
           active={status?.state === 'connected'}
+          forScreenReader={forScreenReader}
           onScreen={attach}
+          onLeave={leaveTerminal}
         />
         {noUsername && (
           <UsernamePrompt

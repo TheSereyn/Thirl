@@ -87,6 +87,10 @@ public sealed partial class SshTransport(TimeSpan stepLimit, TimeSpan heartBeat)
         var session = SshNetInternals.SessionOf(client);
         end.Follow(session);
         var stream = client.CreateShellStream(TerminalType, (uint)size.Columns, (uint)size.Rows, 0, 0, SshShell.StreamBufferSize);
+
+        // SSH.NET would call a paste that the host is slow to read a failure. The heartbeat tells from now
+        // on whether the host is still there.
+        client.ConnectionInfo.Timeout = Timeout.InfiniteTimeSpan;
         return new SshShell(client, stream, end, new HeartBeat(session, heartBeat));
     }
 

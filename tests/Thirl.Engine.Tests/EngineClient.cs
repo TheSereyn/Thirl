@@ -60,8 +60,8 @@ internal sealed class EngineClient : IAsyncDisposable
         return sessionId;
     }
 
-    /// <summary>Waits until the session is or has been in a state, and returns the change that announced it.</summary>
-    public async Task<JsonElement> WaitForAsync(string sessionId, string state, CancellationToken cancellationToken)
+    /// <summary>Waits until the session is or has been in a state, a number of times, and returns the last change that announced it.</summary>
+    public async Task<JsonElement> WaitForAsync(string sessionId, string state, CancellationToken cancellationToken, int times = 1)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         limit.CancelAfter(TimeSpan.FromSeconds(20));
@@ -72,10 +72,10 @@ internal sealed class EngineClient : IAsyncDisposable
             {
                 changed = _changed.Task;
                 var ofSession = _changes.Where(change => change.GetProperty("sessionId").GetString() == sessionId).ToList();
-                var found = ofSession.LastOrDefault(change => change.GetProperty("state").GetString() == state);
-                if (found.ValueKind != JsonValueKind.Undefined)
+                var found = ofSession.Where(change => change.GetProperty("state").GetString() == state).ToList();
+                if (found.Count >= times)
                 {
-                    return found;
+                    return found[^1];
                 }
 
                 if (ofSession.LastOrDefault() is { ValueKind: JsonValueKind.Object } last && last.GetProperty("state").GetString() == "ended")
@@ -148,11 +148,11 @@ internal sealed class EngineClient : IAsyncDisposable
         return new JsonRpc(new HeaderDelimitedMessageHandler(stream, stream, formatter));
     }
 
-    private void OnSessionChanged(string sessionId, string state, JsonElement? hostKey, JsonElement? trustedKeys, string? keyExchange, string? reason)
+    private void OnSessionChanged(string sessionId, string state, JsonElement? hostKey, JsonElement? trustedKeys, string? keyExchange, string? reason, JsonElement? signInMethods, bool? again, string? instruction, JsonElement? questions)
     {
         lock (_changes)
         {
-            _changes.Add(JsonSerializer.SerializeToElement(new { sessionId, state, hostKey, trustedKeys, keyExchange, reason }));
+            _changes.Add(JsonSerializer.SerializeToElement(new { sessionId, state, hostKey, trustedKeys, keyExchange, reason, signInMethods, again, instruction, questions }));
             _changed.TrySetResult();
             _changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
         }

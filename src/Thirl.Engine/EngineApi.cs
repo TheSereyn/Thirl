@@ -8,7 +8,7 @@ namespace Thirl.Engine;
 internal sealed class EngineApi(SessionList sessions)
 {
     private const int MaxWrite = 1024 * 1024;
-    private const int MaxPassword = 4096;
+    private const int MaxAnswer = 4096;
 
     [JsonRpcMethod("engine/hello", UseSingleObjectParameterDeserialization = true)]
     public static HelloResponse Hello(HelloRequest request)
@@ -43,12 +43,24 @@ internal sealed class EngineApi(SessionList sessions)
     [JsonRpcMethod("session/answerPassword", UseSingleObjectParameterDeserialization = true)]
     public void AnswerPassword(AnswerPasswordRequest request)
     {
-        if (request.Password.Length > MaxPassword)
+        if (request.Password.Length > MaxAnswer)
         {
             throw RefuseValue("The password is too long.");
         }
 
         InState(() => Find(request.SessionId).AnswerPassword(request.Password));
+    }
+
+    [JsonRpcMethod("session/answerQuestions", UseSingleObjectParameterDeserialization = true)]
+    public void AnswerQuestions(AnswerQuestionsRequest request)
+    {
+        // JSON can hold null where the contract does not.
+        if (request.Answers.Any(answer => answer is null || answer.Length > MaxAnswer))
+        {
+            throw RefuseValue("An answer is missing or too long.");
+        }
+
+        InState(() => Find(request.SessionId).AnswerQuestions(request.Answers));
     }
 
     [JsonRpcMethod("session/write", UseSingleObjectParameterDeserialization = true)]

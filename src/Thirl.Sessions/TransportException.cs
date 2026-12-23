@@ -5,6 +5,9 @@ public class TransportException : Exception
 {
     public EndReason Reason { get; init; } = EndReason.Failed;
 
+    /// <summary>The ways to sign in that the host allows, by their SSH names, for <see cref="EndReason.NoSupportedSignIn"/>.</summary>
+    public IReadOnlyList<string> SignInMethods { get; init; } = [];
+
     public TransportException()
     {
     }

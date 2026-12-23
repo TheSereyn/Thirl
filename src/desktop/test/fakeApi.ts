@@ -81,6 +81,7 @@ export function installFakeApi(): void {
       },
       answerHostKey: (id, answer) => record('answerHostKey', id, answer),
       answerPassword: (id, password) => record('answerPassword', id, password),
+      answerQuestions: (id, answers) => record('answerQuestions', id, answers),
       write: (id, data) => record('write', id, new TextDecoder().decode(data)),
       resize: (id, size) => record('resize', id, size),
       readOutput: async () => {

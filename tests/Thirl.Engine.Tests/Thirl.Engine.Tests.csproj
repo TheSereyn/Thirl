@@ -10,6 +10,7 @@
 
   <ItemGroup>
     <None Include="..\openssh-server\run.sh" Link="run-openssh-server.sh" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\openssh-server\pam_questions.c" Link="pam_questions.c" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

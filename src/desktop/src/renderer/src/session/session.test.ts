@@ -168,7 +168,7 @@ test('says when the trusted hosts cannot be used', async () => {
   const page = await openReady()
   await connect(page)
 
-  await change(page, { state: 'ended', reason: 'trustedHostsUnavailable' })
+  await change(page, { state: 'ended', reason: 'trustedHostsUnavailable', signInMethods: [] })
 
   await page.getByRole('alert').getByText('cannot read or save the hosts you trust').waitFor()
 })
@@ -187,7 +187,7 @@ test('sends the password from a masked field, and does not keep it', async () =>
   const page = await openReady()
   await connect(page)
 
-  await change(page, { state: 'awaitingPassword' })
+  await change(page, { state: 'awaitingPassword', again: false })
   const field = page.getByLabel('Password for deploy@web-01')
   await field.waitFor()
   expect(await field.getAttribute('type')).toBe('password')
@@ -202,7 +202,7 @@ test('sends the password from a masked field, and does not keep it', async () =>
   expect(await page.evaluate(() => document.documentElement.outerHTML)).not.toContain('s3cret')
   expect(await page.locator('input[type=password]').count()).toBe(0)
 
-  await change(page, { state: 'awaitingPassword' })
+  await change(page, { state: 'awaitingPassword', again: false })
   expect(await field.inputValue()).toBe('')
 })
 
@@ -240,7 +240,7 @@ test('says so when a session ends, and keeps its output on screen', async () => 
   await change(page, { state: 'connected', keyExchange: 'mlkem768x25519-sha256' })
   await page.evaluate(() => window.fake.print('last words'))
 
-  await change(page, { state: 'ended', reason: 'closedByHost' })
+  await change(page, { state: 'ended', reason: 'closedByHost', signInMethods: [] })
   await page.evaluate(() => window.fake.endOutput())
 
   await page.getByRole('alert').getByText('session with deploy@web-01 has ended').waitFor()
@@ -257,12 +257,12 @@ test.each([
   ['refused', 'refused the connection'],
   ['noAnswer', 'did not answer'],
   ['noSharedAlgorithm', 'offers only old encryption'],
-  ['signInFailed', 'did not accept the username or the password']
+  ['signInFailed', 'allows no more attempts']
 ] as const)('announces a connection that ends with %s', async (reason, words) => {
   const page = await openReady()
   await connect(page)
 
-  await change(page, { state: 'ended', reason })
+  await change(page, { state: 'ended', reason, signInMethods: [] })
 
   await page.getByRole('alert').getByText(words).waitFor()
   expect(await page.getByLabel('Address').inputValue()).toBe('deploy@web-01')
@@ -283,6 +283,91 @@ test.each([
   await page.getByRole('alert').getByText(words).waitFor()
   expect(await page.getByLabel('Address').inputValue()).toBe('wrong')
   await expectFocus(page, 'Address')
+})
+
+test('names what the host wants when Thirl cannot sign in', async () => {
+  const page = await openReady()
+  await connect(page)
+
+  const signInMethods = ['publickey', 'gssapi-with-mic', 'gssapi-keyex', 'sm2-key@corp.example']
+  await change(page, { state: 'ended', reason: 'noSupportedSignIn', signInMethods })
+
+  await page
+    .getByRole('alert')
+    .getByText('asks for an SSH key or Kerberos or “sm2-key@corp.example”')
+    .waitFor()
+})
+
+test('asks for the password again when it was wrong', async () => {
+  const page = await openReady()
+  await connect(page)
+  await change(page, { state: 'awaitingPassword', again: false })
+  await page.keyboard.type('wrong')
+
+  // Without a step in between, which can be too short to see.
+  await change(page, { state: 'awaitingPassword', again: true })
+
+  await page.getByRole('alert').getByText('did not accept that password').waitFor()
+  await expectFocus(page, 'Password for deploy@web-01')
+  expect(await page.getByLabel('Password for deploy@web-01').inputValue()).toBe('')
+})
+
+test('asks what the host asks, in order, and masks only what the host does not show', async () => {
+  const page = await openReady()
+  await connect(page)
+
+  await change(page, {
+    state: 'awaitingAnswers',
+    again: false,
+    instruction: 'Use <b>your</b> app.\nThen wait.',
+    questions: [
+      { text: 'Device:', isVisible: true },
+      { text: 'Code:', isVisible: false }
+    ]
+  })
+
+  const dialog = page.getByRole('dialog', { name: 'Sign in' })
+  await dialog.getByText('the words of deploy@web-01, not of Thirl').waitFor()
+  await dialog.getByText('Use <b>your</b> app.').waitFor()
+  await expectFocus(page, 'Device:')
+  expect(await page.getByLabel('Device:').getAttribute('type')).toBe('text')
+  expect(await page.getByLabel('Code:').getAttribute('type')).toBe('password')
+  await page.keyboard.type('phone')
+  await page.keyboard.press('Tab')
+  await page.keyboard.type('246810')
+  await page.keyboard.press('Enter')
+
+  await expect
+    .poll(() => calls(page, 'answerQuestions'))
+    .toEqual([['answerQuestions', 'session-1', ['phone', '246810']]])
+  expect(await page.getByLabel('Code:').inputValue()).toBe('')
+})
+
+test('says so when the host refused the answers, and Escape gives up', async () => {
+  const page = await openReady()
+  await connect(page)
+
+  const questions = [{ text: '', isVisible: false }]
+  await change(page, { state: 'awaitingAnswers', again: true, instruction: '', questions })
+
+  await page.getByRole('alert').getByText('did not accept that').waitFor()
+  await expectFocus(page, 'Question 1 has no text')
+  await page.keyboard.press('Escape')
+  await expect.poll(() => calls(page, 'close')).toEqual([['close', 'session-1']])
+})
+
+test('Enter held down since the last question does not answer the next', async () => {
+  const page = await openReady()
+  await connect(page)
+  await change(page, { state: 'awaitingPassword', again: false })
+  await expectFocus(page, 'Password for deploy@web-01')
+
+  await page.keyboard.down('Enter')
+  await page.keyboard.down('Enter')
+  await page.keyboard.down('Enter')
+  await page.keyboard.up('Enter')
+
+  expect(await calls(page, 'answerPassword')).toHaveLength(1)
 })
 
 test('Cancel ends a session that the engine has not confirmed yet', async () => {
@@ -352,7 +437,7 @@ test('ends the session on request', async () => {
   await page.getByRole('button', { name: 'End session' }).click()
 
   await expect.poll(() => calls(page, 'close')).toEqual([['close', 'session-1']])
-  await change(page, { state: 'ended', reason: 'closedByUser' })
+  await change(page, { state: 'ended', reason: 'closedByUser', signInMethods: [] })
   await page.getByRole('alert').getByText('You ended the session with deploy@web-01').waitFor()
 })
 
@@ -364,7 +449,7 @@ test('says so when the output ends before the session does', async () => {
   await page.evaluate(() => window.fake.endOutput())
   await expect.poll(() => screen(page)).toContain('last words')
 
-  await change(page, { state: 'ended', reason: 'closedByHost' })
+  await change(page, { state: 'ended', reason: 'closedByHost', signInMethods: [] })
 
   await page.getByRole('alert').getByText('session with deploy@web-01 has ended').waitFor()
   await expect.poll(() => calls(page, 'close')).toEqual([['close', 'session-1']])

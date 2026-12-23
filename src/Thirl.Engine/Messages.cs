@@ -14,9 +14,15 @@ internal static class Messages
             SessionStatus.Connecting => new(sessionId, SessionPhase.Connecting),
             SessionStatus.AwaitingHostKey(var key) => new(sessionId, SessionPhase.AwaitingHostKey, HostKey: ToInfo(key)),
             SessionStatus.HostKeyChanged(var key, var trusted) => new(sessionId, SessionPhase.HostKeyChanged, HostKey: ToInfo(key), TrustedKeys: [.. trusted.Select(ToInfo)]),
-            SessionStatus.AwaitingPassword => new(sessionId, SessionPhase.AwaitingPassword),
+            SessionStatus.AwaitingPassword(var again) => new(sessionId, SessionPhase.AwaitingPassword, Again: again),
+            SessionStatus.AwaitingAnswers(var asked) => new(
+                sessionId,
+                SessionPhase.AwaitingAnswers,
+                Again: asked.Again,
+                Instruction: asked.Instruction,
+                Questions: [.. asked.Questions.Select(question => new HostQuestionInfo(question.Text, question.IsVisible))]),
             SessionStatus.Connected(var keyExchange) => new(sessionId, SessionPhase.Connected, KeyExchange: keyExchange),
-            SessionStatus.Ended(var reason) => new(sessionId, SessionPhase.Ended, Reason: JsonNamingPolicy.CamelCase.ConvertName(reason.ToString())),
+            SessionStatus.Ended(var reason, var methods) => new(sessionId, SessionPhase.Ended, Reason: JsonNamingPolicy.CamelCase.ConvertName(reason.ToString()), SignInMethods: methods),
             _ => throw new ArgumentOutOfRangeException(nameof(status), status, "Unknown status."),
         };
     }

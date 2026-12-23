@@ -13,6 +13,8 @@ public sealed class Session : IAsyncDisposable
     private TaskCompletionSource<HostKeyDecision>? _hostKeyAnswer;
     private bool _hostKeyChanged;
     private TaskCompletionSource<string>? _passwordAnswer;
+    private TaskCompletionSource<IReadOnlyList<string>>? _answers;
+    private int _questionCount;
     private TerminalSize _size;
     private IShell? _shell;
 
@@ -51,6 +53,22 @@ public sealed class Session : IAsyncDisposable
         Answer(ref _passwordAnswer, password);
     }
 
+    /// <summary>The user's answers to the host's questions, in their order.</summary>
+    /// <exception cref="WrongStateException">The host asked nothing, or asked another number of questions.</exception>
+    public void AnswerQuestions(IReadOnlyList<string> answers)
+    {
+        ArgumentNullException.ThrowIfNull(answers);
+        lock (_lock)
+        {
+            if (answers.Count != _questionCount)
+            {
+                throw new WrongStateException("Each question needs one answer.");
+            }
+
+            Answer(ref _answers, answers);
+        }
+    }
+
     public Task WriteAsync(ReadOnlyMemory<byte> input, CancellationToken cancellationToken)
     {
         return Shell.WriteAsync(input, cancellationToken);
@@ -84,6 +102,7 @@ public sealed class Session : IAsyncDisposable
     private async Task LiveAsync()
     {
         var reason = EndReason.ClosedByUser;
+        IReadOnlyList<string> signInMethods = [];
         try
         {
             await using var shell = await ConnectAsync();
@@ -115,9 +134,10 @@ public sealed class Session : IAsyncDisposable
         {
             await Console.Error.WriteLineAsync($"Session {Id} failed: {error.InnerException?.GetType().Name ?? error.Message}");
             reason = error.Reason;
+            signInMethods = error.SignInMethods;
         }
 
-        Change(new SessionStatus.Ended(reason));
+        Change(new SessionStatus.Ended(reason, signInMethods));
     }
 
     /// <summary>
@@ -197,14 +217,26 @@ public sealed class Session : IAsyncDisposable
     private Task<IShell> OpenAsync(IReadOnlyList<HostKey> preferred, Func<HostKey, bool> acceptHostKey)
     {
         List<string> types = [.. preferred.Select(key => key.Type)];
-        return _transport.OpenAsync(new ConnectRequest(_address, _size, types, acceptHostKey, AskPasswordAsync), _closing.Token);
+        return _transport.OpenAsync(new ConnectRequest(_address, _size, types, acceptHostKey, AskPasswordAsync, AskQuestionsAsync), _closing.Token);
     }
 
-    private async Task<string> AskPasswordAsync(CancellationToken cancellationToken)
+    private async Task<string> AskPasswordAsync(bool again, CancellationToken cancellationToken)
     {
-        var password = await AskAsync(ref _passwordAnswer, new SessionStatus.AwaitingPassword(), cancellationToken);
+        var password = await AskAsync(ref _passwordAnswer, new SessionStatus.AwaitingPassword(again), cancellationToken);
         Change(new SessionStatus.Connecting());
         return password;
+    }
+
+    private async Task<IReadOnlyList<string>> AskQuestionsAsync(HostQuestions questions, CancellationToken cancellationToken)
+    {
+        lock (_lock)
+        {
+            _questionCount = questions.Questions.Count;
+        }
+
+        var answers = await AskAsync(ref _answers, new SessionStatus.AwaitingAnswers(questions), cancellationToken);
+        Change(new SessionStatus.Connecting());
+        return answers;
     }
 
     private Task<T> AskAsync<T>(ref TaskCompletionSource<T>? answer, SessionStatus question, CancellationToken cancellationToken)

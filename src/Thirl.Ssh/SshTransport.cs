@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Net.Sockets;
+using System.Text.RegularExpressions;
 using Renci.SshNet;
 using Renci.SshNet.Common;
 using Renci.SshNet.Messages.Transport;
@@ -9,7 +10,7 @@ namespace Thirl.Ssh;
 
 /// <summary>Reaches hosts over SSH. The only module that knows SSH.NET.</summary>
 /// <param name="stepLimit">The time for each step of connecting: reaching the host, agreeing on keys, and each answer.</param>
-public sealed class SshTransport(TimeSpan stepLimit) : ITransport
+public sealed partial class SshTransport(TimeSpan stepLimit) : ITransport
 {
     private const string TerminalType = "xterm-256color";
 
@@ -20,13 +21,11 @@ public sealed class SshTransport(TimeSpan stepLimit) : ITransport
 
         // Cancelled when the connection is lost. Never disposed, because SSH.NET can report that at any time.
         var lost = new CancellationTokenSource();
-        // Ends the question to the user when the host stops waiting for the answer.
-        using var asking = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lost.Token);
-        using var password = new PasswordQuestion(
-            request.Address.Username,
-            () => WaitForAnswer(request.AskPasswordAsync(asking.Token)),
-            lost.Cancel);
-        var connection = new ConnectionInfo(request.Address.Host, request.Address.Port, request.Address.Username, password)
+        var progress = new SignInProgress(stepLimit, lost, cancellationToken);
+        // The questions first, as OpenSSH does: a host with a one-time code can refuse every password alone.
+        using var questions = new QuestionSignIn(request.Address.Username, progress, request.AskQuestionsAsync);
+        using var password = new PasswordSignIn(request.Address.Username, progress, request.AskPasswordAsync);
+        var connection = new ConnectionInfo(request.Address.Host, request.Address.Port, request.Address.Username, questions, password)
         {
             Timeout = stepLimit,
         };
@@ -43,16 +42,15 @@ public sealed class SshTransport(TimeSpan stepLimit) : ITransport
 
         // On a thread of its own, because SSH.NET blocks it once the host has answered.
         var opening = Task.Run(() => OpenShellAsync(client, request.Size, lost.Token, cancellationToken), CancellationToken.None);
+        _ = opening.ContinueWith(_ => progress.Dispose(), TaskScheduler.Default);
         try
         {
             return await opening.WaitAsync(cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            // SSH.NET notices late, or connects after all. Whatever it does, nothing stays open. The
-            // question is cancelled here, because leaving this method can come before the link does it.
-            await asking.CancelAsync();
-            password.HangUp();
+            // SSH.NET notices late, or connects after all. Whatever it does, nothing stays open.
+            progress.HangUp();
             _ = opening.ContinueWith(_ => client.Dispose(), TaskScheduler.Default);
             throw;
         }
@@ -62,7 +60,11 @@ public sealed class SshTransport(TimeSpan stepLimit) : ITransport
             client.Dispose();
             throw refused
                 ? new HostKeyRefusedException("The host's key was not accepted.", error)
-                : new TransportException("The host could not be reached or refused to sign in.", error) { Reason = ReasonOf(error, connection, password.AwaitsVerdict, lost.IsCancellationRequested) };
+                : new TransportException("The host could not be reached or refused to sign in.", error)
+                {
+                    Reason = progress.ReasonOf(error) ?? ReasonOf(error, connection),
+                    SignInMethods = MethodsWantedIn(error),
+                };
         }
     }
 
@@ -74,10 +76,11 @@ public sealed class SshTransport(TimeSpan stepLimit) : ITransport
         return new SshShell(client, stream, lost);
     }
 
-    private static EndReason ReasonOf(Exception error, ConnectionInfo connection, bool awaitsVerdict, bool isLost)
+    private static EndReason ReasonOf(Exception error, ConnectionInfo connection)
     {
         return error switch
         {
+            TransportException { Reason: var reason } => reason,
             SocketException { SocketErrorCode: SocketError.HostNotFound or SocketError.NoData or SocketError.TryAgain or SocketError.NoRecovery } => EndReason.NameNotFound,
             SocketException { SocketErrorCode: SocketError.ConnectionRefused } => EndReason.Refused,
             SocketException { SocketErrorCode: SocketError.TimedOut or SocketError.HostUnreachable or SocketError.HostDown } => EndReason.NoAnswer,
@@ -89,14 +92,8 @@ public sealed class SshTransport(TimeSpan stepLimit) : ITransport
                     or SocketError.AddressFamilyNotSupported or SocketError.AccessDenied or SocketError.InvalidArgument
             } => EndReason.NoAnswer,
 
-            // Only the question to the user ends in this way, because the host stopped waiting for the answer.
-            OperationCanceledException when isLost => EndReason.ConnectionLost,
             SshOperationTimeoutException or OperationCanceledException => EndReason.NoAnswer,
-            SshAuthenticationException => EndReason.SignInFailed,
-
-            // A host that allows no more attempts says goodbye, instead of saying that the password is wrong.
-            SshConnectionException { DisconnectReason: not (DisconnectReason.None or DisconnectReason.ConnectionLost) } when awaitsVerdict => EndReason.SignInFailed,
-            SshConnectionException when awaitsVerdict => EndReason.ConnectionLost,
+            SshAuthenticationException => MethodsWantedIn(error).Count > 0 ? EndReason.NoSupportedSignIn : EndReason.SignInFailed,
 
             // Compression is the last thing the two sides agree on, so without it they did not agree.
             SshConnectionException { DisconnectReason: DisconnectReason.KeyExchangeFailed }
@@ -105,9 +102,17 @@ public sealed class SshTransport(TimeSpan stepLimit) : ITransport
         };
     }
 
-    /// <summary>SSH.NET signs in with blocking calls, so this is the one place that waits for the user on a thread.</summary>
-    private static string WaitForAnswer(Task<string> answer)
+    /// <summary>
+    /// The ways to sign in that the host allows, when Thirl supports none of them. SSH.NET has them only in
+    /// the words of its error.
+    /// </summary>
+    private static IReadOnlyList<string> MethodsWantedIn(Exception error)
     {
-        return answer.GetAwaiter().GetResult();
+        var match = error is SshAuthenticationException ? NoSuitableMethod().Match(error.Message) : Match.Empty;
+        return match.Success ? [.. match.Groups[1].Value.Split(',').Where(method => method.Length is > 0 and <= 64).Take(10)] : [];
     }
+
+    // Only the characters that SSH allows in a name, so that a host cannot send words to the user this way.
+    [GeneratedRegex(@"^No suitable authentication method found to complete authentication \(([A-Za-z0-9@._,-]+)\)\.$")]
+    private static partial Regex NoSuitableMethod();
 }

@@ -4,12 +4,14 @@ import { Prompt } from './Prompt'
 
 interface PasswordPromptProps {
   address: string
+  /** The host refused the last password. */
+  again: boolean
   onAnswer: (password: string) => void
   onCancel: () => void
 }
 
 export function PasswordPrompt(props: PasswordPromptProps): React.JSX.Element {
-  const { address, onAnswer, onCancel } = props
+  const { address, again, onAnswer, onCancel } = props
   const field = useRef<HTMLInputElement>(null)
 
   const submit = (): void => {
@@ -34,6 +36,7 @@ export function PasswordPrompt(props: PasswordPromptProps): React.JSX.Element {
       onSubmit={submit}
       onCancel={onCancel}
     >
+      {again && <p role="alert">The host did not accept that password. Try again.</p>}
       <label className="stack">
         <span>Password for {address}</span>
         <input ref={field} type="password" autoComplete="off" autoFocus />

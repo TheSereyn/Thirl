@@ -48,6 +48,7 @@ function start(): void {
   handle('session:open', (address, size) => sessions.open(address, size))
   handle('session:answerHostKey', (id, answer) => sessions.answerHostKey(id, answer))
   handle('session:answerPassword', (id, password) => sessions.answerPassword(id, password))
+  handle('session:answerQuestions', (id, answers) => sessions.answerQuestions(id, answers))
   handle('session:write', (id, data) => sessions.write(id, data))
   handle('session:resize', (id, size) => sessions.resize(id, size))
   handle('session:readOutput', (id) => sessions.readOutput(id))

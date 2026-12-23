@@ -47,6 +47,7 @@ public sealed class InvalidMessageTests
         [
             ("session/answerHostKey", new { sessionId = SessionId, answer = "once" }),
             ("session/answerPassword", new { sessionId = SessionId, password = "x" }),
+            ("session/answerQuestions", new { sessionId = SessionId, answers = new[] { "x" } }),
             ("session/write", new { sessionId = SessionId, data = "eA==" }),
             ("session/resize", new { sessionId = SessionId, columns = 80, rows = 24 }),
             ("session/readOutput", new { sessionId = SessionId }),
@@ -69,6 +70,9 @@ public sealed class InvalidMessageTests
             ("session/open", new { address = (string?)null, columns = 80, rows = 24 }),
             ("session/answerHostKey", new { sessionId = "x", answer = "yes" }),
             ("session/answerPassword", new { sessionId = "x" }),
+            ("session/answerQuestions", new { sessionId = "x" }),
+            ("session/answerQuestions", new { sessionId = "x", answers = new string?[] { null } }),
+            ("session/answerQuestions", new { sessionId = "x", answers = new[] { new string('a', 4097) } }),
             ("session/write", new { sessionId = "x", data = "not base64!" }),
             ("session/readOutput", new { }),
             ("session/noSuchCall", new { }),
@@ -90,6 +94,7 @@ public sealed class InvalidMessageTests
 
         await Assert.That(await engine.RefusalAsync("session/answerHostKey", new { sessionId, answer = "once" }, cancellationToken)).IsEqualTo(WrongState);
         await Assert.That(await engine.RefusalAsync("session/answerPassword", new { sessionId, password = "x" }, cancellationToken)).IsEqualTo(WrongState);
+        await Assert.That(await engine.RefusalAsync("session/answerQuestions", new { sessionId, answers = Array.Empty<string>() }, cancellationToken)).IsEqualTo(WrongState);
         await Assert.That(await engine.RefusalAsync("session/write", new { sessionId, data = "eA==" }, cancellationToken)).IsEqualTo(WrongState);
         await Assert.That(await engine.RefusalAsync("session/readOutput", new { sessionId }, cancellationToken)).IsEqualTo(WrongState);
     }

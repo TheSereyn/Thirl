@@ -18,6 +18,8 @@ export interface SessionView {
   address: string
   /** Where the session with it is, or how it ended. */
   status?: SessionStatus
+  /** Counts the changes of status, to tell a question from the same one asked again. */
+  step?: number
   /** Why the last address did not lead to a session. */
   openFailure?: OpenFailure
 }
@@ -38,6 +40,7 @@ export class SessionRunner {
   /** Changes that arrived before the answer that tells us the id of their session. */
   readonly #early = new Map<string, SessionStatus>()
   #address = ''
+  #step = 0
   #opening = false
   /** Set when the user cancels before the engine has said which session it opened. */
   #endOnceOpen = false
@@ -84,6 +87,10 @@ export class SessionRunner {
 
   async answerPassword(password: string): Promise<void> {
     if (this.#current) await window.api.sessions.answerPassword(this.#current.id, password)
+  }
+
+  async answerQuestions(answers: string[]): Promise<void> {
+    if (this.#current) await window.api.sessions.answerQuestions(this.#current.id, answers)
   }
 
   /** Ends the session, whatever it is doing. The engine then reports the end. */
@@ -158,7 +165,7 @@ export class SessionRunner {
   }
 
   #show(status: SessionStatus): void {
-    this.#onView({ address: this.#address, status })
+    this.#onView({ address: this.#address, status, step: ++this.#step })
   }
 }
 

@@ -1,4 +1,5 @@
 using StreamJsonRpc;
+using Thirl.Contracts;
 
 namespace Thirl.Engine.Tests;
 
@@ -9,15 +10,15 @@ public sealed class HandshakeTests
     {
         await using var engine = new EngineClient();
 
-        var answer = await engine.CallAsync("engine/hello", new { protocolVersion = 1 }, cancellationToken);
+        var answer = await engine.CallAsync("engine/hello", new { protocolVersion = Protocol.Version }, cancellationToken);
 
-        await Assert.That(answer.GetProperty("protocolVersion").GetInt32()).IsEqualTo(1);
+        await Assert.That(answer.GetProperty("protocolVersion").GetInt32()).IsEqualTo(Protocol.Version);
         await Assert.That(answer.GetProperty("engineVersion").GetString()).IsNotEmpty();
     }
 
     [Test]
     [Arguments(0)]
-    [Arguments(2)]
+    [Arguments(Protocol.Version + 1)]
     public async Task Hello_WithAnotherProtocolVersion_IsRefusedWithItsOwnCode(int version, CancellationToken cancellationToken)
     {
         await using var engine = new EngineClient();

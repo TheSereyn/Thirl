@@ -81,19 +81,6 @@ public sealed class ConnectTests(OpenSshServer server)
     }
 
     [Test]
-    public async Task AnswerPassword_WithAWrongOne_EndsWithoutRepeatingIt(CancellationToken cancellationToken)
-    {
-        await using var engine = new EngineClient();
-        var session = await engine.OpenToPasswordAsync(server, cancellationToken);
-
-        await engine.CallAsync("session/answerPassword", new { sessionId = session, password = "not-the-password" }, cancellationToken);
-
-        var ended = await engine.WaitForAsync(session, "ended", cancellationToken);
-        await Assert.That(ended.GetProperty("reason").GetString()).IsEqualTo("signInFailed");
-        await Assert.That(ended.GetRawText()).DoesNotContain("not-the-password");
-    }
-
-    [Test]
     public async Task Resize_TellsTheHost_AtTheStartAndLater(CancellationToken cancellationToken)
     {
         await using var engine = new EngineClient();

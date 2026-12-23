@@ -26,6 +26,9 @@ const api = {
       ipcRenderer.invoke('session:answerHostKey', sessionId, answer),
     answerPassword: (sessionId: string, password: string): Promise<Result<void>> =>
       ipcRenderer.invoke('session:answerPassword', sessionId, password),
+    /** The answers are in the order of the questions. */
+    answerQuestions: (sessionId: string, answers: string[]): Promise<Result<void>> =>
+      ipcRenderer.invoke('session:answerQuestions', sessionId, answers),
     write: (sessionId: string, data: Uint8Array): Promise<Result<void>> =>
       ipcRenderer.invoke('session:write', sessionId, data),
     resize: (sessionId: string, size: TerminalSize): Promise<Result<void>> =>

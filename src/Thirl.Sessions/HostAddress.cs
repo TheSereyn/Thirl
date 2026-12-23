@@ -17,6 +17,9 @@ public enum AddressProblem
 
     /// <summary>The rest is right.</summary>
     MissingUsername,
+
+    /// <summary>It has a username, where the kind of session knows none.</summary>
+    UnexpectedUsername,
 }
 
 /// <summary>Where to connect, and as whom.</summary>
@@ -60,17 +63,9 @@ public sealed record HostAddress
         // A username can hold an @, as in user@domain@host. A host cannot.
         // A slash is the sign of a link, such as ssh://deploy@web-01 or ssh://web-01.
         var at = text.LastIndexOf('@', StringComparison.Ordinal);
-        if (!TrySplitPort(text[(at + 1)..], out var hostText, out var portText)
-            || !TryParseHost(hostText, out var host)
-            || portText?.Contains('/', StringComparison.Ordinal) == true)
+        if (ParseHostAndPort(text[(at + 1)..], DefaultPort, out var host, out var port) is { } problem)
         {
-            return AddressProblem.InvalidHost;
-        }
-
-        var port = DefaultPort;
-        if (portText is not null && !TryParsePort(portText, out port))
-        {
-            return AddressProblem.InvalidPort;
+            return problem;
         }
 
         if (at < 0)
@@ -86,6 +81,23 @@ public sealed record HostAddress
 
         address = new HostAddress(username, host, port);
         return null;
+    }
+
+    /// <summary>Reads what comes after the username.</summary>
+    /// <returns>What is wrong with it, or null when nothing is.</returns>
+    internal static AddressProblem? ParseHostAndPort(string text, int defaultPort, out string host, out int port)
+    {
+        port = defaultPort;
+        host = "";
+        if (!TrySplitPort(text, out var hostText, out var portText)
+            || !TryParseHost(hostText, out var parsed)
+            || portText?.Contains('/', StringComparison.Ordinal) == true)
+        {
+            return AddressProblem.InvalidHost;
+        }
+
+        host = parsed;
+        return portText is null || TryParsePort(portText, out port) ? null : AddressProblem.InvalidPort;
     }
 
     /// <summary>Reads the name or the address of one host, and puts it in its usual form.</summary>

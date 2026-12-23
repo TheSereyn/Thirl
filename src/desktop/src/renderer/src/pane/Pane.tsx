@@ -3,16 +3,22 @@ import type { EngineStatus } from '../../../shared/engineStatus'
 import { ChangedKeyPrompt } from '../session/ChangedKeyPrompt'
 import { EndedNotice } from '../session/EndedNotice'
 import { HostKeyPrompt } from '../session/HostKeyPrompt'
-import { KeyExchangeBadge } from '../session/KeyExchangeBadge'
+import { ProtectionBadge } from '../session/ProtectionBadge'
 import { NewSession } from '../session/NewSession'
 import { PasswordPrompt } from '../session/PasswordPrompt'
 import { QuestionsPrompt } from '../session/QuestionsPrompt'
 import { QuickConnect } from '../session/QuickConnect'
 import { ReconnectNotice } from '../session/ReconnectNotice'
-import { isReconnecting, showsTerminal, type SessionView } from '../session/sessionView'
+import {
+  isNotEncrypted,
+  isReconnecting,
+  showsTerminal,
+  type SessionView
+} from '../session/sessionView'
 import { UsernamePrompt } from '../session/UsernamePrompt'
 import { useSession } from '../session/useSession'
 import { describeEnd, describeOpenFailure, describePane, describeState } from '../session/words'
+import { isBreakKey } from '../terminal/keys'
 import { TerminalView } from '../terminal/TerminalView'
 import type { Place } from '../workspace/layout'
 import { insetOf } from '../workspace/place'
@@ -56,7 +62,7 @@ export const Pane = memo(function Pane(props: PaneProps): React.JSX.Element {
   const { id, tab, view, place, isSplit, isShown, searching, ending, isTabClosing, turn } = props
   const { engine, forScreenReader, dispatch, onLeave } = props
   const closing = ending > 0
-  const { address, status, openFailure } = view
+  const { kind, address, status, openFailure } = view
   const onView = useCallback(
     (change: (last: SessionView) => SessionView) => dispatch({ type: 'view', id, change }),
     [dispatch, id]
@@ -72,12 +78,19 @@ export const Pane = memo(function Pane(props: PaneProps): React.JSX.Element {
   const live = status && status.state !== 'ended'
   const connected = status?.state === 'connected'
   const problem =
-    status?.state === 'ended' ? describeEnd(address, status) : describeOpenFailure(openFailure)
+    status?.state === 'ended' ? describeEnd(view, status) : describeOpenFailure(openFailure)
+  const canBreak = connected && status.canBreak
   const noUsername = openFailure === 'missingUsername'
   const showTerminal = showsTerminal(view)
   // The output of a session that ended stays readable until the next one starts elsewhere.
   const reconnecting = isReconnecting(view)
   const isOver = showTerminal && !connected && !reconnecting
+
+  const sendBreak = (): void => {
+    session.sendBreak(() => dispatch({ type: 'say', text: 'Sent a break.' }))
+    // From the button back to the terminal.
+    dispatch({ type: 'enter', pane: id })
+  }
 
   return (
     <PaneTurn value={turn}>
@@ -91,6 +104,13 @@ export const Pane = memo(function Pane(props: PaneProps): React.JSX.Element {
           data-split={isSplit}
           data-current={isSplit && turn > 0}
           onFocus={enter}
+          // Before the terminal, which would send the key to the host.
+          onKeyDownCapture={(event) => {
+            if (!canBreak || closing || !isBreakKey(event.nativeEvent)) return
+            event.preventDefault()
+            event.stopPropagation()
+            if (!event.repeat) sendBreak()
+          }}
           onClick={() => {
             // Not while the user selects text, such as a fingerprint, because the focus would end that.
             if (!hasFocus() && getSelection()?.isCollapsed) dispatch({ type: 'enter', pane: id })
@@ -100,7 +120,20 @@ export const Pane = memo(function Pane(props: PaneProps): React.JSX.Element {
             {live ? (
               <>
                 <span className={styles.state}>{describeState(view)}</span>
-                {connected && <KeyExchangeBadge keyExchange={status.keyExchange} />}
+                {(connected || isNotEncrypted(view)) && (
+                  <ProtectionBadge
+                    protection={connected ? status.protection : { kind: 'notEncrypted' }}
+                  />
+                )}
+                {canBreak && (
+                  <button
+                    aria-keyshortcuts="Control+Shift+B"
+                    title="Ctrl+Shift+B"
+                    onClick={sendBreak}
+                  >
+                    Send a break
+                  </button>
+                )}
                 {!reconnecting && (
                   <button onClick={end}>{connected ? 'End session' : 'Cancel'}</button>
                 )}
@@ -108,12 +141,16 @@ export const Pane = memo(function Pane(props: PaneProps): React.JSX.Element {
             ) : noUsername ? (
               <span className={styles.state}>{address}</span>
             ) : isOver ? (
-              <QuickConnect
-                ready={engine.state === 'running'}
-                address={address}
-                autoFocus={false}
-                onConnect={open}
-              />
+              <>
+                {isNotEncrypted(view) && <ProtectionBadge protection={{ kind: 'notEncrypted' }} />}
+                <QuickConnect
+                  ready={engine.state === 'running'}
+                  kind={kind}
+                  address={address}
+                  autoFocus={false}
+                  onConnect={open}
+                />
+              </>
             ) : (
               <span className={styles.state}>
                 {address ? `Not connected to ${address}` : 'Not connected'}
@@ -170,7 +207,13 @@ export const Pane = memo(function Pane(props: PaneProps): React.JSX.Element {
               />
             )}
             {!live && !isOver && !noUsername && (
-              <NewSession engine={engine} address={address} problem={problem} onConnect={open} />
+              <NewSession
+                engine={engine}
+                kind={kind}
+                address={address}
+                problem={problem}
+                onConnect={open}
+              />
             )}
             {status?.state === 'awaitingHostKey' && (
               <HostKeyPrompt address={address} hostKey={status.hostKey} onAnswer={answerHostKey} />

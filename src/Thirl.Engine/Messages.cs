@@ -21,7 +21,7 @@ internal static class Messages
                 Again: asked.Again,
                 Instruction: asked.Instruction,
                 Questions: [.. asked.Questions.Select(question => new HostQuestionInfo(question.Text, question.IsVisible))]),
-            SessionStatus.Connected(var keyExchange) => new(sessionId, SessionPhase.Connected, KeyExchange: new KeyExchangeInfo(keyExchange.Name, keyExchange.IsPostQuantum)),
+            SessionStatus.Connected(var protection, var canBreak) => new(sessionId, SessionPhase.Connected, Protection: ToInfo(protection), CanBreak: canBreak),
             SessionStatus.WaitingToReconnect(var reason, var attempt, var delay) => new(
                 sessionId,
                 SessionPhase.WaitingToReconnect,
@@ -41,6 +41,7 @@ internal static class Messages
             AddressProblem.InvalidPort => ErrorCodes.InvalidPort,
             AddressProblem.InvalidUsername => ErrorCodes.InvalidUsername,
             AddressProblem.MissingUsername => ErrorCodes.MissingUsername,
+            AddressProblem.UnexpectedUsername => ErrorCodes.UnexpectedUsername,
             _ => throw new ArgumentOutOfRangeException(nameof(problem), problem, "Unknown problem."),
         };
     }
@@ -60,6 +61,16 @@ internal static class Messages
     private static string ToCode(EndReason reason)
     {
         return JsonNamingPolicy.CamelCase.ConvertName(reason.ToString());
+    }
+
+    private static ProtectionInfo ToInfo(Protection protection)
+    {
+        return protection switch
+        {
+            Protection.Encrypted(var method) => new(ProtectionKind.Encrypted, new KeyExchangeInfo(method.Name, method.IsPostQuantum)),
+            Protection.NotEncrypted => new(ProtectionKind.NotEncrypted),
+            _ => throw new ArgumentOutOfRangeException(nameof(protection), protection, "Unknown protection."),
+        };
     }
 
     private static HostKeyInfo ToInfo(HostKey key)

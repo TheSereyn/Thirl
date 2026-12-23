@@ -1,22 +1,31 @@
+import { useId, useRef, useState } from 'react'
+import type { SessionKind, Destination } from '../../../shared/session'
 import { PrimaryButton } from '../controls/PrimaryButton'
-import { useId, useRef } from 'react'
 import { usePaneFocus } from '../pane/paneFocus'
 import styles from './QuickConnect.module.css'
+import { kindNames } from './words'
+
+const placeholders: Record<SessionKind, string> = {
+  ssh: 'Connect to user@host',
+  telnet: 'Connect to host or host:port'
+}
 
 interface QuickConnectProps {
   /** Whether the engine is ready to connect. */
   ready: boolean
-  /** The address to start with, so that it can be corrected or used again. */
+  /** The kind and the address to start with, so that they can be corrected or used again. */
+  kind: SessionKind
   address: string
   problem?: string
   /** Takes the focus whenever it appears or has a new problem. */
   autoFocus: boolean
-  onConnect: (address: string) => void
+  onConnect: (destination: Destination) => void
 }
 
 /** The field that opens a session from a typed address. */
 export function QuickConnect(props: QuickConnectProps): React.JSX.Element {
   const { ready, address, problem, autoFocus, onConnect } = props
+  const [kind, setKind] = useState(props.kind)
   const field = useRef<HTMLInputElement>(null)
   const problemId = useId()
 
@@ -28,9 +37,20 @@ export function QuickConnect(props: QuickConnectProps): React.JSX.Element {
       className={styles.form}
       onSubmit={(event) => {
         event.preventDefault()
-        if (field.current) onConnect(field.current.value)
+        if (field.current) onConnect({ kind, address: field.current.value })
       }}
     >
+      <select
+        aria-label="Kind of session"
+        value={kind}
+        onChange={(event) => setKind(event.target.value as SessionKind)}
+      >
+        {Object.entries(kindNames).map(([value, name]) => (
+          <option key={value} value={value}>
+            {name}
+          </option>
+        ))}
+      </select>
       <input
         ref={field}
         className={styles.address}
@@ -38,7 +58,7 @@ export function QuickConnect(props: QuickConnectProps): React.JSX.Element {
         defaultValue={address}
         aria-invalid={problem !== undefined}
         aria-describedby={problem ? problemId : undefined}
-        placeholder="Connect to user@host"
+        placeholder={placeholders[kind]}
         required
         autoCapitalize="off"
         autoComplete="off"

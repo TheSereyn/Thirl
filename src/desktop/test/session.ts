@@ -12,7 +12,20 @@ export const hostKey = {
   fingerprint: 'SHA256:abcdefghijklmnopqrstuvwxyz0123456789'
 }
 
-export const keyExchange = { name: 'mlkem768x25519-sha256', isPostQuantum: true }
+export const connected: SessionStatus = {
+  state: 'connected',
+  protection: {
+    kind: 'encrypted',
+    keyExchange: { name: 'mlkem768x25519-sha256', isPostQuantum: true }
+  },
+  canBreak: false
+}
+
+export const connectedByTelnet: SessionStatus = {
+  state: 'connected',
+  protection: { kind: 'notEncrypted' },
+  canBreak: true
+}
 
 /** Without an id, the session that was opened last changes. */
 export function change(page: Page, status: SessionStatus, id?: string): Promise<void> {
@@ -59,7 +72,7 @@ export async function connect(page: Page): Promise<void> {
 export async function openConnected(): Promise<Page> {
   const page = await openReady()
   await connect(page)
-  await change(page, { state: 'connected', keyExchange })
+  await change(page, connected)
   // The keys before that would go nowhere.
   await expect
     .poll(() =>
@@ -86,7 +99,7 @@ export async function openAnother(page: Page, address: string): Promise<void> {
   await expectFocus(page, 'Address')
   await page.keyboard.type(address)
   await page.keyboard.press('Enter')
-  await change(page, { state: 'connected', keyExchange })
+  await change(page, connected)
   await expectFocus(page, TERMINAL)
 }
 

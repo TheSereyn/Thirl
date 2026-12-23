@@ -3,7 +3,7 @@ import { expect, test } from 'vitest'
 import {
   change,
   expectFocus,
-  keyExchange,
+  connected,
   openAnother,
   openConnected,
   said,
@@ -54,7 +54,7 @@ test('counts the sessions in hidden tabs that reconnect or need the user', async
   await expect.poll(() => counts(page)).toEqual(['1 reconnecting, 2 need you'])
 
   for (const id of ['session-1', 'session-2', 'session-3']) {
-    await change(page, { state: 'connected', keyExchange }, id)
+    await change(page, connected, id)
   }
   await expect.poll(() => counts(page)).toEqual([])
 })
@@ -130,7 +130,7 @@ test('goes to another pane of the same tab, and into the right pane of a hidden 
   await page.keyboard.press('Control+Shift+D')
   await expectFocus(page, 'Address')
   await page.keyboard.press('Enter')
-  await change(page, { state: 'connected', keyExchange })
+  await change(page, connected)
   await expectFocus(page, TERMINAL)
   await change(page, { state: 'awaitingPassword', again: false }, 'session-1')
 
@@ -143,7 +143,7 @@ test('goes to another pane of the same tab, and into the right pane of a hidden 
 
   await openAnother(page, 'deploy@web-02')
   await change(page, ended('connectionLost'), 'session-2')
-  await change(page, { state: 'connected', keyExchange }, 'session-1')
+  await change(page, connected, 'session-1')
   await page.getByTitle('Go to the next one').click()
   await expect.poll(() => inPane('deploy@web-01, ended')).toBe(true)
 })
@@ -153,7 +153,7 @@ test('gives the focus back to the pane when the counts go away under it', async 
   await change(page, dropped, 'session-1')
   await page.getByTitle('Go to the next one').focus()
 
-  await change(page, { state: 'connected', keyExchange }, 'session-1')
+  await change(page, connected, 'session-1')
 
   await expectFocus(page, TERMINAL)
 })
@@ -170,7 +170,7 @@ test('a screen reader hears one message when many sessions drop together', async
   await expect.poll(news).toEqual([lost])
   // What follows soon after waits, and becomes one message for each kind. The first one only counts where it is now.
   await change(page, { state: 'awaitingPassword', again: false }, 'session-1')
-  await change(page, { state: 'connected', keyExchange }, 'session-1')
+  await change(page, connected, 'session-1')
   for (let id = 2; id <= 5; id++) {
     await change(page, { state: 'awaitingPassword', again: false }, `session-${id}`)
   }
@@ -209,7 +209,7 @@ test('a screen reader hears one message when all panes of a tab end together', a
     await page.keyboard.press('Control+Shift+D')
     await expectFocus(page, 'Address')
     await page.keyboard.press('Enter')
-    await change(page, { state: 'connected', keyExchange })
+    await change(page, connected)
     await expectFocus(page, TERMINAL)
   }
 
@@ -232,7 +232,7 @@ test('a screen reader hears nothing about what is over before its turn', async (
   await page.getByTitle('Close deploy@web-03').click()
   await change(page, dropped, 'session-2')
   await page.getByRole('tab', { name: 'deploy@web-02' }).click()
-  await change(page, { state: 'connected', keyExchange }, 'session-2')
+  await change(page, connected, 'session-2')
   await change(page, ended('connectionLost'), 'session-1')
 
   await expect.poll(heard, { timeout: 5000 }).toContain('connection to deploy@web-01 was lost')

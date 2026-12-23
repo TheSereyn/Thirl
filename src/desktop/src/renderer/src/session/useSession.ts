@@ -1,5 +1,5 @@
 import { useCallback, useRef } from 'react'
-import type { HostKeyAnswer } from '../../../shared/session'
+import type { HostKeyAnswer, Destination } from '../../../shared/session'
 import type { Screen } from '../terminal/screen'
 import { SessionRunner } from './sessionRunner'
 import type { SessionView } from './sessionView'
@@ -7,8 +7,8 @@ import type { SessionView } from './sessionView'
 interface SessionControl {
   /** Gives the session its terminal, or takes it away. */
   attach: (screen: Screen | null) => void
-  open: (address: string) => void
-  /** Opens a new session with the last address, below the old output. */
+  open: (destination: Destination) => void
+  /** Opens a new session with the last destination, below the old output. */
   reconnect: () => void
   /** Opens the last address again, for a user that it did not name. */
   openAs: (username: string) => void
@@ -17,6 +17,8 @@ interface SessionControl {
   answerHostKey: (answer: HostKeyAnswer) => void
   answerPassword: (password: string) => void
   answerQuestions: (answers: string[]) => void
+  /** Interrupts a device. Calls back once the break was sent. */
+  sendBreak: (onSent: () => void) => void
   /** Connects a session that dropped, without waiting any longer. */
   reconnectNow: () => void
   stopRetrying: () => void
@@ -50,13 +52,17 @@ export function useSession(
 
   return {
     attach,
-    open: (address) => run((current) => current.open(address)),
+    open: (destination) => run((current) => current.open(destination)),
     reconnect: () => run((current) => current.reconnect()),
     openAs: (username) => run((current) => current.openAs(username)),
-    backToAddress: () => onView(({ address }) => ({ address })),
+    backToAddress: () => onView(({ kind, address }) => ({ kind, address })),
     answerHostKey: (answer) => run((current) => current.answerHostKey(answer)),
     answerPassword: (password) => run((current) => current.answerPassword(password)),
     answerQuestions: (answers) => run((current) => current.answerQuestions(answers)),
+    sendBreak: (onSent) =>
+      run(async (current) => {
+        if (await current.sendBreak()) onSent()
+      }),
     reconnectNow: () => run((current) => current.reconnectNow()),
     stopRetrying: () => run((current) => current.stopRetrying()),
     end: () => run((current) => current.end())

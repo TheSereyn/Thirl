@@ -1,12 +1,15 @@
-import type { SessionStatus } from '../../../shared/session'
+import type { SessionStatus, Destination } from '../../../shared/session'
 
 export type OpenFailure =
-  'invalidHost' | 'invalidPort' | 'invalidUsername' | 'missingUsername' | 'unavailable'
+  | 'invalidHost'
+  | 'invalidPort'
+  | 'invalidUsername'
+  | 'missingUsername'
+  | 'unexpectedUsername'
+  | 'unavailable'
 
-/** What the interface shows about the session. */
-export interface SessionView {
-  /** The last address the user connected to. */
-  address: string
+/** What the interface shows about the session with the last destination that the user connected to. */
+export interface SessionView extends Destination {
   /** Where the session with it is, or how it ended. */
   status?: SessionStatus
   /** Counts the changes of status, to tell a question from the same one asked again. */
@@ -17,6 +20,11 @@ export interface SessionView {
   hadShell?: boolean
   /** Why the last address did not lead to a session. */
   openFailure?: OpenFailure
+}
+
+/** Anybody on the way to the host can read the session. */
+export function isNotEncrypted({ kind, status }: SessionView): boolean {
+  return kind === 'telnet' && status !== undefined
 }
 
 /** The terminal has something to show: a shell, or the output of one that has gone. */

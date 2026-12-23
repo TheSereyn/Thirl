@@ -24,7 +24,7 @@ test('parseChange keeps the trusted keys next to a changed one', () => {
 
 test('parseChange keeps only what belongs to the state', () => {
   const hostKey = { type: 'ssh-ed25519', fingerprint: 'SHA256:x' }
-  const change = { sessionId: 's', hostKey, keyExchange: null, reason: null, extra: 1 }
+  const change = { sessionId: 's', hostKey, protection: null, reason: null, extra: 1 }
   const questions = [{ text: 'Code:', isVisible: false }]
 
   expect(parseChange({ ...change, state: 'awaitingHostKey' })).toEqual({
@@ -36,6 +36,15 @@ test('parseChange keeps only what belongs to the state', () => {
   ).toEqual({
     sessionId: 's',
     status: { state: 'ended', reason: 'closedByHost', signInMethods: [] }
+  })
+  const connected = {
+    state: 'connected',
+    protection: { kind: 'notEncrypted', keyExchange: null },
+    canBreak: true
+  }
+  expect(parseChange({ ...change, ...connected })).toEqual({
+    sessionId: 's',
+    status: { ...connected, protection: { kind: 'notEncrypted' } }
   })
   const waiting = { state: 'waitingToReconnect', reason: 'connectionLost', attempt: 2 }
   expect(parseChange({ ...change, ...waiting, delayMilliseconds: 2100 })).toEqual({
@@ -51,7 +60,10 @@ test.each([
   {},
   { sessionId: 's', state: 'flying' },
   { sessionId: 's', state: 'awaitingHostKey', hostKey: null },
-  { sessionId: 's', state: 'connected', keyExchange: null },
+  { sessionId: 's', state: 'connected', protection: null, canBreak: false },
+  { sessionId: 's', state: 'connected', protection: { kind: 'encrypted' }, canBreak: false },
+  { sessionId: 's', state: 'connected', protection: { kind: 'secret' }, canBreak: false },
+  { sessionId: 's', state: 'connected', protection: { kind: 'notEncrypted' } },
   { sessionId: 's', state: 'ended', reason: 'toString', signInMethods: [] },
   { sessionId: 's', state: 'ended', reason: 'noSupportedSignIn', signInMethods: [1] },
   { sessionId: 's', state: 'waitingToReconnect', reason: 'connectionLost', attempt: 1 },

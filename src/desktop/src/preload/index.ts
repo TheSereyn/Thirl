@@ -2,7 +2,13 @@ import { contextBridge, ipcRenderer } from 'electron'
 import { freeMemoryOf } from '../shared/freeMemory'
 import type { EngineStatus } from '../shared/engineStatus'
 import type { Result } from '../shared/result'
-import type { HostKeyAnswer, OutputBatch, SessionChange, TerminalSize } from '../shared/session'
+import type {
+  HostKeyAnswer,
+  OutputBatch,
+  SessionChange,
+  Destination,
+  TerminalSize
+} from '../shared/session'
 import type { Settings, StoredSettings } from '../shared/settings'
 
 const api = {
@@ -17,8 +23,8 @@ const api = {
   },
   sessions: {
     /** Starts to connect, and returns the session's id. onChange tells how it goes. */
-    open: (address: string, size: TerminalSize): Promise<Result<string>> =>
-      ipcRenderer.invoke('session:open', address, size),
+    open: (destination: Destination, size: TerminalSize): Promise<Result<string>> =>
+      ipcRenderer.invoke('session:open', destination, size),
     answerHostKey: (sessionId: string, answer: HostKeyAnswer): Promise<Result<void>> =>
       ipcRenderer.invoke('session:answerHostKey', sessionId, answer),
     answerPassword: (sessionId: string, password: string): Promise<Result<void>> =>
@@ -28,6 +34,9 @@ const api = {
       ipcRenderer.invoke('session:answerQuestions', sessionId, answers),
     write: (sessionId: string, data: Uint8Array): Promise<Result<void>> =>
       ipcRenderer.invoke('session:write', sessionId, data),
+    /** Interrupts a device, over a session that can do that. */
+    sendBreak: (sessionId: string): Promise<Result<void>> =>
+      ipcRenderer.invoke('session:sendBreak', sessionId),
     resize: (sessionId: string, size: TerminalSize): Promise<Result<void>> =>
       ipcRenderer.invoke('session:resize', sessionId, size),
     /**

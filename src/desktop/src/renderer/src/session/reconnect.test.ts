@@ -5,7 +5,7 @@ import {
   change,
   expectFocus,
   hostKey,
-  keyExchange,
+  connected,
   openAnother,
   openConnected,
   print,
@@ -88,7 +88,7 @@ test('shows the old output to its end, and the new shell below it', async () => 
   await print(page, 'old output\r\nready> \x1b[?1049h\x1b[31mfull\x1b[')
   await change(page, waiting(1000))
   await change(page, { state: 'connecting' })
-  await change(page, { state: 'connected', keyExchange })
+  await change(page, connected)
   // The old shell's last words arrive after the new one has started.
   await print(page, '?1049llate')
   await page.evaluate(() => window.fake.endOutput())
@@ -109,7 +109,7 @@ test('drops more than once, and is released once all its output is on screen', a
     await print(page, text)
     await drop(page)
     await change(page, { state: 'connecting' })
-    await change(page, { state: 'connected', keyExchange })
+    await change(page, connected)
   }
   await print(page, 'three')
   await change(page, { state: 'ended', reason: 'shellEnded', signInMethods: [] })
@@ -200,7 +200,7 @@ test('a screen reader hears that any session drops, connects again and needs the
     await change(page, { state: 'connecting' }, id)
     await change(page, waiting(2000, 2), id)
     expect(await last()).toBe(`Lost the connection to ${address}. Trying again.`)
-    await change(page, { state: 'connected', keyExchange }, id)
+    await change(page, connected, id)
     await expect.poll(last, toSay).toBe(`Connected to ${address} again.`)
   }
 

@@ -3,8 +3,12 @@
     border: var(--border-width) dashed var(--color-text-muted);
 }
 
-.badge[data-post-quantum='true'] {
+.badge[data-level='post-quantum'] {
     border: var(--border-width) solid var(--color-primary);
+}
+
+.badge[data-level='none'] {
+    border: var(--border-width) solid var(--color-danger);
 }
 
 .name {

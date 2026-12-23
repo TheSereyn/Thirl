@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test'
 import { expect, test } from 'vitest'
 import {
   hostKey,
-  keyExchange,
+  connected,
   change,
   calls,
   screen,
@@ -188,7 +188,7 @@ test('sends the password from a masked field, and does not keep it', async () =>
 test('shows a character that was split between two batches', async () => {
   const page = await openReady()
   await connect(page)
-  await change(page, { state: 'connected', keyExchange })
+  await change(page, connected)
 
   await page.evaluate(() => window.fake.print([0x3c, 0xc3]))
   await page.evaluate(() => window.fake.print([0xa9, 0x3e]))
@@ -199,7 +199,7 @@ test('shows a character that was split between two batches', async () => {
 test('sends keys to the host, and tells it when the window changes size', async () => {
   const page = await openReady()
   await connect(page)
-  await change(page, { state: 'connected', keyExchange })
+  await change(page, connected)
   await page.getByRole('status').getByText('Connected to deploy@web-01').waitFor()
 
   await page.keyboard.type('ls é')
@@ -216,7 +216,7 @@ test('sends keys to the host, and tells it when the window changes size', async 
 test('says so when a session ends, and keeps its output on screen', async () => {
   const page = await openReady()
   await connect(page)
-  await change(page, { state: 'connected', keyExchange })
+  await change(page, connected)
   await page.evaluate(() => window.fake.print('last words'))
 
   await change(page, { state: 'ended', reason: 'closedByHost', signInMethods: [] })
@@ -299,7 +299,7 @@ test('Reconnect opens a new shell below the old output, without a mouse', async 
   expect((await calls(page, 'open'))[1][1]).toBe('deploy@web-01')
   await change(page, { state: 'awaitingHostKey', hostKey })
   await page.getByRole('dialog', { name: 'Is this the right host?' }).waitFor()
-  await change(page, { state: 'connected', keyExchange })
+  await change(page, connected)
   await page.evaluate(() => window.fake.print('new output'))
   await expect.poll(() => rows(page)).toEqual(['old output', 'ready>', 'new output'])
 })
@@ -488,7 +488,7 @@ test('cancels while it connects', async () => {
 test('ends the session on request', async () => {
   const page = await openReady()
   await connect(page)
-  await change(page, { state: 'connected', keyExchange })
+  await change(page, connected)
 
   await page.getByRole('button', { name: 'End session' }).click()
 
@@ -500,7 +500,7 @@ test('ends the session on request', async () => {
 test('says so when the output ends before the session does', async () => {
   const page = await openReady()
   await connect(page)
-  await change(page, { state: 'connected', keyExchange })
+  await change(page, connected)
   await page.evaluate(() => window.fake.print('last words'))
   await page.evaluate(() => window.fake.endOutput())
   await expect.poll(() => screen(page)).toContain('last words')

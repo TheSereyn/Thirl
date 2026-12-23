@@ -9,7 +9,6 @@
 .tab {
     flex: none;
     display: flex;
-    max-inline-size: var(--field-width);
     border: var(--border-width) solid transparent;
     border-block-end: var(--border-emphasis) solid transparent;
     color: var(--color-text-muted);
@@ -42,9 +41,18 @@
 }
 
 .address {
+    max-inline-size: calc(0.7 * var(--field-width));
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+/* Anybody on the way to the host can read this session. */
+.notEncrypted {
+    flex: none;
+    padding-inline: var(--space-2xs);
+    border: var(--border-width) solid var(--color-danger);
+    line-height: var(--line-height-tight);
 }
 
 /* The number of panes. */

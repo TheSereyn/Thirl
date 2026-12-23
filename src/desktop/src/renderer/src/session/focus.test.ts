@@ -4,7 +4,7 @@ import {
   change,
   connect,
   hostKey,
-  keyExchange,
+  connected,
   openConnected,
   openReady
 } from '../../../../test/session'
@@ -53,7 +53,7 @@ test('the terminal has the focus as soon as it is shown', async () => {
   await connect(page)
 
   const focused = await hasFocusWhenDrawn(page, '[data-hidden=false]', () =>
-    change(page, { state: 'connected', keyExchange })
+    change(page, connected)
   )
 
   expect(focused).toBe(true)

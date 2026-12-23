@@ -24,7 +24,9 @@ public abstract record SessionStatus
     /// <summary>The host asks questions of its own.</summary>
     public sealed record AwaitingAnswers(HostQuestions Asked) : SessionStatus;
 
-    public sealed record Connected(KeyExchange KeyExchange) : SessionStatus;
+    /// <param name="Protection">What protects it on its way to the host.</param>
+    /// <param name="CanBreak">Whether it can send a break.</param>
+    public sealed record Connected(Protection Protection, bool CanBreak) : SessionStatus;
 
     /// <summary>The connection dropped, and Thirl connects again by itself.</summary>
     /// <param name="Reason">Why it dropped.</param>

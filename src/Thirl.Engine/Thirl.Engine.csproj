@@ -8,6 +8,7 @@
     <ProjectReference Include="..\Thirl.Contracts\Thirl.Contracts.csproj" />
     <ProjectReference Include="..\Thirl.Sessions\Thirl.Sessions.csproj" />
     <ProjectReference Include="..\Thirl.Ssh\Thirl.Ssh.csproj" />
+    <ProjectReference Include="..\Thirl.Telnet\Thirl.Telnet.csproj" />
   </ItemGroup>
 
   <ItemGroup>

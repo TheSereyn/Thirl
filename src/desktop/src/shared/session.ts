@@ -1,3 +1,12 @@
+export type SessionKind = 'ssh' | 'telnet'
+
+/** What a session connects to. */
+export interface Destination {
+  kind: SessionKind
+  /** As the user typed it. Only SSH takes a username. */
+  address: string
+}
+
 /** The size of the terminal, in characters. */
 export interface TerminalSize {
   columns: number
@@ -14,6 +23,12 @@ export interface KeyExchange {
   name: string
   isPostQuantum: boolean
 }
+
+/** What protects a session on its way to the host. */
+export type Protection =
+  | { kind: 'encrypted'; keyExchange: KeyExchange }
+  /** Anybody on the way can read and change it. */
+  | { kind: 'notEncrypted' }
 
 /** Something a host asks at sign-in, in its own words. */
 export interface HostQuestion {
@@ -54,7 +69,7 @@ export type SessionStatus =
   | { state: 'awaitingPassword'; again: boolean }
   /** The host asks questions of its own, such as for a one-time code. */
   | { state: 'awaitingAnswers'; again: boolean; instruction: string; questions: HostQuestion[] }
-  | { state: 'connected'; keyExchange: KeyExchange }
+  | { state: 'connected'; protection: Protection; canBreak: boolean }
   /** The connection dropped for this reason. The engine connects again after the delay. `attempt` counts from 1. */
   | { state: 'waitingToReconnect'; reason: EndReason; attempt: number; delayMilliseconds: number }
   /** `signInMethods` are the SSH names of what the host wants, for `noSupportedSignIn`. */

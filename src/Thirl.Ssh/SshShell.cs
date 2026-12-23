@@ -33,7 +33,7 @@ internal sealed class SshShell : IShell
         _client = client;
         _stream = stream;
         _heartBeat = heartBeat;
-        KeyExchange = Algorithms.KeyExchangeOf(client.ConnectionInfo);
+        Protection = new Protection.Encrypted(Algorithms.KeyExchangeOf(client.ConnectionInfo));
 
         _stream.DataReceived += (_, _) => Drain();
         _stream.Closed += (_, _) => End(EndReason.ShellEnded);
@@ -54,7 +54,10 @@ internal sealed class SshShell : IShell
         }
     }
 
-    public KeyExchange KeyExchange { get; }
+    public Protection Protection { get; }
+
+    /// <summary>SSH has a message for it, but the shell of SSH.NET does not offer it.</summary>
+    public bool CanBreak => false;
 
     public Task<EndReason> Ended => _ended.Task;
 
@@ -94,6 +97,11 @@ internal sealed class SshShell : IShell
         {
             // The shell has just ended, and its size no longer matters.
         }
+    }
+
+    public Task SendBreakAsync(CancellationToken cancellationToken)
+    {
+        throw new NotSupportedException();
     }
 
     public async ValueTask DisposeAsync()

@@ -4,6 +4,7 @@
     <Project Path="src/Thirl.Engine/Thirl.Engine.csproj" />
     <Project Path="src/Thirl.Sessions/Thirl.Sessions.csproj" />
     <Project Path="src/Thirl.Ssh/Thirl.Ssh.csproj" />
+    <Project Path="src/Thirl.Telnet/Thirl.Telnet.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Thirl.Engine.Tests/Thirl.Engine.Tests.csproj" />

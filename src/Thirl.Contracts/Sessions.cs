@@ -1,7 +1,13 @@
 namespace Thirl.Contracts;
 
-/// <summary>Starts to connect to an address such as <c>deploy@web-01:2222</c>.</summary>
-public sealed record OpenSessionRequest(string Address, int Columns, int Rows);
+/// <summary>Starts to connect to an address, such as <c>deploy@web-01:2222</c> for SSH or <c>console-01</c> for Telnet.</summary>
+public sealed record OpenSessionRequest(SessionKind Kind, string Address, int Columns, int Rows);
+
+public enum SessionKind
+{
+    Ssh,
+    Telnet,
+}
 
 public sealed record OpenSessionResponse(string SessionId);
 
@@ -41,6 +47,9 @@ public sealed record AnswerQuestionsRequest(string SessionId, IReadOnlyList<stri
 /// <summary>What the user typed. The bytes travel as base64.</summary>
 public sealed record WriteRequest(string SessionId, ReadOnlyMemory<byte> Data);
 
+/// <summary>Interrupts a device that takes no other input. Only for a session that says it can.</summary>
+public sealed record SendBreakRequest(string SessionId);
+
 public sealed record ResizeRequest(string SessionId, int Columns, int Rows);
 
 public sealed record ReadOutputRequest(string SessionId);
@@ -61,7 +70,8 @@ public sealed record StopRetryingRequest(string SessionId);
 /// <param name="State">Where it is now.</param>
 /// <param name="HostKey">The key to decide on, in <see cref="SessionPhase.AwaitingHostKey"/> and <see cref="SessionPhase.HostKeyChanged"/>.</param>
 /// <param name="TrustedKeys">The keys that are trusted for the host, in <see cref="SessionPhase.HostKeyChanged"/>.</param>
-/// <param name="KeyExchange">The method that protects the session, in <see cref="SessionPhase.Connected"/>.</param>
+/// <param name="Protection">What protects the session on its way to the host, in <see cref="SessionPhase.Connected"/>.</param>
+/// <param name="CanBreak">Whether it can send a break, likewise.</param>
 /// <param name="Reason">Why it ended, in <see cref="SessionPhase.Ended"/>, or dropped, in <see cref="SessionPhase.WaitingToReconnect"/>. A code, such as <c>closedByHost</c>.</param>
 /// <param name="SignInMethods">What the host wants, when it ended because Thirl supports none of it. Names from SSH, such as <c>publickey</c>.</param>
 /// <param name="Again">Whether the last answer was wrong, in <see cref="SessionPhase.AwaitingPassword"/> and <see cref="SessionPhase.AwaitingAnswers"/>.</param>
@@ -74,7 +84,8 @@ public sealed record SessionChanged(
     SessionPhase State,
     HostKeyInfo? HostKey = null,
     IReadOnlyList<HostKeyInfo>? TrustedKeys = null,
-    KeyExchangeInfo? KeyExchange = null,
+    ProtectionInfo? Protection = null,
+    bool? CanBreak = null,
     string? Reason = null,
     IReadOnlyList<string>? SignInMethods = null,
     bool? Again = null,
@@ -88,6 +99,16 @@ public sealed record SessionChanged(
 public sealed record HostQuestionInfo(string Text, bool IsVisible);
 
 public sealed record HostKeyInfo(string Type, string Fingerprint);
+
+/// <param name="Kind">Whether anybody on the way can read the session.</param>
+/// <param name="KeyExchange">The method that protects its keys, when it is encrypted.</param>
+public sealed record ProtectionInfo(ProtectionKind Kind, KeyExchangeInfo? KeyExchange = null);
+
+public enum ProtectionKind
+{
+    Encrypted,
+    NotEncrypted,
+}
 
 /// <param name="Name">The method's name in SSH, such as <c>mlkem768x25519-sha256</c>.</param>
 /// <param name="IsPostQuantum">Whether it also protects against a quantum computer.</param>

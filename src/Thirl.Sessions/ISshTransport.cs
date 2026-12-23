@@ -1,7 +1,7 @@
 namespace Thirl.Sessions;
 
-/// <summary>A way to reach a host, such as SSH.</summary>
-public interface ITransport
+/// <summary>Reaches hosts over SSH.</summary>
+public interface ISshTransport
 {
     /// <summary>
     /// Connects, signs in and starts a shell.
@@ -27,20 +27,3 @@ public sealed record ConnectRequest(
     Func<HostKey, bool> AcceptHostKey,
     Func<bool, CancellationToken, Task<Secret>> AskPasswordAsync,
     Func<HostQuestions, CancellationToken, Task<IReadOnlyList<string>>> AskQuestionsAsync);
-
-/// <summary>A running shell on a host.</summary>
-public interface IShell : IAsyncDisposable
-{
-    /// <summary>The method that protects the session's keys.</summary>
-    KeyExchange KeyExchange { get; }
-
-    /// <summary>Completes when the shell or its connection ends, with the reason.</summary>
-    Task<EndReason> Ended { get; }
-
-    /// <summary>The next output, as the bytes the host sent. Empty when there is no more.</summary>
-    ValueTask<ReadOnlyMemory<byte>> ReadOutputAsync(CancellationToken cancellationToken);
-
-    Task WriteAsync(ReadOnlyMemory<byte> input, CancellationToken cancellationToken);
-
-    void Resize(TerminalSize size);
-}

@@ -5,18 +5,11 @@ namespace Thirl.Sessions;
 /// <summary>One live link to a host, from the first attempt to connect until it ends.</summary>
 public sealed class Session : IAsyncDisposable
 {
-    private readonly ITransport _transport;
-    private readonly TrustedHosts _trustedHosts;
-    private readonly HostAddress _address;
+    private readonly ILink _link;
     private readonly Action<Session, SessionStatus> _onChange;
     private readonly CancellationTokenSource _closing = new();
     private readonly Lock _lock = new();
     private readonly Task _life;
-    private TaskCompletionSource<HostKeyDecision>? _hostKeyAnswer;
-    private bool _hostKeyChanged;
-    private TaskCompletionSource<string>? _passwordAnswer;
-    private TaskCompletionSource<IReadOnlyList<string>>? _answers;
-    private int _questionCount;
     private TerminalSize _size;
     private IShell? _shell;
 
@@ -24,10 +17,6 @@ public sealed class Session : IAsyncDisposable
     private readonly Queue<IShell> _unread = [];
 
     private readonly Retries _retries;
-    private readonly SessionPassword _password;
-
-    /// <summary>The key that the host has to show when the session connects again.</summary>
-    private HostKey? _accepted;
 
     /// <summary>When the last shell started, on the clock of the time awake. Null when the last attempt gave none.</summary>
     private TimeSpan? _connected;
@@ -44,19 +33,34 @@ public sealed class Session : IAsyncDisposable
     private Task? _stopping;
     private bool _hasEnded;
 
-    internal Session(ITransport transport, TrustedHosts trustedHosts, Retries retries, PasswordKeeping passwords, HostAddress address, TerminalSize size, Action<Session, SessionStatus> onChange)
+    /// <param name="link">Makes what connects this session to its host.</param>
+    /// <param name="retries">What all sessions share to connect again.</param>
+    /// <param name="size">The size of the terminal.</param>
+    /// <param name="onChange">Gets every change, in order.</param>
+    internal Session(Func<Session, ILink> link, Retries retries, TerminalSize size, Action<Session, SessionStatus> onChange)
     {
-        _transport = transport;
-        _trustedHosts = trustedHosts;
-        _address = address;
         _size = size;
         _onChange = onChange;
         _retries = retries;
-        _password = new SessionPassword(passwords);
+        _link = link(this);
         _life = Task.Run(LiveAsync);
     }
 
     public string Id { get; } = Guid.NewGuid().ToString("N");
+
+    /// <summary>The size of the terminal now.</summary>
+    internal TerminalSize Size
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _size;
+            }
+        }
+    }
+
+    private SshLink Ssh => _link as SshLink ?? throw new WrongStateException("Only an SSH session asks for this.");
 
     /// <summary>The user's decision on the host's key.</summary>
     /// <exception cref="WrongStateException">
@@ -65,20 +69,13 @@ public sealed class Session : IAsyncDisposable
     /// </exception>
     public void AnswerHostKey(HostKeyDecision decision)
     {
-        lock (_lock)
-        {
-            if (decision != HostKeyDecision.Cancel && (decision == HostKeyDecision.Replace) != _hostKeyChanged)
-            {
-                throw new WrongStateException("This is not an answer to the question about the key.");
-            }
-
-            Answer(ref _hostKeyAnswer, decision);
-        }
+        Ssh.AnswerHostKey(decision);
     }
 
+    /// <exception cref="WrongStateException">The session did not ask for this.</exception>
     public void AnswerPassword(string password)
     {
-        Answer(ref _passwordAnswer, password);
+        Ssh.AnswerPassword(password);
     }
 
     /// <summary>The user's answers to the host's questions, in their order.</summary>
@@ -86,21 +83,22 @@ public sealed class Session : IAsyncDisposable
     public void AnswerQuestions(IReadOnlyList<string> answers)
     {
         ArgumentNullException.ThrowIfNull(answers);
-        lock (_lock)
-        {
-            if (answers.Count != _questionCount)
-            {
-                throw new WrongStateException("Each question needs one answer.");
-            }
-
-            Answer(ref _answers, answers);
-        }
+        Ssh.AnswerQuestions(answers);
     }
 
     public Task WriteAsync(ReadOnlyMemory<byte> input, CancellationToken cancellationToken)
     {
         var shell = _shell ?? throw new WrongStateException("The session has no shell.");
         return shell.WriteAsync(input, cancellationToken);
+    }
+
+    /// <summary>Sends a break, which interrupts a device that otherwise takes no input.</summary>
+    /// <exception cref="WrongStateException">There is no shell, or it cannot send a break.</exception>
+    public Task SendBreakAsync(CancellationToken cancellationToken)
+    {
+        return _shell is { CanBreak: true } shell
+            ? shell.SendBreakAsync(cancellationToken)
+            : throw new WrongStateException("The session cannot send a break.");
     }
 
     /// <summary>
@@ -134,7 +132,7 @@ public sealed class Session : IAsyncDisposable
     /// <summary>Forgets the password that would sign it in again. It then asks the user after a drop.</summary>
     public void ForgetPassword()
     {
-        _password.Forget();
+        (_link as SshLink)?.ForgetPassword();
     }
 
     /// <summary>Connects again without waiting any longer.</summary>
@@ -173,7 +171,7 @@ public sealed class Session : IAsyncDisposable
     {
         await _closing.CancelAsync();
         await _life;
-        _password.Dispose();
+        _link.Dispose();
         _closing.Dispose();
     }
 
@@ -186,7 +184,7 @@ public sealed class Session : IAsyncDisposable
         }
         finally
         {
-            _password.Dispose();
+            _link.Dispose();
         }
 
         Change(end);
@@ -194,9 +192,9 @@ public sealed class Session : IAsyncDisposable
 
     private async Task<SessionStatus.Ended> LiveToTheEndAsync()
     {
-        var end = await LiveOnceAsync(ConnectAsync, _closing.Token);
+        var end = await LiveOnceAsync(() => _link.ConnectAsync(_closing.Token), _closing.Token);
         var plan = new RetryPlan();
-        while (_connected is { } connected && end.Reason is EndReason.ConnectionLost or EndReason.ClosedByHost)
+        while (_connected is { } connected && _link.IsDrop(end.Reason))
         {
             if (_hasAsked)
             {
@@ -230,7 +228,7 @@ public sealed class Session : IAsyncDisposable
 
             LetNextTry();
             _connected = _retries.Now;
-            Change(new SessionStatus.Connected(shell.KeyExchange));
+            Change(new SessionStatus.Connected(shell.Protection, shell.CanBreak));
             try
             {
                 return Ended(await shell.Ended.WaitAsync(_closing.Token));
@@ -272,7 +270,7 @@ public sealed class Session : IAsyncDisposable
     private async Task<SessionStatus.Ended> ReconnectAsync(RetryPlan plan, EndReason dropped)
     {
         _connected = null;
-        _password.AllowOffer();
+        _link.StartReconnecting();
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(_closing.Token);
         lock (_lock)
         {
@@ -292,7 +290,7 @@ public sealed class Session : IAsyncDisposable
                 plan.Try();
                 _hasAsked = false;
                 Change(new SessionStatus.Connecting());
-                var end = await LiveOnceAsync(() => ReopenAsync(stop.Token), stop.Token);
+                var end = await LiveOnceAsync(() => _link.ReconnectAsync(stop.Token), stop.Token);
                 LetNextTry();
 
                 // Once the user was asked, a new attempt would only ask again, maybe while nobody is there.
@@ -301,7 +299,7 @@ public sealed class Session : IAsyncDisposable
                     return end;
                 }
 
-                _password.ForgetIfOffered();
+                _link.AttemptFailed();
             }
 
             return Ended(EndReason.GaveUp);
@@ -378,174 +376,26 @@ public sealed class Session : IAsyncDisposable
         }
     }
 
-    /// <summary>Connects again to the host with the key that was accepted before, also when it is not a trusted one.</summary>
-    private Task<IShell> ReopenAsync(CancellationToken cancellationToken)
-    {
-        var accepted = _accepted ?? throw new InvalidOperationException("The session was never connected.");
-        return OpenAsync([accepted], key => key == accepted, cancellationToken);
-    }
-
     private static SessionStatus.Ended Ended(EndReason reason)
     {
         return new SessionStatus.Ended(reason, []);
     }
 
-    /// <summary>
-    /// Connects once to a trusted host. Otherwise it connects twice. The first attempt only learns the key,
-    /// so that no connection is held open while the user thinks. The second accepts exactly that key.
-    /// </summary>
-    private async Task<IShell> ConnectAsync()
+    /// <summary>Asks the user something. An attempt that waits for a person takes no turn from other sessions.</summary>
+    internal void Ask(SessionStatus question)
     {
-        Change(new SessionStatus.Connecting());
-        var trusted = await _trustedHosts.KeysOfAsync(_address, _closing.Token);
-        HostKey? offered = null;
-        try
-        {
-            return await OpenAsync(trusted, key =>
-            {
-                offered = key;
-                if (!trusted.Contains(key))
-                {
-                    return false;
-                }
-
-                _accepted = key;
-                return true;
-            }, _closing.Token);
-        }
-        catch (HostKeyRefusedException) when (offered is not null)
-        {
-            // Below, because the user decides.
-        }
-
-        await DecideAsync(offered, trusted);
-        Change(new SessionStatus.Connecting());
-        _accepted = offered;
-        return await OpenAsync([offered], key => key == offered, _closing.Token);
-    }
-
-    /// <summary>Asks the user about a key that is not trusted. Returns only when Thirl may connect to it.</summary>
-    private async Task DecideAsync(HostKey offered, IReadOnlyList<HostKey> trusted)
-    {
-        while (true)
-        {
-            var decision = await AskAboutKeyAsync(offered, trusted);
-            if (decision is HostKeyDecision.Trust or HostKeyDecision.Replace)
-            {
-                await _trustedHosts.TrustAsync(_address, offered, shown: trusted, _closing.Token);
-            }
-
-            // Another window can have trusted a key while the user was thinking. Then the answer was to a
-            // question that no longer holds, so ask about what is trusted now.
-            var now = await _trustedHosts.KeysOfAsync(_address, _closing.Token);
-            if (now.Contains(offered) || (decision == HostKeyDecision.Once && now.SequenceEqual(trusted)))
-            {
-                return;
-            }
-
-            trusted = now;
-        }
-    }
-
-    private async Task<HostKeyDecision> AskAboutKeyAsync(HostKey offered, IReadOnlyList<HostKey> trusted)
-    {
-        var changed = trusted.Count > 0;
-        lock (_lock)
-        {
-            _hostKeyChanged = changed;
-        }
-
-        SessionStatus question = changed ? new SessionStatus.HostKeyChanged(offered, trusted) : new SessionStatus.AwaitingHostKey(offered);
-        var decision = await AskAsync(ref _hostKeyAnswer, question, _closing.Token);
-        if (decision == HostKeyDecision.Cancel)
-        {
-            if (changed)
-            {
-                throw new HostKeyRefusedException("The user kept the host blocked.");
-            }
-
-            await _closing.CancelAsync();
-            _closing.Token.ThrowIfCancellationRequested();
-        }
-
-        return decision;
-    }
-
-    private Task<IShell> OpenAsync(IReadOnlyList<HostKey> preferred, Func<HostKey, bool> acceptHostKey, CancellationToken cancellationToken)
-    {
-        List<string> types = [.. preferred.Select(key => key.Type)];
-        return _transport.OpenAsync(new ConnectRequest(_address, _size, types, acceptHostKey, AskPasswordAsync, AskQuestionsAsync), cancellationToken);
-    }
-
-    /// <summary>The password that worked before, or else the one that the user types now.</summary>
-    private async Task<Secret> AskPasswordAsync(bool again, CancellationToken cancellationToken)
-    {
-        if (again)
-        {
-            _password.Forget();
-        }
-
-        return (again ? null : await _password.TakeAsync(cancellationToken)) ?? await AskUserPasswordAsync(again, cancellationToken);
-    }
-
-    private async Task<Secret> AskUserPasswordAsync(bool again, CancellationToken cancellationToken)
-    {
-        var password = Secret.Of(await AskAsync(ref _passwordAnswer, new SessionStatus.AwaitingPassword(again), cancellationToken));
-        try
-        {
-            await _password.KeepAsync(password, cancellationToken);
-        }
-        catch
-        {
-            password.Dispose();
-            throw;
-        }
-
-        Change(new SessionStatus.Connecting());
-        return password;
-    }
-
-    private async Task<IReadOnlyList<string>> AskQuestionsAsync(HostQuestions questions, CancellationToken cancellationToken)
-    {
-        lock (_lock)
-        {
-            _questionCount = questions.Questions.Count;
-        }
-
-        var answers = await AskAsync(ref _answers, new SessionStatus.AwaitingAnswers(questions), cancellationToken);
-        Change(new SessionStatus.Connecting());
-        return answers;
-    }
-
-    private Task<T> AskAsync<T>(ref TaskCompletionSource<T>? answer, SessionStatus question, CancellationToken cancellationToken)
-    {
-        // Ready before the question is asked, because the answer can come at once.
-        var asked = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
-        lock (_lock)
-        {
-            answer = asked;
-        }
-
         _hasAsked = true;
         LetNextTry();
-
         Change(question);
-        return asked.Task.WaitAsync(cancellationToken);
     }
 
-    private void Answer<T>(ref TaskCompletionSource<T>? question, T answer)
+    /// <summary>The user does not want to go on.</summary>
+    internal Task CancelAsync()
     {
-        TaskCompletionSource<T>? asked;
-        lock (_lock)
-        {
-            asked = question;
-            question = null;
-        }
-
-        (asked ?? throw new WrongStateException("The session did not ask for this.")).TrySetResult(answer);
+        return _closing.CancelAsync();
     }
 
-    private void Change(SessionStatus status)
+    internal void Change(SessionStatus status)
     {
         lock (_lock)
         {

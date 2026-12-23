@@ -17,6 +17,32 @@ public sealed class OutputBuffer
     private int _held;
     private bool _completed;
 
+    /// <summary>Waits while the buffer is full, without holding up a thread. Output after the end is dropped.</summary>
+    public async Task WriteAsync(ReadOnlyMemory<byte> output, CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            Task changed;
+            lock (_lock)
+            {
+                if (_completed || output.IsEmpty)
+                {
+                    return;
+                }
+
+                if (_held < Limit)
+                {
+                    Add(output.Span);
+                    return;
+                }
+
+                changed = _changed.Task;
+            }
+
+            await changed.WaitAsync(cancellationToken);
+        }
+    }
+
     /// <summary>Blocks the calling thread while the buffer is full. Output after the end is dropped.</summary>
     public void Write(ReadOnlySpan<byte> output)
     {
@@ -32,9 +58,7 @@ public sealed class OutputBuffer
                 return;
             }
 
-            _chunks.Enqueue(output.ToArray());
-            _held += output.Length;
-            Signal();
+            Add(output);
         }
     }
 
@@ -74,6 +98,13 @@ public sealed class OutputBuffer
         }
     }
 
+    private void Add(ReadOnlySpan<byte> output)
+    {
+        _chunks.Enqueue(output.ToArray());
+        _held += output.Length;
+        Signal();
+    }
+
     private byte[] TakeBatch()
     {
         List<byte[]> taken = [_chunks.Dequeue()];
@@ -86,6 +117,7 @@ public sealed class OutputBuffer
 
         _held -= size;
         Monitor.PulseAll(_lock);
+        Signal();
         if (taken.Count == 1)
         {
             return taken[0];

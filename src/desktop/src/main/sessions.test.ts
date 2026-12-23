@@ -14,12 +14,17 @@ function sessionsThatAnswer(answer: () => unknown): { sessions: Sessions; sent: 
   return { sessions: new Sessions(() => connection), sent }
 }
 
+const ssh = { kind: 'ssh', address: 'deploy@web-01' }
 const size = { columns: 80, rows: 24 }
 
 test.each<[string, (sessions: Sessions) => unknown]>([
-  ['an address that is not text', (s) => s.open(42, size)],
-  ['a very long address', (s) => s.open('a'.repeat(1025), size)],
-  ['a missing size', (s) => s.open('deploy@web-01', undefined)],
+  ['an address that is not text', (s) => s.open({ kind: 'ssh', address: 42 }, size)],
+  ['a very long address', (s) => s.open({ kind: 'ssh', address: 'a'.repeat(1025) }, size)],
+  ['a missing size', (s) => s.open(ssh, undefined)],
+  ['an address without a kind', (s) => s.open({ address: 'deploy@web-01' }, size)],
+  ['an unknown kind', (s) => s.open({ kind: 'rlogin', address: 'web-01' }, size)],
+  ['a destination that is text', (s) => s.open('deploy@web-01', size)],
+  ['a break without a session', (s) => s.sendBreak(null)],
   ['a size of zero', (s) => s.resize('id', { columns: 0, rows: 24 })],
   ['a size that is not whole', (s) => s.resize('id', { columns: 80.5, rows: 24 })],
   ['a session id that is an object', (s) => s.close({})],
@@ -39,6 +44,14 @@ test.each<[string, (sessions: Sessions) => unknown]>([
   expect(sent).toEqual([])
 })
 
+test('passes on what to connect to, and nothing else', async () => {
+  const { sessions, sent } = sessionsThatAnswer(() => ({ sessionId: 'id' }))
+
+  await sessions.open({ kind: 'telnet', address: 'console-01', extra: 1 }, size)
+
+  expect(sent).toEqual([['session/open', { kind: 'telnet', address: 'console-01', ...size }]])
+})
+
 test('gives the page the code of a refusal, and not its message', async () => {
   const { sessions } = sessionsThatAnswer(() => {
     throw new ResponseError(1002, 'There is no such session.')
@@ -49,12 +62,16 @@ test('gives the page the code of a refusal, and not its message', async () => {
 
 test('knows how many sessions have a shell, and ends every session when the engine stops', () => {
   const { sessions } = sessionsThatAnswer(() => null)
-  const keyExchange = { name: 'mlkem768x25519-sha256', isPostQuantum: true }
+  const connected: SessionStatus = {
+    state: 'connected',
+    protection: { kind: 'notEncrypted' },
+    canBreak: true
+  }
 
   sessions.follow({ sessionId: 'a', status: { state: 'awaitingPassword', again: false } })
   expect(sessions.shellCount).toBe(0)
-  sessions.follow({ sessionId: 'b', status: { state: 'connected', keyExchange } })
-  sessions.follow({ sessionId: 'c', status: { state: 'connected', keyExchange } })
+  sessions.follow({ sessionId: 'b', status: connected })
+  sessions.follow({ sessionId: 'c', status: connected })
   expect(sessions.shellCount).toBe(2)
   const closed: SessionStatus = { state: 'ended', reason: 'closedByHost', signInMethods: [] }
   sessions.follow({ sessionId: 'c', status: closed })

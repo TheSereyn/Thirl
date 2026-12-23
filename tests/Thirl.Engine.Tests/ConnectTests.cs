@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text;
+using Thirl.Contracts;
 
 namespace Thirl.Engine.Tests;
 
@@ -26,7 +27,7 @@ public sealed class ConnectTests(OpenSshServer server)
         var session = await engine.ConnectAsync(server, cancellationToken);
 
         var connected = await engine.WaitForAsync(session, "connected", cancellationToken);
-        var keyExchange = connected.GetProperty("keyExchange");
+        var keyExchange = connected.GetProperty("protection").GetProperty("keyExchange");
         await Assert.That(keyExchange.GetProperty("name").GetString()).IsEqualTo("mlkem768x25519-sha256");
         await Assert.That(keyExchange.GetProperty("isPostQuantum").GetBoolean()).IsTrue();
     }
@@ -39,7 +40,7 @@ public sealed class ConnectTests(OpenSshServer server)
 
         var session = await engine.ConnectAsync(older, cancellationToken);
 
-        var keyExchange = (await engine.WaitForAsync(session, "connected", cancellationToken)).GetProperty("keyExchange");
+        var keyExchange = (await engine.WaitForAsync(session, "connected", cancellationToken)).GetProperty("protection").GetProperty("keyExchange");
         await Assert.That(keyExchange.GetProperty("name").GetString()).IsEqualTo("curve25519-sha256");
         await Assert.That(keyExchange.GetProperty("isPostQuantum").GetBoolean()).IsFalse();
     }
@@ -236,5 +237,15 @@ public sealed class ConnectTests(OpenSshServer server)
             RedirectStandardOutput = true,
         }) ?? throw new InvalidOperationException("ssh-keyscan did not start.");
         return (await shell.StandardOutput.ReadToEndAsync(cancellationToken)).Split(' ')[1];
+    }
+
+    [Test]
+    public async Task SendBreak_OverSsh_IsRefused(CancellationToken cancellationToken)
+    {
+        await using var engine = new EngineClient();
+        var sessionId = await engine.ConnectAsync(server, cancellationToken);
+
+        await Assert.That((await engine.WaitForAsync(sessionId, "connected", cancellationToken)).GetProperty("canBreak").GetBoolean()).IsFalse();
+        await Assert.That(await engine.RefusalAsync("session/sendBreak", new { sessionId }, cancellationToken)).IsEqualTo(ErrorCodes.WrongState);
     }
 }

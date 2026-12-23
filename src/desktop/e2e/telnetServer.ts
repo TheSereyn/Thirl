@@ -10,7 +10,7 @@ export interface TelnetServer {
   stop: () => Promise<void>
 }
 
-/** A host that echoes, as a login shell or a console server does, and answers each line in capitals. */
+/** A host that echoes, as a login shell or a console server does, answers each line in capitals, and says the size of the window. */
 export async function startTelnetServer(): Promise<TelnetServer> {
   const sockets = new Set<Socket>()
   const server = createServer((socket) => {
@@ -33,6 +33,8 @@ export async function startTelnetServer(): Promise<TelnetServer> {
 
 function serve(socket: Socket): void {
   let line = ''
+  /** A size that came while the user typed. It would end up in the middle of a word. */
+  let size = ''
   /** What arrived and does not make a whole command yet. */
   let rest = Buffer.alloc(0)
   const say = (text: string): void => void socket.write(text)
@@ -48,7 +50,7 @@ function serve(socket: Socket): void {
       const part = rest.subarray(0, length)
       rest = rest.subarray(length)
       if (part[0] === iac && part[1] === sb && part[2] === windowSize) {
-        say(`[${part.readUInt16BE(3)}x${part.readUInt16BE(5)}]`)
+        size = `[${part.readUInt16BE(3)}x${part.readUInt16BE(5)}]`
       } else if (part[0] === iac && part[1] === interrupt) {
         say('[break]')
       } else if (part[0] === 13) {
@@ -57,6 +59,10 @@ function serve(socket: Socket): void {
       } else if (part[0] !== iac && part[0] !== 0) {
         line += part.toString('latin1')
         socket.write(part)
+      }
+      if (!line && size) {
+        say(size)
+        size = ''
       }
     }
   })

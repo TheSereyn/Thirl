@@ -1,9 +1,10 @@
 import { FitAddon } from '@xterm/addon-fit'
-import { Terminal, type IBuffer } from '@xterm/xterm'
+import { Terminal, type IBuffer, type ITerminalOptions } from '@xterm/xterm'
 import { characterWidths } from './characterWidths'
 import { drawLess } from './drawing'
 import { letterOf } from './keys'
-import { thirlScheme } from './schemes'
+import { fontFamilyOf, type Look } from './look'
+import { schemes } from './schemes'
 import { forgetScrollPosition } from './scrollPosition'
 import { searchIn, type Matches, type Search } from './search'
 import { drawWithWebgl } from './webgl'
@@ -43,6 +44,8 @@ export interface Screen {
   /** Takes the screen and the mouse back from a program that has gone, so that the output can be read and selected. */
   release: () => void
   setForScreenReader: (on: boolean) => void
+  /** Changes its colours and font. One that does not show gets its new size when it does. */
+  setLook: (look: Look) => void
   /** Tells whether it can be seen. Only then does it use the graphics card. */
   setShown: (shown: boolean) => void
   /** Starts to search its lines. Calls back with the matches, also when the output changes them. */
@@ -56,17 +59,14 @@ export interface Screen {
 Terminal.strings.promptLabel = 'Terminal. Press Ctrl+F6 to leave it.'
 
 /** @param onLeave The user wants the focus out of the terminal. */
-export function openScreen(container: HTMLElement, onLeave: () => void): Screen {
-  const token = tokensOf(container)
+export function openScreen(container: HTMLElement, look: Look, onLeave: () => void): Screen {
   const terminal = new Terminal({
     // For the widths of characters.
     allowProposedApi: true,
     scrollback,
-    fontFamily: token('--font-family-mono'),
-    fontSize: Number.parseFloat(token('--font-size-terminal')),
     // For schemes with faint colours. It changes them as they are drawn.
     minimumContrastRatio: 4.5,
-    theme: thirlScheme
+    ...optionsFor(look)
   })
   const fit = new FitAddon()
   terminal.loadAddon(fit)
@@ -129,6 +129,11 @@ export function openScreen(container: HTMLElement, onLeave: () => void): Screen 
     setForScreenReader: (on) => {
       terminal.options.screenReaderMode = on
     },
+    setLook: (look) => {
+      terminal.options = optionsFor(look)
+      if (container.clientWidth > 0) fitWithoutLoss(terminal, fit)
+      search?.recolour()
+    },
     setShown: (shown) => {
       isShown = shown
       if (shown) {
@@ -142,7 +147,7 @@ export function openScreen(container: HTMLElement, onLeave: () => void): Screen 
       // one that shows, on every frame.
       for (const style of container.querySelectorAll('style')) style.media = shown ? '' : 'not all'
     },
-    search: (onMatches) => (search = searchIn(terminal, thirlScheme, () => isShown, onMatches)),
+    search: (onMatches) => (search = searchIn(terminal, () => isShown, onMatches)),
     focus: () => terminal.focus(),
     clear: () => {
       terminal.reset()
@@ -320,7 +325,6 @@ function isEmptyRow(buffer: IBuffer, row: number): boolean {
   return !buffer.getLine(buffer.baseY + row - 1)?.translateToString(true)
 }
 
-function tokensOf(element: HTMLElement): (name: string) => string {
-  const style = getComputedStyle(element)
-  return (name) => style.getPropertyValue(name).trim()
+function optionsFor({ scheme, font, fontSize }: Look): ITerminalOptions {
+  return { theme: schemes[scheme], fontFamily: fontFamilyOf(font), fontSize }
 }

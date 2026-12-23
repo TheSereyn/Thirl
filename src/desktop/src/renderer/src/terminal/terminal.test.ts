@@ -326,6 +326,7 @@ test('Ctrl+F6 leaves the terminal, and Tab stays with the host', async () => {
   const names = [
     'New tab',
     'Screen reader mode',
+    'Settings',
     'End session',
     'Search',
     'Split right',

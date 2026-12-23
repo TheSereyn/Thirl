@@ -1,0 +1,212 @@
+import type { Page } from '@playwright/test'
+import { expect, test } from 'vitest'
+import {
+  calls,
+  change,
+  expectFocus,
+  openAnother,
+  openConnected,
+  openReady,
+  print,
+  screen,
+  TERMINAL
+} from '../../../../test/session'
+
+async function openSettings(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('dialog', { name: 'Settings' }).waitFor()
+}
+
+/** The colours and font that the terminal which shows draws with. */
+function look(
+  page: Page
+): Promise<{ background: string; colour: string; font: string; size: string }> {
+  return page
+    .locator('.xterm-rows')
+    .filter({ visible: true })
+    .evaluate((rows) => {
+      const { color, fontFamily, fontSize } = getComputedStyle(rows)
+      const behind = rows.closest('.xterm')!.querySelector('.xterm-scrollable-element')!
+      return {
+        background: getComputedStyle(behind).backgroundColor,
+        colour: color,
+        font: fontFamily,
+        size: fontSize
+      }
+    })
+}
+
+const thirl = 'rgb(13, 21, 34)'
+const dracula = 'rgb(40, 42, 54)'
+
+test('a scheme changes every terminal at once, and nothing around it', async () => {
+  const page = await openConnected()
+  await openAnother(page, 'deploy@web-02')
+  const around = (): Promise<string> =>
+    page.evaluate(() => getComputedStyle(document.body).backgroundColor)
+  expect((await look(page)).background).toBe(thirl)
+
+  await openSettings(page)
+  await page.getByRole('radio', { name: 'Dracula' }).check()
+
+  await expect.poll(async () => (await look(page)).background).toBe(dracula)
+  expect(await around()).toBe(thirl)
+  expect(await calls(page, 'change')).toEqual([['change', { terminalScheme: 'dracula' }]])
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Control+Tab')
+  await expect.poll(async () => (await look(page)).background).toBe(dracula)
+})
+
+test('starts with the look as it was left', async () => {
+  const page = await openReady((fake) => {
+    Object.assign(fake.stored.settings, {
+      terminalScheme: 'gruvboxDark',
+      terminalFont: 'Inter',
+      terminalFontSize: 20
+    })
+  })
+  await page.keyboard.type('deploy@web-01')
+  await page.keyboard.press('Enter')
+  await change(page, { state: 'connected', keyExchange: { name: 'x', isPostQuantum: true } })
+  await print(page, 'hello')
+
+  await expect.poll(() => screen(page)).toBe('hello')
+  expect(await look(page)).toMatchObject({ background: 'rgb(40, 40, 40)', size: '20px' })
+  expect((await look(page)).font).toMatch(/^"?Inter"?, "Cascadia Mono"/)
+  await openSettings(page)
+  expect(await page.getByRole('radio', { name: 'Gruvbox Dark' }).isChecked()).toBe(true)
+  expect(await page.getByLabel('Font', { exact: true }).inputValue()).toBe('Inter')
+  expect(await page.getByLabel('Font size').inputValue()).toBe('20')
+})
+
+test('a larger font leaves room for fewer characters, and every host hears of it', async () => {
+  const page = await openConnected()
+  await openAnother(page, 'deploy@web-02')
+  const sizes = async (id: string): Promise<{ columns: number; rows: number }[]> =>
+    (await calls(page, 'resize'))
+      .filter((call) => call[1] === id)
+      .map((call) => call[2] as { columns: number; rows: number })
+  await openSettings(page)
+  const before = (await sizes('session-2')).length
+
+  await page.getByLabel('Font size').fill('28')
+
+  await expect.poll(async () => (await look(page)).size).toBe('28px')
+  await expect.poll(async () => (await sizes('session-2')).length).toBeGreaterThan(before)
+  const larger = (await sizes('session-2')).at(-1)!
+
+  // The hidden one has no size of its own until it shows.
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Control+Tab')
+  await expect.poll(async () => (await sizes('session-1')).at(-1)).toEqual(larger)
+  expect((await look(page)).size).toBe('28px')
+})
+
+test('takes no font size outside the limits', async () => {
+  const page = await openConnected()
+  await openSettings(page)
+  const size = page.getByLabel('Font size')
+
+  for (const wrong of ['7', '33', '', '14.5']) await size.fill(wrong)
+  await size.press('Tab')
+
+  expect(await size.inputValue()).toBe('14')
+  expect(await calls(page, 'change')).toEqual([])
+  expect((await look(page)).size).toBe('14px')
+})
+
+test('shows a font before it is used, and says when it is not installed', async () => {
+  const page = await openConnected()
+  await openSettings(page)
+  const field = page.getByLabel('Font', { exact: true })
+  const status = page.getByRole('dialog').getByRole('status')
+  const preview = page.getByTestId('preview')
+  const previewFont = (): Promise<string> =>
+    preview.evaluate((one) => getComputedStyle(one).fontFamily)
+  expect(await field.inputValue()).toBe('')
+  await expect.poll(() => status.innerText()).toBe('Cascadia Mono comes with Thirl.')
+
+  await field.fill('Inter')
+  await expect.poll(() => status.innerText()).toBe('Inter is installed.')
+  expect(await previewFont()).toMatch(/^"?Inter"?,/)
+  expect((await look(page)).font).not.toContain('Inter')
+  expect(await calls(page, 'change')).toEqual([])
+  await field.press('Enter')
+  await expect.poll(async () => (await look(page)).font).toContain('Inter')
+
+  await field.fill('No Such "Font')
+  await expect
+    .poll(() => status.innerText())
+    .toBe('No Such "Font is not installed, so Thirl uses Cascadia Mono.')
+  await page.getByRole('button', { name: 'Use this font' }).click()
+  await expect.poll(async () => (await look(page)).font).toContain('No Such \\"Font')
+  expect((await look(page)).font).toContain('"Cascadia Mono"')
+  expect(await calls(page, 'change')).toEqual([
+    ['change', { terminalFont: 'Inter' }],
+    ['change', { terminalFont: 'No Such "Font' }]
+  ])
+})
+
+test('can be used with the keyboard, and gives the focus back to the session', async () => {
+  const page = await openConnected()
+  await page.keyboard.press('Control+F6')
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Tab')
+  const focused = page.locator(':focus')
+  expect(await focused.innerText()).toBe('Settings')
+  await page.keyboard.press('Enter')
+
+  await expectFocus(page, 'Thirl')
+  await page.keyboard.press('ArrowDown')
+  await expect.poll(() => page.getByRole('radio', { name: 'Gruvbox Dark' }).isChecked()).toBe(true)
+  // Those for tabs and panes do nothing behind it.
+  await page.keyboard.press('Control+Shift+T')
+  await page.keyboard.press('Escape')
+
+  await expect.poll(() => page.getByRole('dialog').count()).toBe(0)
+  await expectFocus(page, TERMINAL)
+  expect(await page.getByRole('tab').count()).toBe(1)
+  expect(await calls(page, 'write')).toEqual([])
+})
+
+test('has screen reader mode too', async () => {
+  const page = await openConnected()
+  await openSettings(page)
+
+  await page.getByRole('checkbox', { name: 'Screen reader mode' }).check()
+
+  await expect.poll(() => page.locator('.xterm-accessibility').count()).toBe(1)
+  expect(await calls(page, 'change')).toEqual([['change', { screenReaderMode: true }]])
+  await page.getByRole('button', { name: 'Close' }).click()
+  await expectFocus(page, TERMINAL)
+})
+
+test('a prompt that comes meanwhile gets the focus afterwards', async () => {
+  const page = await openConnected()
+  await openAnother(page, 'deploy@web-02')
+  await change(page, { state: 'awaitingPassword', again: false })
+  await openSettings(page)
+  await change(page, { state: 'awaitingPassword', again: true })
+  await page.getByRole('radio', { name: 'Dracula' }).check()
+
+  await page.keyboard.press('Escape')
+
+  await expectFocus(page, 'Password for deploy@web-02')
+})
+
+test('the matches of a search get the colours of the new scheme', async () => {
+  const page = await openConnected()
+  await print(page, 'match')
+  await page.keyboard.press('Control+Shift+F')
+  await page.keyboard.type('match')
+  const line = page.locator('.xterm-find-result-decoration[style*=outline]')
+  const colour = (): Promise<string> => line.evaluate((one) => getComputedStyle(one).outlineColor)
+  await expect.poll(colour).toBe('rgb(255, 210, 133)')
+
+  await openSettings(page)
+  await page.getByRole('radio', { name: 'High contrast' }).check()
+
+  // After the add-on has searched again.
+  await expect.poll(colour, { timeout: 4000 }).toBe('rgb(255, 255, 0)')
+})

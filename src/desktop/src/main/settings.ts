@@ -1,6 +1,12 @@
 import type { MessageConnection } from 'vscode-jsonrpc/node'
 import type { Result } from '../shared/result'
-import type { Settings, StoredSettings } from '../shared/settings'
+import {
+  isFontName,
+  isFontSize,
+  isTerminalScheme,
+  type Settings,
+  type StoredSettings
+} from '../shared/settings'
 import { callsTo, invalid, nothing, type Call } from './calls'
 import { parseSettings } from './messages'
 
@@ -27,6 +33,18 @@ function checkChanges(value: unknown): Partial<Settings> {
   if ('screenReaderMode' in value) {
     if (typeof value.screenReaderMode !== 'boolean') throw invalid()
     changes.screenReaderMode = value.screenReaderMode
+  }
+  if ('terminalScheme' in value) {
+    if (!isTerminalScheme(value.terminalScheme)) throw invalid()
+    changes.terminalScheme = value.terminalScheme
+  }
+  if ('terminalFont' in value) {
+    if (!isFontName(value.terminalFont)) throw invalid()
+    changes.terminalFont = value.terminalFont
+  }
+  if ('terminalFontSize' in value) {
+    if (!isFontSize(value.terminalFontSize)) throw invalid()
+    changes.terminalFontSize = value.terminalFontSize
   }
   return changes
 }

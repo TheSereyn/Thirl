@@ -63,7 +63,15 @@ export function installFakeApi(): void {
       statusListeners.forEach((listener) => listener(status))
     },
     refusal: undefined,
-    stored: { settings: { screenReaderMode: false }, isUnreadable: false },
+    stored: {
+      settings: {
+        screenReaderMode: false,
+        terminalScheme: 'thirl',
+        terminalFont: '',
+        terminalFontSize: 14
+      },
+      isUnreadable: false
+    },
     beforeRead: Promise.resolve(),
     canSave: true,
     beforeOpened: Promise.resolve(),

@@ -25,7 +25,8 @@
 }
 
 .newTab,
-.mode {
+.mode,
+.settings {
     flex: none;
     align-self: center;
 }

@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { EngineStatus } from '../../../shared/engineStatus'
-import type { Settings } from '../../../shared/settings'
+import { defaultSettings, type Settings } from '../../../shared/settings'
 
 export type SettingsProblem = 'unreadable' | 'unsaved'
 
@@ -13,11 +13,9 @@ export interface SettingsState {
   dismiss: () => void
 }
 
-const defaults: Settings = { screenReaderMode: false }
-
 /** @param engine How the engine is doing, because it keeps the settings. */
 export function useSettings(engine: EngineStatus['state']): SettingsState {
-  const [stored, setStored] = useState(defaults)
+  const [stored, setStored] = useState(defaultSettings)
   /** What the user chose since Thirl started. It wins, also when the file is read later. */
   const [chosen, setChosen] = useState<Partial<Settings>>({})
   const [problem, setProblem] = useState<SettingsProblem>()
@@ -64,5 +62,7 @@ export function useSettings(engine: EngineStatus['state']): SettingsState {
 
   const dismiss = useCallback(() => setProblem(undefined), [])
 
-  return { settings: { ...stored, ...chosen }, problem, change, dismiss }
+  const settings = useMemo(() => ({ ...stored, ...chosen }), [stored, chosen])
+
+  return { settings, problem, change, dismiss }
 }

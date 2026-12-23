@@ -14,11 +14,16 @@ const sides: Record<string, Side> = {
  * The keys that work anywhere in the window, also in a terminal.
  *
  * @param isSplit Whether there is another pane to move to. If not, the arrows are for the host.
+ * @param enabled Not while something else covers the window.
  */
-export function useShortcuts(dispatch: (action: WorkspaceAction) => void, isSplit: boolean): void {
+export function useShortcuts(
+  dispatch: (action: WorkspaceAction) => void,
+  isSplit: boolean,
+  enabled: boolean
+): void {
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
     const action = actionOf(event)
-    if (!action || (action.type === 'move' && !isSplit)) return
+    if (!enabled || !action || (action.type === 'move' && !isSplit)) return
     event.preventDefault()
     event.stopPropagation()
     // A key that is held down moves on through the tabs and panes, but opens or closes only one.

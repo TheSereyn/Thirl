@@ -1,8 +1,10 @@
-import { useCallback, useReducer, useRef } from 'react'
+import { useCallback, useMemo, useReducer, useRef, useState } from 'react'
 import styles from './App.module.css'
 import { useEngineStatus } from './engine/useEngineStatus'
+import { SettingsDialog } from './settings/SettingsDialog'
 import { SettingsNotice } from './settings/SettingsNotice'
 import { useSettings } from './settings/useSettings'
+import { TerminalLook } from './terminal/look'
 import { Announcements } from './workspace/Announcements'
 import { TabPanel } from './workspace/TabPanel'
 import { TabStrip } from './workspace/TabStrip'
@@ -16,7 +18,12 @@ export function App(): React.JSX.Element {
   const [workspace, dispatch] = useReducer(changeWorkspace, emptyWorkspace)
   const { tabs, current, turn, messages } = workspace
   const strip = useRef<HTMLElement>(null)
-  useShortcuts(dispatch, (tabs.find(({ id }) => id === current)?.panes.length ?? 0) > 1)
+  const [isSetting, setIsSetting] = useState(false)
+  const isSplit = (tabs.find(({ id }) => id === current)?.panes.length ?? 0) > 1
+  useShortcuts(dispatch, isSplit, !isSetting)
+
+  const { terminalScheme: scheme, terminalFont: font, terminalFontSize: fontSize } = settings
+  const look = useMemo(() => ({ scheme, font, fontSize }), [scheme, font, fontSize])
 
   // To the tab of the pane, from where every other tab and button is near.
   const leaveTerminal = useCallback(
@@ -43,6 +50,9 @@ export function App(): React.JSX.Element {
         >
           Screen reader mode
         </button>
+        <button className={styles.settings} onClick={() => setIsSetting(true)}>
+          Settings
+        </button>
       </header>
       {problem && (
         <SettingsNotice
@@ -55,18 +65,30 @@ export function App(): React.JSX.Element {
         />
       )}
       <main className={styles.tabs}>
-        {tabs.map((tab) => (
-          <TabPanel
-            key={tab.id}
-            tab={tab}
-            turn={tab.id === current ? turn : 0}
-            engine={engine}
-            forScreenReader={forScreenReader}
-            dispatch={dispatch}
-            onLeave={leaveTerminal}
-          />
-        ))}
+        <TerminalLook value={look}>
+          {tabs.map((tab) => (
+            <TabPanel
+              key={tab.id}
+              tab={tab}
+              turn={tab.id === current ? turn : 0}
+              engine={engine}
+              forScreenReader={forScreenReader}
+              dispatch={dispatch}
+              onLeave={leaveTerminal}
+            />
+          ))}
+        </TerminalLook>
       </main>
+      {isSetting && (
+        <SettingsDialog
+          settings={settings}
+          onChange={change}
+          onClose={() => {
+            setIsSetting(false)
+            dispatch({ type: 'select', tab: current })
+          }}
+        />
+      )}
       <Announcements messages={messages} dispatch={dispatch} />
     </div>
   )

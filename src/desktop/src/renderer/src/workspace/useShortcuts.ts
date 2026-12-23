@@ -11,19 +11,16 @@ const sides: Record<string, Side> = {
 }
 
 /**
- * The keys that work anywhere in the window, also in a terminal.
+ * The keys that work anywhere in the window, also in a terminal. But not while a dialog covers it.
  *
  * @param isSplit Whether there is another pane to move to. If not, the arrows are for the host.
- * @param enabled Not while something else covers the window.
  */
-export function useShortcuts(
-  dispatch: (action: WorkspaceAction) => void,
-  isSplit: boolean,
-  enabled: boolean
-): void {
+export function useShortcuts(dispatch: (action: WorkspaceAction) => void, isSplit: boolean): void {
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
     const action = actionOf(event)
-    if (!enabled || !action || (action.type === 'move' && !isSplit)) return
+    if (!action || (action.type === 'move' && !isSplit)) return
+    // The page itself knows it first. React hears only later that a dialog closed, and would lose a key.
+    if (document.querySelector('dialog:modal')) return
     event.preventDefault()
     event.stopPropagation()
     // A key that is held down moves on through the tabs and panes, but opens or closes only one.

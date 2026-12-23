@@ -3,8 +3,8 @@ using System.Diagnostics.CodeAnalysis;
 
 namespace Thirl.Sessions;
 
-/// <summary>The ways to reach a host.</summary>
-public sealed record Transports(ISshTransport Ssh, ITelnetTransport Telnet);
+/// <summary>The ways to reach a host or a device.</summary>
+public sealed record Transports(ISshTransport Ssh, ITelnetTransport Telnet, ISerialTransport Serial);
 
 /// <summary>Every session of the user, by its id.</summary>
 /// <param name="transports">Reach the hosts.</param>
@@ -41,6 +41,12 @@ public sealed class SessionList(Transports transports, TrustedHosts trustedHosts
     public Session Open(TelnetAddress address, TerminalSize size)
     {
         return Open(session => new TelnetLink(session, transports.Telnet, address), size);
+    }
+
+    /// <summary>Starts to open a serial port, likewise.</summary>
+    public Session Open(SerialAddress address, TerminalSize size)
+    {
+        return Open(session => new SerialLink(session, transports.Serial, address), size);
     }
 
     public bool TryGet(string id, [NotNullWhen(true)] out Session? session)

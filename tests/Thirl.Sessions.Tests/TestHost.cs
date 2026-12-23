@@ -71,7 +71,7 @@ internal sealed class TestHost : ISshTransport
     }
 }
 
-internal sealed class TestShell : IShell
+internal class TestShell : IShell
 {
     private readonly OutputBuffer _output = new();
     private readonly TaskCompletionSource<EndReason> _ended = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -141,5 +141,43 @@ internal sealed class TestTelnetHost : ITelnetTransport
     public async Task FailAsync(EndReason reason, CancellationToken cancellationToken)
     {
         (await _attempts.Reader.ReadAsync(cancellationToken)).TrySetException(new TransportException { Reason = reason });
+    }
+}
+
+/// <summary>Serial ports that do what the test says, for each time that one is opened.</summary>
+internal sealed class TestSerialPorts : ISerialTransport
+{
+    private readonly Channel<TaskCompletionSource<ISerialShell>> _attempts = Channel.CreateUnbounded<TaskCompletionSource<ISerialShell>>();
+
+    public Task<ISerialShell> OpenAsync(SerialAddress address, CancellationToken cancellationToken)
+    {
+        var attempt = new TaskCompletionSource<ISerialShell>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _attempts.Writer.TryWrite(attempt);
+        return attempt.Task.WaitAsync(cancellationToken);
+    }
+
+    public async Task<TestSerialShell> AcceptAsync(CancellationToken cancellationToken, ControlLines? lines = null)
+    {
+        var shell = new TestSerialShell(lines);
+        (await _attempts.Reader.ReadAsync(cancellationToken)).TrySetResult(shell);
+        return shell;
+    }
+
+    public async Task FailAsync(TransportException error, CancellationToken cancellationToken)
+    {
+        (await _attempts.Reader.ReadAsync(cancellationToken)).TrySetException(error);
+    }
+}
+
+internal sealed class TestSerialShell(ControlLines? lines) : TestShell, ISerialShell
+{
+    public ControlLines? ControlLines => lines;
+
+    public List<(ControlLine Line, bool IsOn)> Switched { get; } = [];
+
+    public Task SetControlLineAsync(ControlLine line, bool isOn, CancellationToken cancellationToken)
+    {
+        Switched.Add((line, isOn));
+        return Task.CompletedTask;
     }
 }

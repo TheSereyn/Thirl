@@ -15,5 +15,6 @@
 
 .problem {
     flex-basis: 100%;
+    order: 1;
     color: var(--color-danger);
 }

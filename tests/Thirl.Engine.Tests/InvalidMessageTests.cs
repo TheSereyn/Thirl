@@ -50,6 +50,8 @@ public sealed class InvalidMessageTests
             ("session/answerQuestions", new { sessionId = SessionId, answers = new[] { "x" } }),
             ("session/write", new { sessionId = SessionId, data = "eA==" }),
             ("session/resize", new { sessionId = SessionId, columns = 80, rows = 24 }),
+            ("session/sendBreak", new { sessionId = SessionId }),
+            ("session/setControlLine", new { sessionId = SessionId, line = "dtr", isOn = true }),
             ("session/readOutput", new { sessionId = SessionId }),
             ("session/close", new { sessionId = SessionId }),
         ];
@@ -71,6 +73,8 @@ public sealed class InvalidMessageTests
             ("session/open", new { kind = "rlogin", address = "deploy@web-01", columns = 80, rows = 24 }),
             ("session/open", new { kind = 1, address = "web-01", columns = 80, rows = 24 }),
             ("session/sendBreak", new { }),
+            ("session/setControlLine", new { sessionId = "x", line = "cts", isOn = true }),
+            ("session/setControlLine", new { sessionId = "x", line = "dtr" }),
             ("session/open", new { kind = "ssh", address = (string?)null, columns = 80, rows = 24 }),
             ("session/answerHostKey", new { sessionId = "x", answer = "yes" }),
             ("session/answerPassword", new { sessionId = "x" }),

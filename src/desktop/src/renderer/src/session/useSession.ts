@@ -1,8 +1,8 @@
 import { useCallback, useRef } from 'react'
-import type { HostKeyAnswer, Destination } from '../../../shared/session'
+import type { ControlLine, Destination, HostKeyAnswer } from '../../../shared/session'
 import type { Screen } from '../terminal/screen'
 import { SessionRunner } from './sessionRunner'
-import type { SessionView } from './sessionView'
+import { destinationOf, type SessionView } from './sessionView'
 
 interface SessionControl {
   /** Gives the session its terminal, or takes it away. */
@@ -19,6 +19,8 @@ interface SessionControl {
   answerQuestions: (answers: string[]) => void
   /** Interrupts a device. Calls back once the break was sent. */
   sendBreak: (onSent: () => void) => void
+  /** Switches a control line of a serial port. The view then shows it. Calls back when it was refused. */
+  setControlLine: (line: ControlLine, isOn: boolean, onRefused: () => void) => void
   /** Connects a session that dropped, without waiting any longer. */
   reconnectNow: () => void
   stopRetrying: () => void
@@ -55,13 +57,23 @@ export function useSession(
     open: (destination) => run((current) => current.open(destination)),
     reconnect: () => run((current) => current.reconnect()),
     openAs: (username) => run((current) => current.openAs(username)),
-    backToAddress: () => onView(({ kind, address }) => ({ kind, address })),
+    backToAddress: () => onView(destinationOf),
     answerHostKey: (answer) => run((current) => current.answerHostKey(answer)),
     answerPassword: (password) => run((current) => current.answerPassword(password)),
     answerQuestions: (answers) => run((current) => current.answerQuestions(answers)),
     sendBreak: (onSent) =>
       run(async (current) => {
         if (await current.sendBreak()) onSent()
+      }),
+    setControlLine: (line, isOn, onRefused) =>
+      run(async (current) => {
+        if (!(await current.setControlLine(line, isOn))) return onRefused()
+        onView((last) => {
+          const { status } = last
+          if (status?.state !== 'connected' || !status.controlLines) return last
+          const controlLines = { ...status.controlLines, [line]: isOn }
+          return { ...last, status: { ...status, controlLines } }
+        })
       }),
     reconnectNow: () => run((current) => current.reconnectNow()),
     stopRetrying: () => run((current) => current.stopRetrying()),

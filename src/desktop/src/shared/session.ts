@@ -1,10 +1,67 @@
-export type SessionKind = 'ssh' | 'telnet'
+export type SessionKind = 'ssh' | 'telnet' | 'serial'
 
 /** What a session connects to. */
 export interface Destination {
   kind: SessionKind
-  /** As the user typed it. Only SSH takes a username. */
+  /** As the user typed it. Only SSH takes a username. For a serial port, its name. */
   address: string
+  /** How to use a serial port. Only that has it, and needs it. */
+  line?: LineSettings
+}
+
+export const parities = ['none', 'odd', 'even'] as const
+export const flowControls = ['none', 'rtsCts', 'xonXoff'] as const
+
+/** How a serial line is used. Both ends have to agree on all but the control lines. */
+export interface LineSettings {
+  /** Any that the port can do. */
+  baudRate: number
+  /** From 5 to 8. */
+  dataBits: number
+  parity: (typeof parities)[number]
+  /** 1 or 2. */
+  stopBits: number
+  flowControl: (typeof flowControls)[number]
+  /** Whether each control line is on from the start. */
+  dtr: boolean
+  rts: boolean
+}
+
+/** What most consoles use. */
+export const defaultLine: LineSettings = {
+  baudRate: 9600,
+  dataBits: 8,
+  parity: 'none',
+  stopBits: 1,
+  flowControl: 'none',
+  dtr: true,
+  rts: true
+}
+
+export function isBaudRate(value: unknown): value is number {
+  return Number.isInteger(value) && Number(value) > 0 && Number(value) < 2 ** 31
+}
+
+export const controlLines = ['dtr', 'rts'] as const
+
+/** A signal to a device on a wire of its own. */
+export type ControlLine = (typeof controlLines)[number]
+
+/** Whether the control lines of a serial port are on. */
+export interface ControlLines {
+  dtr: boolean
+  /** Missing while flow control uses it. */
+  rts?: boolean
+}
+
+/** The group of Linux whose members may use a serial port. */
+export interface PortGroup {
+  /** Safe to use in a command. */
+  name: string
+  /** Only /usr/lib/group has it, where nobody can be added. */
+  isOnlyInSystemFile: boolean
+  /** The user is a member already, and only has to log in again. */
+  hasUser: boolean
 }
 
 /** The size of the terminal, in characters. */
@@ -29,6 +86,8 @@ export type Protection =
   | { kind: 'encrypted'; keyExchange: KeyExchange }
   /** Anybody on the way can read and change it. */
   | { kind: 'notEncrypted' }
+  /** A cable from this computer to the device. */
+  | { kind: 'localSerial' }
 
 /** Something a host asks at sign-in, in its own words. */
 export interface HostQuestion {
@@ -56,6 +115,12 @@ export type EndReason =
   | 'closedByUser'
   | 'connectionLost'
   | 'gaveUp'
+  | 'portNotFound'
+  /** On Windows this can also be a lack of permission. */
+  | 'portInUse'
+  | 'noPermission'
+  | 'settingsRefused'
+  | 'deviceRemoved'
   /** Reported by the main process, because the engine cannot. */
   | 'engineStopped'
 
@@ -69,11 +134,15 @@ export type SessionStatus =
   | { state: 'awaitingPassword'; again: boolean }
   /** The host asks questions of its own, such as for a one-time code. */
   | { state: 'awaitingAnswers'; again: boolean; instruction: string; questions: HostQuestion[] }
-  | { state: 'connected'; protection: Protection; canBreak: boolean }
+  /** `controlLines` only for a serial port that has them. */
+  | { state: 'connected'; protection: Protection; canBreak: boolean; controlLines?: ControlLines }
   /** The connection dropped for this reason. The engine connects again after the delay. `attempt` counts from 1. */
   | { state: 'waitingToReconnect'; reason: EndReason; attempt: number; delayMilliseconds: number }
-  /** `signInMethods` are the SSH names of what the host wants, for `noSupportedSignIn`. */
-  | { state: 'ended'; reason: EndReason; signInMethods: string[] }
+  /**
+   * `signInMethods` are the SSH names of what the host wants, for `noSupportedSignIn`. `portGroup` is for
+   * `noPermission`, when it is known.
+   */
+  | { state: 'ended'; reason: EndReason; signInMethods: string[]; portGroup?: PortGroup }
 
 export interface SessionChange {
   sessionId: string

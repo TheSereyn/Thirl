@@ -16,6 +16,7 @@
   <ItemGroup>
     <PackageVersion Include="SSH.NET" Version="2026.0.1" />
     <PackageVersion Include="StreamJsonRpc" Version="2.26.154" />
+    <PackageVersion Include="System.IO.Ports" Version="11.0.1" />
     <PackageVersion Include="TUnit" Version="1.95.10" />
   </ItemGroup>
 </Project>

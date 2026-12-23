@@ -14,4 +14,7 @@ public abstract record Protection
 
     /// <summary>Everybody on the way can read and change it.</summary>
     public sealed record NotEncrypted : Protection;
+
+    /// <summary>A cable from this computer to the device.</summary>
+    public sealed record LocalSerial : Protection;
 }

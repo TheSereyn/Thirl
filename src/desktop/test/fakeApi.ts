@@ -10,12 +10,14 @@ export interface Fake {
   status: EngineStatus
   /** Tells the page that the engine's status changed. */
   changeStatus: (status: EngineStatus) => void
-  /** Makes sessions.open() refuse with this code. Otherwise each session gets an id: session-1, session-2 and so on. */
+  /** Makes sessions.open() and sessions.setControlLine() refuse with this code. Otherwise each session gets an id: session-1, session-2 and so on. */
   refusal: number | undefined
   /** The answer to settings.read(). */
   stored: StoredSettings
   /** The answer to settings.read() waits for this. */
   beforeRead: Promise<void>
+  /** The answer to serial.listPorts(). Without it, the call fails. */
+  ports: string[] | undefined
   /** Whether settings.change() can write the file. */
   canSave: boolean
   /** The answer to sessions.open() waits for this. */
@@ -74,6 +76,7 @@ export function installFakeApi(): void {
       isUnreadable: false
     },
     beforeRead: Promise.resolve(),
+    ports: [],
     canSave: true,
     beforeOpened: Promise.resolve(),
     changeSession: (status, sessionId = last()) => {
@@ -102,8 +105,8 @@ export function installFakeApi(): void {
       }
     },
     sessions: {
-      open: async ({ kind, address }, size) => {
-        fake.calls.push(['open', address, size, kind])
+      open: async ({ kind, address, line }, size) => {
+        fake.calls.push(['open', address, size, kind, ...(line ? [line] : [])])
         const id = fake.refusal === undefined ? `session-${++opened}` : ''
         await fake.beforeOpened
         return fake.refusal === undefined
@@ -115,6 +118,12 @@ export function installFakeApi(): void {
       answerQuestions: (id, answers) => record('answerQuestions', id, answers),
       write: (id, data) => record('write', id, new TextDecoder().decode(data)),
       sendBreak: (id) => record('sendBreak', id),
+      setControlLine: async (id, line, isOn) => {
+        await record('setControlLine', id, line, isOn)
+        return fake.refusal === undefined
+          ? { ok: true, value: undefined }
+          : { ok: false, code: fake.refusal }
+      },
       resize: (id, size) => record('resize', id, size),
       readOutput: async (id) => {
         const output = outputOf(id)
@@ -129,6 +138,12 @@ export function installFakeApi(): void {
       onChange: (callback) => {
         changeListeners.add(callback)
         return () => changeListeners.delete(callback)
+      }
+    },
+    serial: {
+      listPorts: async () => {
+        fake.calls.push(['listPorts'])
+        return fake.ports ? { ok: true, value: fake.ports } : { ok: false, code: -1 }
       }
     },
     settings: {

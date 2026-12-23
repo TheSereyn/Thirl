@@ -23,7 +23,7 @@ A place in the library that holds connections and other folders.
 _Avoid_: Group
 
 **Quick connect**:
-Opening a session from a typed address, without saving a connection.
+Opening a session from a typed address or a chosen serial port, without saving a connection.
 
 **Trusted host**:
 A host whose key the user chose to remember. Thirl blocks it when it offers another key.

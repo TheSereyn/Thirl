@@ -11,5 +11,6 @@ export const errorCodes = {
   invalidUsername: 1006,
   missingUsername: 1007,
   settingsUnavailable: 1008,
-  unexpectedUsername: 1009
+  unexpectedUsername: 1009,
+  invalidSerialPort: 1010
 }

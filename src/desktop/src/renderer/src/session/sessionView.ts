@@ -1,4 +1,4 @@
-import type { SessionStatus, Destination } from '../../../shared/session'
+import type { Destination, SessionStatus } from '../../../shared/session'
 
 export type OpenFailure =
   | 'invalidHost'
@@ -6,6 +6,7 @@ export type OpenFailure =
   | 'invalidUsername'
   | 'missingUsername'
   | 'unexpectedUsername'
+  | 'invalidSerialPort'
   | 'unavailable'
 
 /** What the interface shows about the session with the last destination that the user connected to. */
@@ -20,6 +21,11 @@ export interface SessionView extends Destination {
   hadShell?: boolean
   /** Why the last address did not lead to a session. */
   openFailure?: OpenFailure
+}
+
+/** What a view is about, without how its session is. */
+export function destinationOf({ kind, address, line }: SessionView): Destination {
+  return { kind, address, line }
 }
 
 /** Anybody on the way to the host can read the session. */

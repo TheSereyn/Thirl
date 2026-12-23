@@ -9,7 +9,7 @@ public abstract class SessionScenario : IAsyncDisposable
 
     protected SessionScenario()
     {
-        Sessions = new SessionList(new Transports(Host, TelnetHost), new TrustedHosts(new MemoryFile()), (session, status) => _changes.Writer.TryWrite((session, status)), Time, new PasswordKeeping(Guard, _ => Task.FromResult(ReadSettings())));
+        Sessions = new SessionList(new Transports(Host, TelnetHost, SerialPorts), new TrustedHosts(new MemoryFile()), (session, status) => _changes.Writer.TryWrite((session, status)), Time, new PasswordKeeping(Guard, _ => Task.FromResult(ReadSettings())));
     }
 
     protected static HostKey Key { get; } = HostKey.FromBytes([0, 0, 0, 3, (byte)'o', (byte)'n', (byte)'e', 1]);
@@ -21,6 +21,8 @@ public abstract class SessionScenario : IAsyncDisposable
     private protected TestHost Host { get; } = new();
 
     private protected TestTelnetHost TelnetHost { get; } = new();
+
+    private protected TestSerialPorts SerialPorts { get; } = new();
 
     private protected TestGuard Guard { get; } = new();
 

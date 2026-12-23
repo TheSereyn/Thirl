@@ -2,7 +2,7 @@ using System.Security.Cryptography;
 
 namespace Thirl.Sessions;
 
-/// <summary>One live link to a host, from the first attempt to connect until it ends.</summary>
+/// <summary>One live link to a host or a serial port, from the first attempt to connect until it ends.</summary>
 public sealed class Session : IAsyncDisposable
 {
     private readonly ILink _link;
@@ -99,6 +99,15 @@ public sealed class Session : IAsyncDisposable
         return _shell is { CanBreak: true } shell
             ? shell.SendBreakAsync(cancellationToken)
             : throw new WrongStateException("The session cannot send a break.");
+    }
+
+    /// <summary>Switches a control line of a serial port.</summary>
+    /// <exception cref="WrongStateException">There is no such line, or flow control uses it.</exception>
+    public Task SetControlLineAsync(ControlLine line, bool isOn, CancellationToken cancellationToken)
+    {
+        return _shell is ISerialShell { ControlLines: { } lines } shell && (line == ControlLine.Dtr || lines.Rts is not null)
+            ? shell.SetControlLineAsync(line, isOn, cancellationToken)
+            : throw new WrongStateException("The session has no such line to switch.");
     }
 
     /// <summary>
@@ -228,7 +237,7 @@ public sealed class Session : IAsyncDisposable
 
             LetNextTry();
             _connected = _retries.Now;
-            Change(new SessionStatus.Connected(shell.Protection, shell.CanBreak));
+            Change(new SessionStatus.Connected(shell.Protection, shell.CanBreak, (shell as ISerialShell)?.ControlLines));
             try
             {
                 return Ended(await shell.Ended.WaitAsync(_closing.Token));
@@ -259,7 +268,7 @@ public sealed class Session : IAsyncDisposable
         catch (TransportException error)
         {
             await Console.Error.WriteLineAsync($"Session {Id} failed: {error.InnerException?.GetType().Name ?? error.Message}", CancellationToken.None);
-            return new SessionStatus.Ended(error.Reason, error.SignInMethods);
+            return new SessionStatus.Ended(error.Reason, error.SignInMethods, error.PortGroup);
         }
     }
 

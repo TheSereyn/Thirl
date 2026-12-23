@@ -1,11 +1,13 @@
-import { useId, useRef, useState } from 'react'
-import type { SessionKind, Destination } from '../../../shared/session'
+import { useCallback, useId, useRef, useState } from 'react'
+import { defaultLine, type Destination, type SessionKind } from '../../../shared/session'
 import { PrimaryButton } from '../controls/PrimaryButton'
 import { usePaneFocus } from '../pane/paneFocus'
+import { LineFields } from './LineFields'
 import styles from './QuickConnect.module.css'
+import { SerialPortField } from './SerialPortField'
 import { kindNames } from './words'
 
-const placeholders: Record<SessionKind, string> = {
+const placeholders: Record<Exclude<SessionKind, 'serial'>, string> = {
   ssh: 'Connect to user@host',
   telnet: 'Connect to host or host:port'
 }
@@ -13,9 +15,8 @@ const placeholders: Record<SessionKind, string> = {
 interface QuickConnectProps {
   /** Whether the engine is ready to connect. */
   ready: boolean
-  /** The kind and the address to start with, so that they can be corrected or used again. */
-  kind: SessionKind
-  address: string
+  /** What to start with, so that it can be corrected or used again. */
+  destination: Destination
   problem?: string
   /** Takes the focus whenever it appears or has a new problem. */
   autoFocus: boolean
@@ -24,9 +25,17 @@ interface QuickConnectProps {
 
 /** The field that opens a session from a typed address. */
 export function QuickConnect(props: QuickConnectProps): React.JSX.Element {
-  const { ready, address, problem, autoFocus, onConnect } = props
-  const [kind, setKind] = useState(props.kind)
-  const field = useRef<HTMLInputElement>(null)
+  const { ready, destination: last, problem, autoFocus, onConnect } = props
+  const isLastSerial = last.kind === 'serial'
+  const [kind, setKind] = useState(last.kind)
+  const [address, setAddress] = useState(isLastSerial ? '' : last.address)
+  /** Undefined until the user or the list of ports says which. */
+  const [port, setPort] = useState(isLastSerial ? last.address : undefined)
+  const [line, setLine] = useState(last.line ?? defaultLine)
+  const field = useRef<HTMLInputElement | HTMLSelectElement>(null)
+  const setField = useCallback((element: HTMLInputElement | HTMLSelectElement | null) => {
+    field.current = element
+  }, [])
   const problemId = useId()
 
   // On the first view, and whenever there is something to correct or connect again.
@@ -37,7 +46,7 @@ export function QuickConnect(props: QuickConnectProps): React.JSX.Element {
       className={styles.form}
       onSubmit={(event) => {
         event.preventDefault()
-        if (field.current) onConnect({ kind, address: field.current.value })
+        onConnect(kind === 'serial' ? { kind, address: port ?? '', line } : { kind, address })
       }}
     >
       <select
@@ -51,20 +60,34 @@ export function QuickConnect(props: QuickConnectProps): React.JSX.Element {
           </option>
         ))}
       </select>
-      <input
-        ref={field}
-        className={styles.address}
-        aria-label="Address"
-        defaultValue={address}
-        aria-invalid={problem !== undefined}
-        aria-describedby={problem ? problemId : undefined}
-        placeholder={placeholders[kind]}
-        required
-        autoCapitalize="off"
-        autoComplete="off"
-        spellCheck={false}
-      />
+      {kind === 'serial' ? (
+        <>
+          <SerialPortField
+            field={setField}
+            ready={ready}
+            port={port}
+            problemId={problem ? problemId : undefined}
+            onPort={setPort}
+          />
+        </>
+      ) : (
+        <input
+          ref={setField}
+          className={styles.address}
+          aria-label="Address"
+          value={address}
+          aria-invalid={problem !== undefined}
+          aria-describedby={problem ? problemId : undefined}
+          placeholder={placeholders[kind]}
+          required
+          autoCapitalize="off"
+          autoComplete="off"
+          spellCheck={false}
+          onChange={(event) => setAddress(event.target.value)}
+        />
+      )}
       <PrimaryButton disabled={!ready}>Connect</PrimaryButton>
+      {kind === 'serial' && <LineFields line={line} onChange={setLine} />}
       {problem && (
         <p id={problemId} className={styles.problem} role="alert">
           {problem}

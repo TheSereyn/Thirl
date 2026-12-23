@@ -1,5 +1,10 @@
 import { errorCodes } from '../../../shared/result'
-import type { HostKeyAnswer, SessionStatus, Destination } from '../../../shared/session'
+import type {
+  ControlLine,
+  Destination,
+  HostKeyAnswer,
+  SessionStatus
+} from '../../../shared/session'
 import type { Screen } from '../terminal/screen'
 import { sessionChanges } from './sessionChanges'
 import type { OpenFailure, SessionView } from './sessionView'
@@ -49,9 +54,9 @@ export class SessionRunner {
     await this.#open(this.#destination, false)
   }
 
-  async #open({ kind, address }: Destination, clear: boolean): Promise<void> {
+  async #open(wanted: Destination, clear: boolean): Promise<void> {
     if (this.#opening || (this.#current && !this.#current.ended)) return
-    const destination = { kind, address: address.trim() }
+    const destination = { ...wanted, address: wanted.address.trim() }
     // The last session can still be drawing its output.
     if (this.#current) this.#release(this.#current)
     this.#opening = true
@@ -104,6 +109,12 @@ export class SessionRunner {
   /** Returns whether it was sent. It is refused when the session has just dropped or ended. */
   async sendBreak(): Promise<boolean> {
     return !!this.#current && (await window.api.sessions.sendBreak(this.#current.id)).ok
+  }
+
+  /** Returns whether the port took it. */
+  async setControlLine(line: ControlLine, isOn: boolean): Promise<boolean> {
+    const { sessions } = window.api
+    return !!this.#current && (await sessions.setControlLine(this.#current.id, line, isOn)).ok
   }
 
   // Both are refused only when the session has just moved on, and then the engine reports that.
@@ -227,6 +238,8 @@ function openFailureOf(code: number): OpenFailure {
       return 'missingUsername'
     case errorCodes.unexpectedUsername:
       return 'unexpectedUsername'
+    case errorCodes.invalidSerialPort:
+      return 'invalidSerialPort'
     default:
       return 'unavailable'
   }

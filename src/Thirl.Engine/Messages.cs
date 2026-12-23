@@ -21,14 +21,24 @@ internal static class Messages
                 Again: asked.Again,
                 Instruction: asked.Instruction,
                 Questions: [.. asked.Questions.Select(question => new HostQuestionInfo(question.Text, question.IsVisible))]),
-            SessionStatus.Connected(var protection, var canBreak) => new(sessionId, SessionPhase.Connected, Protection: ToInfo(protection), CanBreak: canBreak),
+            SessionStatus.Connected(var protection, var canBreak, var lines) => new(
+                sessionId,
+                SessionPhase.Connected,
+                Protection: ToInfo(protection),
+                CanBreak: canBreak,
+                ControlLines: lines is null ? null : new ControlLinesInfo(lines.Dtr, lines.Rts)),
             SessionStatus.WaitingToReconnect(var reason, var attempt, var delay) => new(
                 sessionId,
                 SessionPhase.WaitingToReconnect,
                 Reason: ToCode(reason),
                 Attempt: attempt,
                 DelayMilliseconds: (int)delay.TotalMilliseconds),
-            SessionStatus.Ended(var reason, var methods) => new(sessionId, SessionPhase.Ended, Reason: ToCode(reason), SignInMethods: methods),
+            SessionStatus.Ended(var reason, var methods, var group) => new(
+                sessionId,
+                SessionPhase.Ended,
+                Reason: ToCode(reason),
+                SignInMethods: methods,
+                PortGroup: group is null ? null : new PortGroupInfo(group.Name, group.IsOnlyInSystemFile, group.HasUser)),
             _ => throw new ArgumentOutOfRangeException(nameof(status), status, "Unknown status."),
         };
     }
@@ -42,6 +52,7 @@ internal static class Messages
             AddressProblem.InvalidUsername => ErrorCodes.InvalidUsername,
             AddressProblem.MissingUsername => ErrorCodes.MissingUsername,
             AddressProblem.UnexpectedUsername => ErrorCodes.UnexpectedUsername,
+            AddressProblem.InvalidSerialPort => ErrorCodes.InvalidSerialPort,
             _ => throw new ArgumentOutOfRangeException(nameof(problem), problem, "Unknown problem."),
         };
     }
@@ -58,6 +69,36 @@ internal static class Messages
         };
     }
 
+    /// <exception cref="ArgumentOutOfRangeException">A number is out of its range.</exception>
+    public static LineSettings ToSettings(LineSettingsInfo line)
+    {
+        var parity = line.Parity switch
+        {
+            LineParity.None => Parity.None,
+            LineParity.Odd => Parity.Odd,
+            LineParity.Even => Parity.Even,
+            _ => throw new ArgumentOutOfRangeException(nameof(line), line.Parity, "Unknown parity."),
+        };
+        var flowControl = line.FlowControl switch
+        {
+            LineFlowControl.None => FlowControl.None,
+            LineFlowControl.RtsCts => FlowControl.RtsCts,
+            LineFlowControl.XonXoff => FlowControl.XonXoff,
+            _ => throw new ArgumentOutOfRangeException(nameof(line), line.FlowControl, "Unknown flow control."),
+        };
+        return new LineSettings(line.BaudRate, line.DataBits, parity, line.StopBits, flowControl, line.Dtr, line.Rts);
+    }
+
+    public static ControlLine ToLine(SerialControlLine line)
+    {
+        return line switch
+        {
+            SerialControlLine.Dtr => ControlLine.Dtr,
+            SerialControlLine.Rts => ControlLine.Rts,
+            _ => throw new ArgumentOutOfRangeException(nameof(line), line, "Unknown line."),
+        };
+    }
+
     private static string ToCode(EndReason reason)
     {
         return JsonNamingPolicy.CamelCase.ConvertName(reason.ToString());
@@ -69,6 +110,7 @@ internal static class Messages
         {
             Protection.Encrypted(var method) => new(ProtectionKind.Encrypted, new KeyExchangeInfo(method.Name, method.IsPostQuantum)),
             Protection.NotEncrypted => new(ProtectionKind.NotEncrypted),
+            Protection.LocalSerial => new(ProtectionKind.LocalSerial),
             _ => throw new ArgumentOutOfRangeException(nameof(protection), protection, "Unknown protection."),
         };
     }

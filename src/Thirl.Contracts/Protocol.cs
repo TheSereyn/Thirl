@@ -4,5 +4,5 @@ namespace Thirl.Contracts;
 public static class Protocol
 {
     /// <summary>Raise this with every breaking change to a message.</summary>
-    public const int Version = 9;
+    public const int Version = 10;
 }

@@ -15,6 +15,17 @@ export function ProtectionBadge({ protection }: { protection: Protection }): Rea
     )
   }
 
+  if (protection.kind === 'localSerial') {
+    return (
+      <span
+        className={styles.badge}
+        title="A cable from this computer to the device. Nothing goes over a network."
+      >
+        Local serial link
+      </span>
+    )
+  }
+
   const { name, isPostQuantum } = protection.keyExchange
   return (
     <span

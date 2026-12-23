@@ -1,9 +1,11 @@
 import type {
+  ControlLines,
   EndReason,
   HostKey,
   HostQuestion,
   KeyExchange,
   OutputBatch,
+  PortGroup,
   Protection,
   SessionChange,
   SessionStatus
@@ -20,6 +22,10 @@ export function parseSessionId(value: unknown): string {
 export function parseOutput(value: unknown): OutputBatch {
   const { data, completed } = asRecord(value)
   return { data: Buffer.from(asString(data), 'base64'), completed: asBoolean(completed) }
+}
+
+export function parsePorts(value: unknown): string[] {
+  return asArray(asRecord(value).ports).map(asString)
 }
 
 export function parseChange(value: unknown): SessionChange {
@@ -65,7 +71,12 @@ const endReasons: Record<Exclude<EndReason, 'engineStopped'>, true> = {
   closedByHost: true,
   closedByUser: true,
   connectionLost: true,
-  gaveUp: true
+  gaveUp: true,
+  portNotFound: true,
+  portInUse: true,
+  noPermission: true,
+  settingsRefused: true,
+  deviceRemoved: true
 }
 
 function parseStatus(message: Record<string, unknown>): SessionStatus {
@@ -93,7 +104,10 @@ function parseStatus(message: Record<string, unknown>): SessionStatus {
       return {
         state: message.state,
         protection: parseProtection(message.protection),
-        canBreak: asBoolean(message.canBreak)
+        canBreak: asBoolean(message.canBreak),
+        ...(isThere(message.controlLines) && {
+          controlLines: parseControlLines(message.controlLines)
+        })
       }
     case 'waitingToReconnect':
       return {
@@ -106,7 +120,8 @@ function parseStatus(message: Record<string, unknown>): SessionStatus {
       return {
         state: message.state,
         reason: asEndReason(message.reason),
-        signInMethods: asArray(message.signInMethods).map(asString)
+        signInMethods: asArray(message.signInMethods).map(asString),
+        ...(isThere(message.portGroup) && { portGroup: parsePortGroup(message.portGroup) })
       }
     default:
       throw unexpected()
@@ -124,9 +139,24 @@ function parseProtection(value: unknown): Protection {
     case 'encrypted':
       return { kind, keyExchange: parseKeyExchange(keyExchange) }
     case 'notEncrypted':
+    case 'localSerial':
       return { kind }
     default:
       throw unexpected()
+  }
+}
+
+function parseControlLines(value: unknown): ControlLines {
+  const { dtr, rts } = asRecord(value)
+  return { dtr: asBoolean(dtr), ...(isThere(rts) && { rts: asBoolean(rts) }) }
+}
+
+function parsePortGroup(value: unknown): PortGroup {
+  const { name, isOnlyInSystemFile, hasUser } = asRecord(value)
+  return {
+    name: asString(name),
+    isOnlyInSystemFile: asBoolean(isOnlyInSystemFile),
+    hasUser: asBoolean(hasUser)
   }
 }
 
@@ -148,6 +178,11 @@ function asEndReason(value: unknown): EndReason {
 
 function isEndReason(value: string): value is EndReason {
   return Object.hasOwn(endReasons, value)
+}
+
+/** The engine sends null for what does not apply. */
+function isThere(value: unknown): boolean {
+  return value !== undefined && value !== null
 }
 
 function asRecord(value: unknown): Record<string, unknown> {

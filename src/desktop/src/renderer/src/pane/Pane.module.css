@@ -46,6 +46,12 @@
     }
 }
 
+.help {
+    padding: var(--space-xs) var(--space-sm);
+    border-block-end: var(--border-width) solid var(--color-border);
+    background-color: var(--color-surface-raised);
+}
+
 /* The terminal and what covers it share one cell, so the terminal always has its real size. */
 .content {
     flex: 1;

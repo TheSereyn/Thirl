@@ -20,6 +20,9 @@ public enum AddressProblem
 
     /// <summary>It has a username, where the kind of session knows none.</summary>
     UnexpectedUsername,
+
+    /// <summary>It cannot be the name of a serial port.</summary>
+    InvalidSerialPort,
 }
 
 /// <summary>Where to connect, and as whom.</summary>

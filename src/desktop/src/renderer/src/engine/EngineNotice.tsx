@@ -25,11 +25,17 @@ const failures: Record<EngineFailure, { title: string; advice: string }> = {
   }
 }
 
-export function EngineNotice({ status }: { status: EngineStatus }): React.JSX.Element {
+interface EngineNoticeProps {
+  status: EngineStatus
+  /** Whether a failure interrupts a screen reader. */
+  urgent?: boolean
+}
+
+export function EngineNotice({ status, urgent = true }: EngineNoticeProps): React.JSX.Element {
   if (status.state === 'failed') {
     const { title, advice } = failures[status.reason]
     return (
-      <div className={`stack ${styles.notice}`} role="alert">
+      <div className={`stack ${styles.notice}`} role={urgent ? 'alert' : undefined}>
         <h2 className={styles.title}>{title}</h2>
         <p>{advice}</p>
       </div>

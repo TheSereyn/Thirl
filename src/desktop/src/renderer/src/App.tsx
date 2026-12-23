@@ -6,6 +6,7 @@ import { SettingsNotice } from './settings/SettingsNotice'
 import { useSettings } from './settings/useSettings'
 import { TerminalLook } from './terminal/look'
 import { Announcements } from './workspace/Announcements'
+import { Attention } from './workspace/Attention'
 import { TabPanel } from './workspace/TabPanel'
 import { TabStrip } from './workspace/TabStrip'
 import { useShortcuts } from './workspace/useShortcuts'
@@ -16,7 +17,7 @@ export function App(): React.JSX.Element {
   const { settings, problem, change, dismiss } = useSettings(engine.state)
   const forScreenReader = settings.screenReaderMode
   const [workspace, dispatch] = useReducer(changeWorkspace, emptyWorkspace)
-  const { tabs, current, turn, messages } = workspace
+  const { tabs, current, turn } = workspace
   const strip = useRef<HTMLElement>(null)
   const [isSetting, setIsSetting] = useState(false)
   const isSplit = (tabs.find(({ id }) => id === current)?.panes.length ?? 0) > 1
@@ -31,7 +32,7 @@ export function App(): React.JSX.Element {
     []
   )
 
-  const announcements = <Announcements messages={messages} dispatch={dispatch} />
+  const announcements = <Announcements workspace={workspace} dispatch={dispatch} />
 
   return (
     <div className={styles.app}>
@@ -45,6 +46,9 @@ export function App(): React.JSX.Element {
         >
           New tab
         </button>
+        <div className={styles.attention}>
+          <Attention workspace={workspace} dispatch={dispatch} />
+        </div>
         <button
           className={styles.mode}
           aria-pressed={forScreenReader}
@@ -62,7 +66,7 @@ export function App(): React.JSX.Element {
           onDismiss={() => {
             dismiss()
             // The button has gone, so the focus goes back to the pane.
-            dispatch({ type: 'select', tab: current })
+            dispatch({ type: 'return' })
           }}
         />
       )}
@@ -87,7 +91,7 @@ export function App(): React.JSX.Element {
           onChange={change}
           onClose={() => {
             setIsSetting(false)
-            dispatch({ type: 'select', tab: current })
+            dispatch({ type: 'return' })
           }}
         >
           {problem && <SettingsNotice problem={problem} onDismiss={dismiss} />}

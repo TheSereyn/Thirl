@@ -103,7 +103,10 @@ test('types in two sessions, and recovers both when the engine is killed', async
     ['echo one-$((5 * 5))', 'one-25', 'one-16'],
     ['echo two-$((6 * 6))', 'two-36', 'two-9']
   ] as const) {
-    await expect(page.getByRole('alert')).toContainText('stopped unexpectedly')
+    // Only the one in the hidden tab does not interrupt a screen reader. It has the focus, and so its text is read.
+    const notice = page.getByRole('form', { name: 'Session ended' })
+    await expect(notice).toContainText('stopped unexpectedly')
+    await expect(notice).toBeFocused()
     await reconnect()
     await run(command, output)
     await expect(terminal).toContainText(old)

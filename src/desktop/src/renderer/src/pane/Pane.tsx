@@ -126,6 +126,7 @@ export const Pane = memo(function Pane(props: PaneProps): React.JSX.Element {
               key={view.step}
               reason={problem ?? ''}
               engine={engine}
+              urgent={turn > 0}
               takesFocus={!searching}
               onReconnect={session.reconnect}
             />

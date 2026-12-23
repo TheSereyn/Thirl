@@ -1,5 +1,6 @@
 .app {
     block-size: 100%;
+    container: window / inline-size;
     display: flex;
     flex-direction: column;
 }
@@ -10,6 +11,13 @@
     gap: var(--space-xs);
     padding: var(--space-2xs) var(--space-sm);
     border-block-end: var(--border-width) solid var(--color-border);
+}
+
+/* The tabs get a row of their own where the buttons would leave no room for them. */
+@container window (inline-size < 60rem) {
+    .strip {
+        flex-wrap: wrap;
+    }
 }
 
 /* The tabs share one cell, and only the current one shows. */
@@ -24,13 +32,16 @@
     grid-area: 1 / 1;
 }
 
+/* Takes the room between the tabs and the settings, also when it is empty. */
+.attention {
+    flex: none;
+    align-self: center;
+    margin-inline-end: auto;
+}
+
 .newTab,
 .mode,
 .settings {
     flex: none;
     align-self: center;
-}
-
-.mode {
-    margin-inline-start: auto;
 }

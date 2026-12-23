@@ -241,7 +241,9 @@ test('after an engine crash every session has ended, and offers Reconnect', asyn
   await expect.poll(() => tabs(page)).toEqual(['deploy@web-01, ended', 'deploy@web-02, ended'])
   await page.getByRole('button', { name: 'Reconnect' }).waitFor()
   await page.keyboard.press('Control+Tab')
-  await page.getByRole('alert').getByText('deploy@web-01').waitFor()
+  // A screen reader reads the reason with the notice, because that gets the focus.
+  const notice = page.getByRole('form', { name: 'Session ended', description: /deploy@web-01/ })
+  await expect.poll(() => notice.evaluate((it) => it === document.activeElement)).toBe(true)
   await page.getByRole('button', { name: 'Reconnect' }).waitFor()
 })
 
@@ -287,8 +289,10 @@ test('a screen reader hears where the user goes, and what matters in other tabs'
   await page.keyboard.press('Enter')
   await page.keyboard.press('Control+Tab')
   await change(page, { state: 'awaitingPassword', again: false }, 'session-3')
-  await expect.poll(async () => (await said(page)).at(-1)).toBe('deploy@web-03 needs you.')
-})
+  await expect
+    .poll(async () => (await said(page)).at(-1), { timeout: 5000 })
+    .toBe('deploy@web-03 needs you.')
+}, 15_000)
 
 test('a screen reader gets only the output of the pane in use', async () => {
   const page = await openConnected()

@@ -6,6 +6,8 @@ import { SessionNotice } from './SessionNotice'
 interface EndedNoticeProps {
   reason: string
   engine: EngineStatus
+  /** Not where the user does not work, because many sessions can end together. */
+  urgent: boolean
   /** See SessionNotice. */
   takesFocus: boolean
   onReconnect: () => void
@@ -13,18 +15,18 @@ interface EndedNoticeProps {
 
 /** Says why the session ended, and offers a new one. */
 export function EndedNotice(props: EndedNoticeProps): React.JSX.Element {
-  const { reason, engine, takesFocus, onReconnect } = props
+  const { reason, engine, urgent, takesFocus, onReconnect } = props
 
   return (
     <SessionNotice
       label="Session ended"
       text={reason}
-      urgent
+      urgent={urgent}
       takesFocus={takesFocus}
       onSubmit={onReconnect}
     >
       <PrimaryButton disabled={engine.state !== 'running'}>Reconnect</PrimaryButton>
-      {engine.state === 'failed' && <EngineNotice status={engine} />}
+      {engine.state === 'failed' && <EngineNotice status={engine} urgent={urgent} />}
     </SessionNotice>
   )
 }

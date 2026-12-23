@@ -1,125 +1,62 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useReducer, useRef, useState } from 'react'
 import styles from './App.module.css'
-import { EngineNotice } from './engine/EngineNotice'
 import { useEngineStatus } from './engine/useEngineStatus'
-import { ChangedKeyPrompt } from './session/ChangedKeyPrompt'
-import { EndedNotice } from './session/EndedNotice'
-import { HostKeyPrompt } from './session/HostKeyPrompt'
-import { KeyExchangeBadge } from './session/KeyExchangeBadge'
-import { PasswordPrompt } from './session/PasswordPrompt'
-import { QuestionsPrompt } from './session/QuestionsPrompt'
-import { QuickConnect } from './session/QuickConnect'
-import { UsernamePrompt } from './session/UsernamePrompt'
-import { useSession } from './session/useSession'
-import { describeEnd, describeOpenFailure, describeState } from './session/words'
-import { TerminalView } from './terminal/TerminalView'
+import { Pane } from './pane/Pane'
+import { Announcements } from './workspace/Announcements'
+import { TabStrip } from './workspace/TabStrip'
+import { useShortcuts } from './workspace/useShortcuts'
+import { changeWorkspace, emptyWorkspace } from './workspace/workspace'
 
 export function App(): React.JSX.Element {
   const engine = useEngineStatus()
   const [forScreenReader, setForScreenReader] = useState(false)
-  const screenReaderButton = useRef<HTMLButtonElement>(null)
-  const session = useSession()
-  const { address, status, openFailure, attach, open, answerHostKey, answerPassword, end } = session
+  const [workspace, dispatch] = useReducer(changeWorkspace, emptyWorkspace)
+  const { panes, current, turn, messages } = workspace
+  const strip = useRef<HTMLElement>(null)
+  useShortcuts(dispatch)
 
-  const live = status && status.state !== 'ended'
-  const problem =
-    status?.state === 'ended' ? describeEnd(address, status) : describeOpenFailure(openFailure)
-  const noUsername = openFailure === 'missingUsername'
-  // The output of a session that ended stays readable until the next one starts elsewhere.
-  const isOver = !live && !noUsername && session.hasOutput
-  const showTerminal = status?.state === 'connected' || isOver
-
-  // To this button, because it is always there and does no harm.
-  const leaveTerminal = useCallback(() => screenReaderButton.current?.focus(), [])
+  // To the tab of the pane, from where every other tab and button is near.
+  const leaveTerminal = useCallback(
+    () => strip.current?.querySelector<HTMLElement>('[aria-selected=true]')?.focus(),
+    []
+  )
 
   return (
     <div className={styles.app}>
       <h1 className="visually-hidden">Thirl</h1>
-      <header className={styles.bar}>
-        {live ? (
-          <>
-            <span className={styles.state}>{describeState(address, status)}</span>
-            {status.state === 'connected' && <KeyExchangeBadge keyExchange={status.keyExchange} />}
-            <button onClick={end}>{status.state === 'connected' ? 'End session' : 'Cancel'}</button>
-          </>
-        ) : noUsername ? (
-          <span className={styles.state}>{address}</span>
-        ) : (
-          <QuickConnect
-            ready={engine.state === 'running'}
-            address={address}
-            problem={isOver ? undefined : problem}
-            autoFocus={!isOver}
-            onConnect={open}
-          />
-        )}
+      <header ref={strip} className={styles.strip}>
+        <TabStrip panes={panes} current={current} dispatch={dispatch} />
         <button
-          ref={screenReaderButton}
+          className={styles.newTab}
+          title="Ctrl+Shift+T"
+          onClick={() => dispatch({ type: 'open' })}
+        >
+          New tab
+        </button>
+        <button
+          className={styles.mode}
           aria-pressed={forScreenReader}
           onClick={() => setForScreenReader(!forScreenReader)}
         >
           Screen reader mode
         </button>
-        <span className="visually-hidden" role="status">
-          {live && describeState(address, status)}
-        </span>
       </header>
-      {isOver && (
-        <EndedNotice
-          key={session.step}
-          reason={problem ?? ''}
-          engine={engine}
-          onReconnect={session.reconnect}
-        />
-      )}
-      <main className={styles.content}>
-        <TerminalView
-          hidden={!showTerminal}
-          active={status?.state === 'connected'}
-          forScreenReader={forScreenReader}
-          onScreen={attach}
-          onLeave={leaveTerminal}
-        />
-        {noUsername && (
-          <UsernamePrompt
-            address={address}
-            onAnswer={session.openAs}
-            onCancel={session.backToAddress}
+      <main className={styles.panes}>
+        {panes.map((pane) => (
+          <Pane
+            key={pane.id}
+            id={pane.id}
+            view={pane.view}
+            closing={pane.closing}
+            turn={pane.id === current ? turn : 0}
+            engine={engine}
+            forScreenReader={forScreenReader}
+            dispatch={dispatch}
+            onLeave={leaveTerminal}
           />
-        )}
-        {!live && !isOver && !noUsername && <EngineNotice status={engine} />}
-        {status?.state === 'awaitingHostKey' && (
-          <HostKeyPrompt address={address} hostKey={status.hostKey} onAnswer={answerHostKey} />
-        )}
-        {status?.state === 'hostKeyChanged' && (
-          <ChangedKeyPrompt
-            address={address}
-            hostKey={status.hostKey}
-            trustedKeys={status.trustedKeys}
-            onAnswer={answerHostKey}
-          />
-        )}
-        {status?.state === 'awaitingPassword' && (
-          <PasswordPrompt
-            key={session.step}
-            address={address}
-            again={status.again}
-            onAnswer={answerPassword}
-            onCancel={end}
-          />
-        )}
-        {status?.state === 'awaitingAnswers' && (
-          <QuestionsPrompt
-            key={session.step}
-            address={address}
-            instruction={status.instruction}
-            questions={status.questions}
-            again={status.again}
-            onAnswer={session.answerQuestions}
-            onCancel={end}
-          />
-        )}
+        ))}
       </main>
+      <Announcements messages={messages} dispatch={dispatch} />
     </div>
   )
 }

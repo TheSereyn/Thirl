@@ -2,6 +2,7 @@ import { FitAddon } from '@xterm/addon-fit'
 import { WebglAddon } from '@xterm/addon-webgl'
 import { Terminal, type IBuffer } from '@xterm/xterm'
 import { characterWidths } from './characterWidths'
+import { letterOf } from './keys'
 import type { TerminalSize } from '../../../shared/session'
 
 /** Ends an escape sequence that was cut off. */
@@ -63,7 +64,10 @@ export function openScreen(container: HTMLElement, onLeave: () => void): Screen 
   drawWithWebgl(terminal)
   fit.fit()
 
-  const observer = new ResizeObserver(() => fit.fit())
+  // A pane that does not show has no size. Its terminal keeps the one it had.
+  const observer = new ResizeObserver(() => {
+    if (container.clientWidth > 0) fit.fit()
+  })
   observer.observe(container)
 
   return {
@@ -160,11 +164,6 @@ function handleKeys(terminal: Terminal, onLeave: () => void, hasShell: () => boo
     const isPaste = ctrlKey ? shiftKey && letter === 'v' : shiftKey && code === 'Insert'
     return !isPaste
   })
-}
-
-/** The letter on the key in the user's layout. For a layout without Latin letters, the one on a US keyboard. */
-function letterOf({ key, code }: KeyboardEvent): string {
-  return /^[ -~]$/.test(key) ? key.toLowerCase() : code.replace(/^Key/, '').toLowerCase()
 }
 
 /** Cleans what the user pastes, before xterm.js sends it. */

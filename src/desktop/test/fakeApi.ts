@@ -8,16 +8,18 @@ export interface Fake {
   status: EngineStatus
   /** Tells the page that the engine's status changed. */
   changeStatus: (status: EngineStatus) => void
-  /** The answer to sessions.open(). */
-  opened: Result<string>
+  /** Makes sessions.open() refuse with this code. Otherwise each session gets an id: session-1, session-2 and so on. */
+  refusal: number | undefined
   /** The answer to sessions.open() waits for this. */
   beforeOpened: Promise<void>
-  /** Tells the page that the session it opened last has changed. */
-  changeSession: (status: SessionStatus) => void
-  /** Lets the host print, as text or as bytes. */
-  print: (output: string | number[]) => void
-  /** Ends the output, as when the shell has gone. */
-  endOutput: () => void
+  /** Tells the page that a session has changed. Without an id, it is the one that the page opened last. */
+  changeSession: (status: SessionStatus, id?: string) => void
+  /** Lets a host print, as text or as bytes. */
+  print: (output: string | number[], id?: string) => void
+  /** Ends the output of a session, as when the shell has gone. */
+  endOutput: (id?: string) => void
+  /** How many batches of a session's output the page has not asked for yet. */
+  unread: (id: string) => number
   /** Every call about sessions, in order, with what the page sent. Bytes become text. */
   calls: unknown[][]
 }
@@ -32,12 +34,18 @@ declare global {
 export function installFakeApi(): void {
   const statusListeners = new Set<(status: EngineStatus) => void>()
   const changeListeners = new Set<(change: SessionChange) => void>()
-  const output: OutputBatch[] = []
-  let wakeReader = (): void => {}
+  const outputs = new Map<string, { batches: OutputBatch[]; wakeReader: () => void }>()
+  let opened = 0
+  const last = (): string => `session-${opened}`
 
-  const push = (batch: OutputBatch): void => {
-    output.push(batch)
-    wakeReader()
+  const outputOf = (id: string): { batches: OutputBatch[]; wakeReader: () => void } => {
+    const output = outputs.get(id) ?? { batches: [], wakeReader: () => {} }
+    outputs.set(id, output)
+    return output
+  }
+  const push = (id: string, batch: OutputBatch): void => {
+    outputOf(id).batches.push(batch)
+    outputOf(id).wakeReader()
   }
 
   const fake: Fake = {
@@ -46,17 +54,17 @@ export function installFakeApi(): void {
       fake.status = status
       statusListeners.forEach((listener) => listener(status))
     },
-    opened: { ok: true, value: 'session-1' },
+    refusal: undefined,
     beforeOpened: Promise.resolve(),
-    changeSession: (status) => {
-      const sessionId = fake.opened.ok ? fake.opened.value : ''
+    changeSession: (status, sessionId = last()) => {
       changeListeners.forEach((listener) => listener({ sessionId, status }))
     },
-    print: (text) => {
+    print: (text, id = last()) => {
       const data = typeof text === 'string' ? new TextEncoder().encode(text) : new Uint8Array(text)
-      push({ data, completed: false })
+      push(id, { data, completed: false })
     },
-    endOutput: () => push({ data: new Uint8Array(), completed: true }),
+    endOutput: (id = last()) => push(id, { data: new Uint8Array(), completed: true }),
+    unread: (id) => outputOf(id).batches.length,
     calls: []
   }
 
@@ -76,19 +84,23 @@ export function installFakeApi(): void {
     sessions: {
       open: async (address, size) => {
         fake.calls.push(['open', address, size])
+        const id = fake.refusal === undefined ? `session-${++opened}` : ''
         await fake.beforeOpened
-        return fake.opened
+        return fake.refusal === undefined
+          ? { ok: true, value: id }
+          : { ok: false, code: fake.refusal }
       },
       answerHostKey: (id, answer) => record('answerHostKey', id, answer),
       answerPassword: (id, password) => record('answerPassword', id, password),
       answerQuestions: (id, answers) => record('answerQuestions', id, answers),
       write: (id, data) => record('write', id, new TextDecoder().decode(data)),
       resize: (id, size) => record('resize', id, size),
-      readOutput: async () => {
-        while (output.length === 0) {
-          await new Promise<void>((resolve) => (wakeReader = resolve))
+      readOutput: async (id) => {
+        const output = outputOf(id)
+        while (output.batches.length === 0) {
+          await new Promise<void>((resolve) => (output.wakeReader = resolve))
         }
-        return { ok: true, value: output.shift()! }
+        return { ok: true, value: output.batches.shift()! }
       },
       close: (id) => record('close', id),
       onChange: (callback) => {

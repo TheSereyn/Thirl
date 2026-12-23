@@ -31,6 +31,8 @@
     --focus-width: 2px;
     --radius-sm: 0.25rem;
     --radius-md: 0.5rem;
+    --radius-full: 50%;
+    --size-mark: 0.625rem;
     --field-width: 16rem;
     --measure: 34rem;
 }

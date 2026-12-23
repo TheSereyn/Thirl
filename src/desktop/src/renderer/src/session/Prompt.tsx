@@ -1,4 +1,5 @@
-import { useId, useLayoutEffect, useRef } from 'react'
+import { useId, useRef, type RefObject } from 'react'
+import { usePaneFocus } from '../pane/paneFocus'
 import styles from './Prompt.module.css'
 
 interface PromptProps {
@@ -8,23 +9,22 @@ interface PromptProps {
   actions: React.ReactNode
   /** Interrupts a screen reader, for what must not be missed. */
   urgent?: boolean
+  /** The field to start in. */
+  field?: RefObject<HTMLInputElement | null>
   onCancel: () => void
   onSubmit: () => void
 }
 
 /**
  * A question that takes the place of the terminal. It takes the focus, so that a screen reader reads
- * it, unless a field in it does. Enter then answers nothing by accident.
+ * it, unless it has a field to start in. Enter then answers nothing by accident.
  */
 export function Prompt(props: PromptProps): React.JSX.Element {
-  const { title, children, actions, urgent, onCancel, onSubmit } = props
+  const { title, children, actions, urgent, field, onCancel, onSubmit } = props
   const id = useId()
   const dialog = useRef<HTMLFormElement>(null)
 
-  // Before the page handles another key. A plain effect runs later, and a Tab in between is lost.
-  useLayoutEffect(() => {
-    if (!dialog.current?.contains(document.activeElement)) dialog.current?.focus()
-  }, [])
+  usePaneFocus(field ?? dialog)
 
   return (
     <form

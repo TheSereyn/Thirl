@@ -9,15 +9,11 @@ import {
   keyExchange,
   openConnected,
   openReady,
-  rows
+  print,
+  rows,
+  TERMINAL
 } from '../../../../test/session'
 import type { SessionStatus } from '../../../shared/session'
-
-const TERMINAL = 'Terminal. Press Ctrl+F6 to leave it.'
-
-function print(page: Page, output: string): Promise<void> {
-  return page.evaluate((output) => window.fake.print(output), output)
-}
 
 /** Everything that the terminal sent to the host. */
 async function sent(page: Page): Promise<string> {
@@ -295,11 +291,12 @@ test('Ctrl+F6 leaves the terminal, and Tab stays with the host', async () => {
   await page.keyboard.press('Control+F6')
 
   const focused = page.locator(':focus')
-  expect(await focused.innerText()).toBe('Screen reader mode')
+  expect(await focused.getAttribute('role')).toBe('tab')
   // And from there as everywhere else.
-  await page.keyboard.press('Shift+Tab')
-  expect(await focused.innerText()).toBe('End session')
-  await page.keyboard.press('Tab')
+  for (const name of ['New tab', 'Screen reader mode', 'End session']) {
+    await page.keyboard.press('Tab')
+    expect(await focused.innerText()).toBe(name)
+  }
   await page.keyboard.press('Tab')
   await expectFocus(page, TERMINAL)
   expect(await sent(page)).toBe('\t')
@@ -312,7 +309,6 @@ test('screen reader mode offers what is printed as text', async () => {
   expect(await mode.getAttribute('aria-pressed')).toBe('false')
   expect(await text.count()).toBe(0)
 
-  await page.keyboard.press('Control+F6')
   await mode.press('Enter')
   await print(page, 'hello')
 
@@ -368,8 +364,8 @@ test.each([1100, 760, 700, 640, 560, 480])(
       await page.evaluate((value) => (document.body.style.letterSpacing = value), letterSpacing)
       await page.setViewportSize({ width, height: 420 })
 
-      const bar = await page.locator('header').boundingBox()
-      expect(bar?.height).toBeLessThan(420 / 2)
+      const terminal = await page.getByTestId('terminal').boundingBox()
+      expect(terminal?.height).toBeGreaterThan(420 / 2)
     }
   }
 )

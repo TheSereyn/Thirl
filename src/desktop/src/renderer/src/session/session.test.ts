@@ -17,7 +17,7 @@ import type { SessionStatus } from '../../../shared/session'
 /** Makes the engine refuse the next address. */
 function refuseNext(page: Page, code: number): Promise<void> {
   return page.evaluate((code) => {
-    window.fake.opened = { ok: false, code }
+    window.fake.refusal = code
   }, code)
 }
 
@@ -177,7 +177,7 @@ test('sends the password from a masked field, and does not keep it', async () =>
     .poll(() => calls(page, 'answerPassword'))
     .toEqual([['answerPassword', 'session-1', 's3cret']])
   await change(page, { state: 'connecting' })
-  await page.getByRole('status').getByText('Connecting').waitFor()
+  await page.getByRole('status').getByText('Connecting').last().waitFor()
   expect(await page.evaluate(() => document.documentElement.outerHTML)).not.toContain('s3cret')
   expect(await page.locator('input[type=password]').count()).toBe(0)
 
@@ -450,7 +450,7 @@ test('asks for a missing username, and keeps the address', async () => {
 
   await page.getByRole('dialog', { name: 'Who signs in?' }).waitFor()
   await expectFocus(page, 'Username on [::1]:2222')
-  await page.evaluate(() => (window.fake.opened = { ok: true, value: 'session-1' }))
+  await page.evaluate(() => (window.fake.refusal = undefined))
   await page.keyboard.type('deploy')
   await page.keyboard.press('Enter')
 

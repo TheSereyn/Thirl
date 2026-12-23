@@ -1,9 +1,10 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useRef } from 'react'
 import type { HostKeyAnswer } from '../../../shared/session'
 import type { Screen } from '../terminal/screen'
-import { SessionRunner, type SessionView } from './sessionRunner'
+import { SessionRunner } from './sessionRunner'
+import type { SessionView } from './sessionView'
 
-interface SessionControl extends SessionView {
+interface SessionControl {
   /** Gives the session its terminal, or takes it away. */
   attach: (screen: Screen | null) => void
   open: (address: string) => void
@@ -19,33 +20,37 @@ interface SessionControl extends SessionView {
   end: () => void
 }
 
-export function useSession(): SessionControl {
+/** @param onView Gets what the pane has to show, made from what it showed last. */
+export function useSession(
+  onView: (change: (last: SessionView) => SessionView) => void
+): SessionControl {
   const runner = useRef<SessionRunner>(null)
-  const [view, setView] = useState<SessionView>({ address: '' })
 
-  const run = useCallback((action: (runner: SessionRunner) => Promise<void>): void => {
-    if (!runner.current) return
-    action(runner.current).catch((error) => {
-      console.error('The session could not be reached:', error)
-      setView((last) => ({ ...last, status: undefined, openFailure: 'unavailable' }))
-    })
-  }, [])
+  const run = useCallback(
+    (action: (runner: SessionRunner) => Promise<void>): void => {
+      if (!runner.current) return
+      action(runner.current).catch((error) => {
+        console.error('The session could not be reached:', error)
+        onView((last) => ({ ...last, status: undefined, openFailure: 'unavailable' }))
+      })
+    },
+    [onView]
+  )
 
   const attach = useCallback(
     (screen: Screen | null) => {
       run((current) => current.dispose())
-      runner.current = screen && new SessionRunner(screen, setView)
+      runner.current = screen && new SessionRunner(screen, (view) => onView(() => view))
     },
-    [run]
+    [run, onView]
   )
 
   return {
-    ...view,
     attach,
     open: (address) => run((current) => current.open(address)),
     reconnect: () => run((current) => current.reconnect()),
     openAs: (username) => run((current) => current.openAs(username)),
-    backToAddress: () => setView(({ address }) => ({ address })),
+    backToAddress: () => onView(({ address }) => ({ address })),
     answerHostKey: (answer) => run((current) => current.answerHostKey(answer)),
     answerPassword: (password) => run((current) => current.answerPassword(password)),
     answerQuestions: (answers) => run((current) => current.answerQuestions(answers)),

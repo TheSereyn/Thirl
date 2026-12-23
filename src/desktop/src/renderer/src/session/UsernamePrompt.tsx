@@ -17,6 +17,7 @@ export function UsernamePrompt(props: UsernamePromptProps): React.JSX.Element {
   return (
     <Prompt
       title="Who signs in?"
+      field={field}
       actions={
         <>
           <PrimaryButton>Connect</PrimaryButton>
@@ -30,14 +31,7 @@ export function UsernamePrompt(props: UsernamePromptProps): React.JSX.Element {
     >
       <label className="stack">
         <span>Username on {address}</span>
-        <input
-          ref={field}
-          required
-          autoCapitalize="off"
-          autoComplete="off"
-          autoFocus
-          spellCheck={false}
-        />
+        <input ref={field} required autoCapitalize="off" autoComplete="off" spellCheck={false} />
       </label>
     </Prompt>
   )

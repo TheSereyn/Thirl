@@ -25,6 +25,7 @@ export function PasswordPrompt(props: PasswordPromptProps): React.JSX.Element {
   return (
     <Prompt
       title="Sign in"
+      field={field}
       actions={
         <>
           <PrimaryButton>Sign in</PrimaryButton>
@@ -39,7 +40,7 @@ export function PasswordPrompt(props: PasswordPromptProps): React.JSX.Element {
       {again && <p role="alert">The host did not accept that password. Try again.</p>}
       <label className="stack">
         <span>Password for {address}</span>
-        <input ref={field} type="password" autoComplete="off" autoFocus />
+        <input ref={field} type="password" autoComplete="off" />
       </label>
     </Prompt>
   )

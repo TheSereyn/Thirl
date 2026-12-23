@@ -1,5 +1,5 @@
 import type { EndReason, SessionStatus } from '../../../shared/session'
-import type { SessionView } from './sessionRunner'
+import { progressOf, type Progress, type SessionView } from './sessionView'
 
 /** The words for what the engine and the session report. */
 
@@ -38,6 +38,24 @@ export function describeState(address: string, status: SessionStatus): string | 
     case 'ended':
       return undefined
   }
+}
+
+/** What a tab is called. Only what the user typed, because a host may not rename it. */
+export function nameOf(address: string): string {
+  return address || 'New tab'
+}
+
+const progressNames: Record<Progress, string> = {
+  notConnected: 'not connected',
+  connecting: 'connecting',
+  needsUser: 'needs you',
+  connected: 'connected',
+  ended: 'ended'
+}
+
+/** The name and state of a session in a few words, for its tab. */
+export function describeTab(view: SessionView): string {
+  return `${nameOf(view.address)}, ${progressNames[progressOf(view)]}`
 }
 
 export function describeEnd(

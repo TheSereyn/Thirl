@@ -2,6 +2,7 @@ import { useId, useLayoutEffect, useRef } from 'react'
 import type { PasteProgress } from '../../../shared/session'
 import styles from './PasteNotice.module.css'
 import { PasteWaitField } from './PasteWaitField'
+import { countLines } from './words'
 
 interface PasteNoticeProps {
   progress: PasteProgress
@@ -34,11 +35,40 @@ export function PasteNotice(props: PasteNoticeProps): React.JSX.Element {
   return (
     <div ref={notice} className={`cluster ${styles.notice}`} role="group" aria-label="Paste">
       <span id={textId} className={styles.text}>
-        Pasting: {sent} of {lines} lines sent
+        Pasting: {sent} of {countLines(lines)} sent
       </span>
       <progress className={styles.progress} aria-labelledby={textId} value={sent} max={lines} />
       <button onClick={onStop}>Stop the paste</button>
-      <PasteWaitField milliseconds={wait} onChange={onWait} />
+      <PasteWaitForm wait={wait} onWait={onWait} />
     </div>
+  )
+}
+
+/** Changes the wait once the user has typed it, because the paste goes on meanwhile. */
+function PasteWaitForm({
+  wait,
+  onWait
+}: Pick<PasteNoticeProps, 'wait' | 'onWait'>): React.JSX.Element {
+  const typed = useRef(wait)
+
+  function apply(): void {
+    if (typed.current !== wait) onWait(typed.current)
+  }
+
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault()
+        apply()
+      }}
+      onBlur={(event) => {
+        if (event.currentTarget.checkValidity()) apply()
+      }}
+    >
+      <PasteWaitField
+        milliseconds={wait}
+        onChange={(milliseconds) => (typed.current = milliseconds)}
+      />
+    </form>
   )
 }

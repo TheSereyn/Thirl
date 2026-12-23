@@ -190,10 +190,13 @@ export class SessionRunner {
     const { write, paste, resize } = window.api.sessions
     const isSerial = this.#destination.kind === 'serial'
     const stopInput = this.#screen.onInput((input, isPaste) => {
-      const send = isSerial && isPaste ? paste : write
+      const isPaced = isSerial && isPaste
+      const send = isPaced ? paste : write
       // In pieces, because the engine refuses a message that is too long.
-      for (let start = 0; start < input.length; start += maxWrite) {
-        void send(session.id, input.subarray(start, start + maxWrite))
+      for (let start = 0; start < input.length;) {
+        const end = isPaced ? endOfLines(input, start) : start + maxWrite
+        void send(session.id, input.subarray(start, end))
+        start = end
       }
     })
     const stopResize = this.#screen.onResize((size) => void resize(session.id, size))
@@ -249,6 +252,15 @@ export class SessionRunner {
       step: ++this.#step
     })
   }
+}
+
+/** Where to cut a paste, so that no line and no mark at its end is in two pieces. */
+function endOfLines(input: Uint8Array, start: number): number {
+  const longest = start + maxWrite
+  if (input.length <= longest) return input.length
+  // The terminal pastes every end of a line as a carriage return.
+  const end = input.lastIndexOf(0x0d, longest - 1) + 1
+  return end > start ? end : longest
 }
 
 function openFailureOf(code: number): OpenFailure {

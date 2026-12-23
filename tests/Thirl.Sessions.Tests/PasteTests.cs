@@ -127,6 +127,28 @@ public sealed class PasteTests : SessionScenario
     }
 
     [Test]
+    public async Task Stop_InsideTheMarks_WhileTheDeviceTakesNothing_EndsThePasteAtOnce(CancellationToken cancellationToken)
+    {
+        Device.Take = stop => Task.Delay(Timeout.Infinite, stop);
+        var room = new TaskCompletionSource();
+        var paste = Paste("\e[200~one\rtwo\r\e[201~");
+        await ExpectAsync("\e[200~one\r", cancellationToken);
+        Time.PassExactly(TimeSpan.FromMilliseconds(250));
+        Device.TakeTyping = room.Task;
+
+        await Session.StopPasteAsync();
+
+        // The last mark waits for the device, as typing does. The user does not look at a paste meanwhile.
+        await ExpectAsync("\e[201~", cancellationToken);
+        await Assert.That(Progress).IsEquivalentTo([new PasteProgress(0, 2), null]);
+        var typing = Type("abc", cancellationToken);
+        await Assert.That(Device.Written.Count).IsEqualTo(0);
+        room.SetResult();
+        await ExpectAsync("abc", cancellationToken);
+        await Task.WhenAll(paste, typing);
+    }
+
+    [Test]
     public async Task TheWait_CanChangeMeanwhile_AndBeNothing(CancellationToken cancellationToken)
     {
         var paste = Paste("one\rtwo\rthree\rfour\r");
@@ -148,12 +170,12 @@ public sealed class PasteTests : SessionScenario
     [Test]
     public async Task APortThatGoesHalfway_FailsThePaste_AndEndsItsProgress(CancellationToken cancellationToken)
     {
+        Session.SetPasteWait(TimeSpan.FromMilliseconds(300));
         var paste = Paste("one\rtwo\rthree\r");
         await ExpectAsync("one\r", cancellationToken);
-        await Time.UntilWaitingAsync(_wait, cancellationToken);
+        await Time.UntilWaitingAsync(TimeSpan.FromMilliseconds(300), cancellationToken);
         Device.Take = _ => throw new WrongStateException("The port did not take it.");
-        Session.SetPasteWait(TimeSpan.Zero);
-        Time.PassExactly(TimeSpan.FromMilliseconds(250));
+        Time.PassExactly(TimeSpan.FromMilliseconds(300));
 
         await Assert.That(() => paste).Throws<WrongStateException>();
 

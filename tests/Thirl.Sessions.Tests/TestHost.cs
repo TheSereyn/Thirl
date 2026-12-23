@@ -102,10 +102,18 @@ internal class TestShell : IShell
     /// <summary>What was sent and the test did not look at yet.</summary>
     public ChannelReader<string> Written => _written.Reader;
 
+    /// <summary>When the device has taken what was typed. At once by default.</summary>
+    public Task TakeTyping { get; set; } = Task.CompletedTask;
+
     public Task WriteAsync(ReadOnlyMemory<byte> input, CancellationToken cancellationToken)
     {
+        Write(input);
+        return TakeTyping.WaitAsync(cancellationToken);
+    }
+
+    protected void Write(ReadOnlyMemory<byte> input)
+    {
         _written.Writer.TryWrite(System.Text.Encoding.UTF8.GetString(input.Span));
-        return Task.CompletedTask;
     }
 
     public Task SendBreakAsync(CancellationToken cancellationToken)
@@ -185,7 +193,7 @@ internal sealed class TestSerialShell(ControlLines? lines) : TestShell, ISerialS
 
     public async Task SendOutAsync(ReadOnlyMemory<byte> input, CancellationToken cancellationToken)
     {
-        await WriteAsync(input, cancellationToken);
+        Write(input);
         await Take(cancellationToken);
     }
 

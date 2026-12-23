@@ -8,7 +8,7 @@ import type {
 import type { Screen } from '../terminal/screen'
 import { SessionRunner } from './sessionRunner'
 import { destinationOf, type SessionView } from './sessionView'
-import { describePasteEnd } from './words'
+import { countLines, describePasteEnd } from './words'
 
 interface SessionControl {
   /** Gives the session its terminal, or takes it away. */
@@ -62,12 +62,17 @@ export function useSession(
       run((current) => current.dispose())
       let last: PasteProgress | undefined
       const onPaste = (progress: PasteProgress | undefined): void => {
-        if (progress && !last) say(`Pasting ${progress.lines} lines.`)
+        if (progress && !last) say(`Pasting ${countLines(progress.lines)}.`)
         if (!progress && last) say(describePasteEnd(last))
         last = progress
         onView((view) => ({ ...view, paste: progress }))
       }
-      runner.current = screen && new SessionRunner(screen, (view) => onView(() => view), onPaste)
+      const onStatus = (view: SessionView): void => {
+        // It takes the paste with it, also when nobody is left to tell of the end.
+        last = undefined
+        onView(() => view)
+      }
+      runner.current = screen && new SessionRunner(screen, onStatus, onPaste)
     },
     [run, onView, say]
   )

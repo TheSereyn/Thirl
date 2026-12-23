@@ -72,7 +72,10 @@ internal sealed class PacedShell : IShell
         }
     }
 
-    /// <summary>Sends pasted text after all that was typed or pasted before. Completes when it was sent or stopped.</summary>
+    /// <summary>
+    /// Sends pasted text after all that was typed or pasted before. Completes when it was sent or stopped. Only
+    /// <see cref="StopPasteAsync"/> stops it, so it takes no token.
+    /// </summary>
     /// <exception cref="WrongStateException">The port has gone.</exception>
     public Task PasteAsync(ReadOnlyMemory<byte> text)
     {
@@ -87,7 +90,7 @@ internal sealed class PacedShell : IShell
 
             _lines += lines;
             var stop = _stop.Token;
-            return _last = AfterAsync(_last, () => SendAsync(text, stop));
+            return _last = AfterAsync(_last, () => SendPasteAsync(text, stop));
         }
     }
 
@@ -142,42 +145,49 @@ internal sealed class PacedShell : IShell
         await send();
     }
 
-    private async Task SendAsync(ReadOnlyMemory<byte> text, CancellationToken stop)
+    private async Task SendPasteAsync(ReadOnlyMemory<byte> text, CancellationToken stop)
     {
         try
         {
-            foreach (var line in PastedText.Lines(text))
-            {
-                stop.ThrowIfCancellationRequested();
-                _isInsideMarks |= PastedText.HasStart(line);
-                await _shell.SendOutAsync(line, stop);
-                _isInsideMarks &= !PastedText.HasEnd(line);
-                if (PastedText.IsText(line))
-                {
-                    lock (_lock)
-                    {
-                        _sent++;
-                    }
-                }
-
-                if (PastedText.EndsLine(line))
-                {
-                    await Task.Delay(CurrentWait(), _time, stop);
-                }
-            }
+            await SendLinesAsync(text, stop);
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested)
         {
-            if (_isInsideMarks)
-            {
-                // Otherwise the device takes all that the user types from now on for pasted text.
-                _isInsideMarks = false;
-                await _shell.WriteAsync(PastedText.End, CancellationToken.None);
-            }
+            // What follows can wait for the device, and is not part of the paste for the user.
         }
         finally
         {
             EndPaste();
+        }
+
+        if (_isInsideMarks && stop.IsCancellationRequested)
+        {
+            // Otherwise the device takes all that the user types from now on for pasted text.
+            _isInsideMarks = false;
+            await _shell.WriteAsync(PastedText.End, CancellationToken.None);
+        }
+    }
+
+    private async Task SendLinesAsync(ReadOnlyMemory<byte> text, CancellationToken stop)
+    {
+        foreach (var line in PastedText.Lines(text))
+        {
+            stop.ThrowIfCancellationRequested();
+            _isInsideMarks |= PastedText.HasStart(line);
+            await _shell.SendOutAsync(line, stop);
+            _isInsideMarks &= !PastedText.HasEnd(line);
+            if (PastedText.IsText(line))
+            {
+                lock (_lock)
+                {
+                    _sent++;
+                }
+            }
+
+            if (PastedText.EndsLine(line))
+            {
+                await Task.Delay(CurrentWait(), _time, stop);
+            }
         }
     }
 

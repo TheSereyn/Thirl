@@ -153,11 +153,15 @@ export const flowControlNames: Record<LineSettings['flowControl'], string> = {
   xonXoff: 'XON/XOFF'
 }
 
+export function countLines(lines: number): string {
+  return lines === 1 ? '1 line' : `${lines} lines`
+}
+
 /** How a paste ended, from the last that was known of it. */
 export function describePasteEnd({ sent, lines }: PasteProgress): string {
   return sent < lines
-    ? `The paste stopped after ${sent} of ${lines} lines.`
-    : `Pasted ${lines} lines.`
+    ? `The paste stopped after ${sent} of ${countLines(lines)}.`
+    : `Pasted ${countLines(lines)}.`
 }
 
 /** How a line is used, in the short way that manuals write it, such as 9600 8N1. */

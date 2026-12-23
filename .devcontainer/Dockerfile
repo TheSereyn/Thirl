@@ -13,3 +13,7 @@ ENV DOTNET_VERSION= ASPNET_VERSION= DOTNET_SDK_VERSION=
 # The Claude Code config volume mounts here. Creating the folder first gives the
 # new volume vscode's ownership instead of root's.
 RUN mkdir -p /home/vscode/.claude && chown vscode:vscode /home/vscode/.claude
+# The tests start a real OpenSSH server (tests/openssh-server). Nothing starts it with the container.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends openssh-server \
+    && rm -rf /var/lib/apt/lists/*

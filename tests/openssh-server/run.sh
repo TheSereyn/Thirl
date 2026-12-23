@@ -98,7 +98,9 @@ fi
   echo "UsePAM no"
   echo "PrintMotd no"
   echo "StrictModes no"
-  echo "MaxStartups 100"
+  # The tests open many connections at once. In full, because "MaxStartups 100" alone leaves the default in
+  # place, which drops connections at random from the tenth that has not signed in.
+  echo "MaxStartups 1000:100:1000"
   # The tests drop many connections before signing in, all from one address.
   echo "PerSourcePenalties no"
 } >"$folder/sshd_config"

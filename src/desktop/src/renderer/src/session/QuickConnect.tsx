@@ -1,5 +1,6 @@
 import { PrimaryButton } from '../controls/PrimaryButton'
-import { useLayoutEffect, useRef } from 'react'
+import { useId, useRef } from 'react'
+import { usePaneFocus } from '../pane/paneFocus'
 import styles from './QuickConnect.module.css'
 
 interface QuickConnectProps {
@@ -17,12 +18,10 @@ interface QuickConnectProps {
 export function QuickConnect(props: QuickConnectProps): React.JSX.Element {
   const { ready, address, problem, autoFocus, onConnect } = props
   const field = useRef<HTMLInputElement>(null)
+  const problemId = useId()
 
   // On the first view, and whenever there is something to correct or connect again.
-  // Before the page handles another key, as in Prompt.
-  useLayoutEffect(() => {
-    if (autoFocus) field.current?.select()
-  }, [autoFocus, problem])
+  usePaneFocus(field, problem, autoFocus)
 
   return (
     <form
@@ -38,7 +37,7 @@ export function QuickConnect(props: QuickConnectProps): React.JSX.Element {
         aria-label="Address"
         defaultValue={address}
         aria-invalid={problem !== undefined}
-        aria-describedby={problem ? 'address-problem' : undefined}
+        aria-describedby={problem ? problemId : undefined}
         placeholder="Connect to user@host"
         required
         autoCapitalize="off"
@@ -47,7 +46,7 @@ export function QuickConnect(props: QuickConnectProps): React.JSX.Element {
       />
       <PrimaryButton disabled={!ready}>Connect</PrimaryButton>
       {problem && (
-        <p id="address-problem" className={styles.problem} role="alert">
+        <p id={problemId} className={styles.problem} role="alert">
           {problem}
         </p>
       )}

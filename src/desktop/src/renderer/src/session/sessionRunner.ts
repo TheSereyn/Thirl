@@ -110,8 +110,8 @@ export class SessionRunner {
   }
 
   async dispose(): Promise<void> {
-    this.#current?.stopTyping?.()
-    await this.end()
+    this.#endOnceOpen = this.#opening
+    if (this.#current) this.#release(this.#current)
   }
 
   #onStatus(session: Current, status: SessionStatus): void {

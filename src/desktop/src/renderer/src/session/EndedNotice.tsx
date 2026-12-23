@@ -1,7 +1,8 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useRef } from 'react'
 import type { EngineStatus } from '../../../shared/engineStatus'
 import { PrimaryButton } from '../controls/PrimaryButton'
 import { EngineNotice } from '../engine/EngineNotice'
+import { usePaneFocus } from '../pane/paneFocus'
 import styles from './EndedNotice.module.css'
 
 interface EndedNoticeProps {
@@ -18,8 +19,7 @@ export function EndedNotice(props: EndedNoticeProps): React.JSX.Element {
   const { reason, engine, onReconnect } = props
   const notice = useRef<HTMLFormElement>(null)
 
-  // Before the page handles another key, as in Prompt.
-  useLayoutEffect(() => notice.current?.focus(), [])
+  usePaneFocus(notice)
 
   return (
     <form

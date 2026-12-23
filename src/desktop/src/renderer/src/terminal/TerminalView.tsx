@@ -1,12 +1,15 @@
 import '@xterm/xterm/css/xterm.css'
 
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { useEffect, useRef } from 'react'
+import { usePaneFocus } from '../pane/paneFocus'
 import { openScreen, type Screen } from './screen'
 import styles from './TerminalView.module.css'
 
 interface TerminalViewProps {
   /** Hidden, it keeps its size and its output. */
   hidden: boolean
+  /** A question lies over it. */
+  covered: boolean
   /** It has a shell, so it gets the keys. */
   active: boolean
   /** Lets a screen reader read what is printed. Drawing is slower then. */
@@ -18,7 +21,7 @@ interface TerminalViewProps {
 }
 
 export function TerminalView(props: TerminalViewProps): React.JSX.Element {
-  const { hidden, active, forScreenReader, onScreen, onLeave } = props
+  const { hidden, covered, active, forScreenReader, onScreen, onLeave } = props
   const container = useRef<HTMLDivElement>(null)
   const screen = useRef<Screen>(null)
 
@@ -36,13 +39,10 @@ export function TerminalView(props: TerminalViewProps): React.JSX.Element {
 
   useEffect(() => screen.current?.setForScreenReader(forScreenReader), [forScreenReader])
 
-  // Before the page handles another key, so that nothing typed is lost.
-  useLayoutEffect(() => {
-    if (active) screen.current?.focus()
-  }, [active])
+  usePaneFocus(screen, undefined, active && !covered)
 
   return (
-    <div className={styles.frame} data-hidden={hidden} inert={hidden}>
+    <div className={styles.frame} data-hidden={hidden} inert={hidden || covered}>
       <div ref={container} className={styles.terminal} data-testid="terminal" />
     </div>
   )

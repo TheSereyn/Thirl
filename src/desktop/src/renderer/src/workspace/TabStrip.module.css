@@ -1,0 +1,92 @@
+.strip {
+    flex: 0 1 auto;
+    display: flex;
+    gap: var(--space-2xs);
+    overflow-x: auto;
+    scrollbar-width: thin;
+}
+
+.tab {
+    flex: none;
+    display: flex;
+    max-inline-size: var(--field-width);
+    border: var(--border-width) solid transparent;
+    border-block-end: var(--border-emphasis) solid transparent;
+    color: var(--color-text-muted);
+}
+
+/* The line below says which one is current, and not only its colour. */
+.tab[data-current='true'] {
+    border-color: var(--color-border);
+    border-block-end-color: var(--color-primary);
+    background-color: var(--color-surface-raised);
+    color: var(--color-text);
+}
+
+.name,
+.close {
+    border: none;
+    background: none;
+}
+
+.name {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+    min-inline-size: 0;
+}
+
+/* Inside, because the strip cuts off what is outside it. */
+.name:focus-visible {
+    outline-offset: calc(-1 * var(--focus-width));
+}
+
+.address {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Each state has a shape of its own, so that the colour only repeats it. */
+.mark {
+    flex: none;
+    inline-size: 0.625rem;
+    block-size: 0.625rem;
+    border: var(--focus-width) solid currentcolor;
+}
+
+.mark[data-state='connected'] {
+    border-color: var(--color-primary);
+    border-radius: 50%;
+    background-color: var(--color-primary);
+}
+
+.mark[data-state='connecting'] {
+    border-style: dotted;
+    border-radius: 50%;
+}
+
+.mark[data-state='needs you'] {
+    border: none;
+    background-color: var(--color-text);
+    clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+
+.mark[data-state='ended'] {
+    border: none;
+    background-color: var(--color-danger);
+    clip-path: polygon(
+        20% 0,
+        50% 30%,
+        80% 0,
+        100% 20%,
+        70% 50%,
+        100% 80%,
+        80% 100%,
+        50% 70%,
+        20% 100%,
+        0 80%,
+        30% 50%,
+        0 20%
+    );
+}

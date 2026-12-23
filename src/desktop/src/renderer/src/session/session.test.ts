@@ -177,7 +177,7 @@ test('sends the password from a masked field, and does not keep it', async () =>
     .poll(() => calls(page, 'answerPassword'))
     .toEqual([['answerPassword', 'session-1', 's3cret']])
   await change(page, { state: 'connecting' })
-  await page.getByRole('status').getByText('Connecting').waitFor()
+  await page.getByRole('status').getByText('Connecting').last().waitFor()
   expect(await page.evaluate(() => document.documentElement.outerHTML)).not.toContain('s3cret')
   expect(await page.locator('input[type=password]').count()).toBe(0)
 

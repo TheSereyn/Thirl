@@ -22,6 +22,7 @@ interface QuestionsPromptProps {
 export function QuestionsPrompt(props: QuestionsPromptProps): React.JSX.Element {
   const { address, instruction, questions, again, onAnswer, onCancel } = props
   const fields = useRef<HTMLDivElement>(null)
+  const firstField = useRef<HTMLInputElement>(null)
 
   const submit = (): void => {
     if (!fields.current) return
@@ -35,6 +36,7 @@ export function QuestionsPrompt(props: QuestionsPromptProps): React.JSX.Element 
   return (
     <Prompt
       title="Sign in"
+      field={firstField}
       actions={
         <>
           <PrimaryButton>Answer</PrimaryButton>
@@ -54,10 +56,10 @@ export function QuestionsPrompt(props: QuestionsPromptProps): React.JSX.Element 
           <label key={index} className="stack">
             <span className={styles.words}>{text || `Question ${index + 1} has no text`}</span>
             <input
+              ref={index === 0 ? firstField : undefined}
               type={isVisible ? 'text' : 'password'}
               autoCapitalize="off"
               autoComplete="off"
-              autoFocus={index === 0}
               spellCheck={false}
             />
           </label>

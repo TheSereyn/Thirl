@@ -45,23 +45,24 @@ test('gives the page the code of a refusal, and not its message', async () => {
   expect(await sessions.close('id')).toEqual({ ok: false, code: 1002 })
 })
 
-test('knows which sessions have a shell, and ends every session when the engine stops', () => {
+test('knows how many sessions have a shell, and ends every session when the engine stops', () => {
   const { sessions } = sessionsThatAnswer(() => null)
   const keyExchange = { name: 'mlkem768x25519-sha256', isPostQuantum: true }
 
   sessions.follow({ sessionId: 'a', status: { state: 'awaitingPassword', again: false } })
-  expect(sessions.hasShell).toBe(false)
+  expect(sessions.shellCount).toBe(0)
   sessions.follow({ sessionId: 'b', status: { state: 'connected', keyExchange } })
   sessions.follow({ sessionId: 'c', status: { state: 'connected', keyExchange } })
+  expect(sessions.shellCount).toBe(2)
   const closed: SessionStatus = { state: 'ended', reason: 'closedByHost', signInMethods: [] }
   sessions.follow({ sessionId: 'c', status: closed })
-  expect(sessions.hasShell).toBe(true)
+  expect(sessions.shellCount).toBe(1)
 
   const status: SessionStatus = { state: 'ended', reason: 'engineStopped', signInMethods: [] }
   expect(sessions.endAll()).toEqual([
     { sessionId: 'a', status },
     { sessionId: 'b', status }
   ])
-  expect(sessions.hasShell).toBe(false)
+  expect(sessions.shellCount).toBe(0)
   expect(sessions.endAll()).toEqual([])
 })

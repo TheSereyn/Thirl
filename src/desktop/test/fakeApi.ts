@@ -18,6 +18,8 @@ export interface Fake {
   print: (output: string | number[], id?: string) => void
   /** Ends the output of a session, as when the shell has gone. */
   endOutput: (id?: string) => void
+  /** How many batches of a session's output the page has not asked for yet. */
+  unread: (id: string) => number
   /** Every call about sessions, in order, with what the page sent. Bytes become text. */
   calls: unknown[][]
 }
@@ -62,6 +64,7 @@ export function installFakeApi(): void {
       push(id, { data, completed: false })
     },
     endOutput: (id = last()) => push(id, { data: new Uint8Array(), completed: true }),
+    unread: (id) => outputOf(id).batches.length,
     calls: []
   }
 

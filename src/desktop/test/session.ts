@@ -4,6 +4,9 @@ import type { SessionStatus } from '../src/shared/session'
 import type { Fake } from './fakeApi'
 import { openInterface } from './interface'
 
+/** The name of the terminal of the pane in use. */
+export const TERMINAL = 'Terminal. Press Ctrl+F6 to leave it.'
+
 export const hostKey = {
   type: 'ssh-ed25519',
   fingerprint: 'SHA256:abcdefghijklmnopqrstuvwxyz0123456789'
@@ -11,8 +14,12 @@ export const hostKey = {
 
 export const keyExchange = { name: 'mlkem768x25519-sha256', isPostQuantum: true }
 
-export function change(page: Page, status: SessionStatus): Promise<void> {
-  return page.evaluate((status) => window.fake.changeSession(status), status)
+/** Without an id, the session that was opened last changes. */
+export function change(page: Page, status: SessionStatus, id?: string): Promise<void> {
+  return page.evaluate(([status, id]) => window.fake.changeSession(status, id), [
+    status,
+    id
+  ] as const)
 }
 
 export function calls(page: Page, name: string): Promise<unknown[][]> {
@@ -20,8 +27,8 @@ export function calls(page: Page, name: string): Promise<unknown[][]> {
 }
 
 /** What the terminal shows. The tests run without WebGL, so xterm.js draws with elements. */
-export function screen(page: Page): Promise<string> {
-  return page.evaluate(() => document.querySelector('.xterm-rows')?.textContent ?? '')
+export async function screen(page: Page): Promise<string> {
+  return (await rows(page)).join('\n')
 }
 
 /** Opens the interface and waits until it can connect. */
@@ -33,7 +40,11 @@ export async function openReady(prepare?: (fake: Fake) => void): Promise<Page> {
 
 export async function expectFocus(page: Page, label: string): Promise<void> {
   await expect
-    .poll(() => page.getByLabel(label).evaluate((box) => box === document.activeElement))
+    .poll(() =>
+      page
+        .getByLabel(label)
+        .evaluateAll((all) => all.includes(document.activeElement as HTMLElement))
+    )
     .toBe(true)
 }
 
@@ -58,8 +69,23 @@ export async function openConnected(): Promise<Page> {
   return page
 }
 
-/** The rows of the terminal that hold something. */
+/** The rows that hold something, of the terminal that shows. */
 export async function rows(page: Page): Promise<string[]> {
-  const texts = await page.locator('.xterm-rows > div').allInnerTexts()
+  const texts = await page.locator('.xterm-rows > div').filter({ visible: true }).allInnerTexts()
   return texts.map((text) => text.replaceAll('\u00a0', ' ').trimEnd()).filter(Boolean)
+}
+
+/** The tabs, by the name that a screen reader gives them. */
+export function tabs(page: Page): Promise<(string | null)[]> {
+  return page.getByRole('tab').evaluateAll((all) => all.map((tab) => tab.ariaLabel))
+}
+
+/** Opens another tab, with a session that has a shell. Its id is session-2 for the second one, and so on. */
+export async function openAnother(page: Page, address: string): Promise<void> {
+  await page.keyboard.press('Control+Shift+T')
+  await expectFocus(page, 'Address')
+  await page.keyboard.type(address)
+  await page.keyboard.press('Enter')
+  await change(page, { state: 'connected', keyExchange })
+  await expectFocus(page, TERMINAL)
 }

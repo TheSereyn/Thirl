@@ -40,6 +40,29 @@ export function describeState(address: string, status: SessionStatus): string | 
   }
 }
 
+/** What a tab is called. Only what the user typed, because a host may not rename it. */
+export function nameOf(address: string): string {
+  return address || 'New tab'
+}
+
+/** The state of a session in a word or two, for its tab. */
+export function describeTabState(status: SessionStatus | undefined): string {
+  if (!status) return 'not connected'
+  switch (status.state) {
+    case 'awaitingHostKey':
+    case 'hostKeyChanged':
+    case 'awaitingPassword':
+    case 'awaitingAnswers':
+      return 'needs you'
+    default:
+      return status.state
+  }
+}
+
+export function describeTab(address: string, status: SessionStatus | undefined): string {
+  return `${nameOf(address)}, ${describeTabState(status)}`
+}
+
 export function describeEnd(
   address: string,
   { reason, signInMethods }: { reason: EndReason; signInMethods: string[] }

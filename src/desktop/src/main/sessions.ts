@@ -25,9 +25,9 @@ export class Sessions {
     this.#connection = connection
   }
 
-  /** Whether closing Thirl would end a shell. */
-  get hasShell(): boolean {
-    return [...this.#live.values()].includes('connected')
+  /** How many shells closing Thirl would end. */
+  get shellCount(): number {
+    return [...this.#live.values()].filter((state) => state === 'connected').length
   }
 
   /** Remembers a change that the engine announced. */

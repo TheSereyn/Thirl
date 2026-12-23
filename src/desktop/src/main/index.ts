@@ -65,20 +65,27 @@ function start(): void {
   askBeforeClosing(createWindow())
 }
 
-/** Closing the window ends the shell in it, and what runs there. So the user confirms that first. */
+/** Closing the window ends the shells in it, and what runs there. So the user confirms that first. */
 function askBeforeClosing(window: BrowserWindow): void {
   let asking = false
   window.on('close', (event) => {
-    if (quitting || !sessions.hasShell) return
+    const count = sessions.shellCount
+    if (quitting || count === 0) return
     event.preventDefault()
     if (asking) return
     asking = true
     dialog
       .showMessageBox(window, {
         type: 'warning',
-        message: 'Close Thirl and end the session?',
-        detail: 'Programs that still run in it can stop.',
-        buttons: ['End the session and close', 'Keep open'],
+        message:
+          count === 1
+            ? 'Close Thirl and end the session?'
+            : `Close Thirl and end ${count} sessions?`,
+        detail: `Programs that still run in ${count === 1 ? 'it' : 'them'} can stop.`,
+        buttons: [
+          `End ${count === 1 ? 'the session' : `${count} sessions`} and close`,
+          'Keep open'
+        ],
         defaultId: 1,
         cancelId: 1,
         noLink: true

@@ -23,7 +23,8 @@ public sealed class FailureTests
         var port = PortOf(listener);
         listener.Stop();
 
-        await Assert.That(await ReasonAsync($"deploy@127.0.0.1:{port}", cancellationToken)).IsEqualTo("refused");
+        // Windows tries a refused connection again for two seconds, so this needs more time than the others.
+        await Assert.That(await ReasonAsync($"deploy@127.0.0.1:{port}", cancellationToken, TimeSpan.FromSeconds(10))).IsEqualTo("refused");
     }
 
     [Test]
@@ -153,9 +154,9 @@ public sealed class FailureTests
         return ((IPEndPoint)listener.LocalEndpoint).Port;
     }
 
-    private static async Task<string?> ReasonAsync(string address, CancellationToken cancellationToken)
+    private static async Task<string?> ReasonAsync(string address, CancellationToken cancellationToken, TimeSpan? stepLimit = null)
     {
-        await using var engine = new EngineClient(stepLimit: _shortLimit);
+        await using var engine = new EngineClient(stepLimit: stepLimit ?? _shortLimit);
         var session = await engine.OpenAsync(address, cancellationToken);
         return await EndOfAsync(engine, session, cancellationToken);
     }

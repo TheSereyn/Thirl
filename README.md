@@ -74,6 +74,17 @@ ELECTRON_DISABLE_SANDBOX=1 xvfb-run -a npm run dev
 
 Turn the sandbox off only in the container, where the runtime blocks it.
 
+### Make an AppImage
+
+To run Thirl on a Linux desktop without the dev container, from `src/desktop`:
+
+```bash
+npm ci
+npm run package
+```
+
+The result is `src/desktop/dist/thirl-<version>-x86_64.AppImage`. It includes .NET, so copy it to the desktop, make it executable with `chmod +x` and run it. It needs FUSE (`fusermount` or `fusermount3`). Without FUSE, start it with `--appimage-extract-and-run`.
+
 ### What Thirl saves
 
 The keys of the hosts you trust are in `known_hosts`, in OpenSSH's format, in `~/.config/Thirl` on Linux and `%APPDATA%\Thirl` on Windows. Thirl understands plain entries only. If the file has wildcards, hashed names or markers such as `@revoked`, or is damaged, Thirl connects to nothing until it is corrected.

@@ -14,7 +14,8 @@
     "postinstall": "install-electron",
     "test": "vitest run",
     "test:app": "playwright test",
-    "measure": "dotnet build ../Thirl.Engine -c Release && npm run typecheck && electron-vite build --mode measure && playwright test --config playwright.measure.config.ts"
+    "measure": "dotnet build ../Thirl.Engine -c Release && npm run typecheck && electron-vite build --mode measure && playwright test --config playwright.measure.config.ts",
+    "package": "dotnet publish ../Thirl.Engine -c Release -r linux-x64 --self-contained -p:PublishSingleFile=true -p:NuGetLockFilePath=obj/package.lock.json -o ../../artifacts/engine/linux-x64 && npm run build && electron-builder --linux --x64 --publish never"
   },
   "devDependencies": {
     "@electron-toolkit/eslint-config-prettier": "^3.0.1",
@@ -26,6 +27,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.2",
     "electron": "^45.8.2",
+    "electron-builder": "^26.18.1",
     "electron-vite": "^6.0.0",
     "eslint": "^9.39.5",
     "eslint-plugin-react": "^7.37.5",

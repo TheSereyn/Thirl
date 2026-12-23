@@ -1,5 +1,5 @@
 import { useCallback, useRef } from 'react'
-import type { HostKeyAnswer, SessionTarget } from '../../../shared/session'
+import type { HostKeyAnswer, Destination } from '../../../shared/session'
 import type { Screen } from '../terminal/screen'
 import { SessionRunner } from './sessionRunner'
 import type { SessionView } from './sessionView'
@@ -7,8 +7,8 @@ import type { SessionView } from './sessionView'
 interface SessionControl {
   /** Gives the session its terminal, or takes it away. */
   attach: (screen: Screen | null) => void
-  open: (target: SessionTarget) => void
-  /** Opens a new session with the last target, below the old output. */
+  open: (destination: Destination) => void
+  /** Opens a new session with the last destination, below the old output. */
   reconnect: () => void
   /** Opens the last address again, for a user that it did not name. */
   openAs: (username: string) => void
@@ -52,7 +52,7 @@ export function useSession(
 
   return {
     attach,
-    open: (target) => run((current) => current.open(target)),
+    open: (destination) => run((current) => current.open(destination)),
     reconnect: () => run((current) => current.reconnect()),
     openAs: (username) => run((current) => current.openAs(username)),
     backToAddress: () => onView(({ kind, address }) => ({ kind, address })),

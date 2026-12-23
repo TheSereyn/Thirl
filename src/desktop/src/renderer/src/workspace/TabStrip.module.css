@@ -48,7 +48,7 @@
 }
 
 /* Anybody on the way to the host can read this session. */
-.open {
+.notEncrypted {
     flex: none;
     padding-inline: var(--space-2xs);
     border: var(--border-width) solid var(--color-danger);

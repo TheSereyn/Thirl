@@ -6,7 +6,7 @@ import type {
   SessionChange,
   SessionKind,
   SessionStatus,
-  SessionTarget,
+  Destination,
   TerminalSize
 } from '../shared/session'
 import { callsTo, invalid, nothing, type Call } from './calls'
@@ -50,8 +50,8 @@ export class Sessions {
     }))
   }
 
-  open(target: unknown, size: unknown): Promise<Result<string>> {
-    const request = { ...checkTarget(target), ...checkSize(size) }
+  open(destination: unknown, size: unknown): Promise<Result<string>> {
+    const request = { ...checkDestination(destination), ...checkSize(size) }
     return this.#call('session/open', request, (answer) => {
       const id = parseSessionId(answer)
       // The engine can stop before it announces the first change.
@@ -120,7 +120,7 @@ function checkId(value: unknown): string {
   return checkText(value, 64)
 }
 
-function checkTarget(value: unknown): SessionTarget {
+function checkDestination(value: unknown): Destination {
   if (typeof value !== 'object' || value === null || !('kind' in value) || !('address' in value)) {
     throw invalid()
   }

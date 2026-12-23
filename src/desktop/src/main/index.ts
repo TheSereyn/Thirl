@@ -61,7 +61,7 @@ function start(): void {
   nativeTheme.themeSource = 'dark'
 
   handle('engine:status', () => engine.status)
-  handle('session:open', (target, size) => sessions.open(target, size))
+  handle('session:open', (destination, size) => sessions.open(destination, size))
   handle('session:answerHostKey', (id, answer) => sessions.answerHostKey(id, answer))
   handle('session:answerPassword', (id, password) => sessions.answerPassword(id, password))
   handle('session:answerQuestions', (id, answers) => sessions.answerQuestions(id, answers))

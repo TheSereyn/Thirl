@@ -1,6 +1,6 @@
-import type { EndReason, SessionKind, SessionTarget } from '../../../shared/session'
+import type { EndReason, SessionKind, Destination } from '../../../shared/session'
 import {
-  isOpenToRead,
+  isNotEncrypted,
   isReconnecting,
   progressOf,
   type Progress,
@@ -106,7 +106,7 @@ const progressNames: Record<Progress, string> = {
 
 function describeProgress(view: SessionView): string {
   const progress = progressNames[progressOf(view)]
-  return isOpenToRead(view) ? `${progress}, not encrypted` : progress
+  return isNotEncrypted(view) ? `${progress}, not encrypted` : progress
 }
 
 /** The name and state of a tab in a few words, which are those of its pane in use. */
@@ -124,7 +124,7 @@ export function describePane(view: SessionView): string {
 export const kindNames: Record<SessionKind, string> = { ssh: 'SSH', telnet: 'Telnet' }
 
 export function describeEnd(
-  { kind, address }: SessionTarget,
+  { kind, address }: Destination,
   { reason, signInMethods }: { reason: EndReason; signInMethods: string[] }
 ): string {
   switch (reason) {

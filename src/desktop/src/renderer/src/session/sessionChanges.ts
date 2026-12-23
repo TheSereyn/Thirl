@@ -1,5 +1,5 @@
 import type { Result } from '../../../shared/result'
-import type { SessionStatus, SessionTarget, TerminalSize } from '../../../shared/session'
+import type { SessionStatus, Destination, TerminalSize } from '../../../shared/session'
 
 type Follower = (status: SessionStatus) => void
 
@@ -23,13 +23,13 @@ class SessionChanges {
 
   /** @param follow Gets the id of the session once it is open, and returns what gets its changes. */
   async open(
-    target: SessionTarget,
+    destination: Destination,
     size: TerminalSize,
     follow: (id: string) => Follower
   ): Promise<Result<string>> {
     this.#opening++
     try {
-      const result = await window.api.sessions.open(target, size)
+      const result = await window.api.sessions.open(destination, size)
       if (result.ok) {
         const follower = follow(result.value)
         this.#followers.set(result.value, follower)

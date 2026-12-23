@@ -10,7 +10,7 @@ import { QuestionsPrompt } from '../session/QuestionsPrompt'
 import { QuickConnect } from '../session/QuickConnect'
 import { ReconnectNotice } from '../session/ReconnectNotice'
 import {
-  isOpenToRead,
+  isNotEncrypted,
   isReconnecting,
   showsTerminal,
   type SessionView
@@ -120,7 +120,7 @@ export const Pane = memo(function Pane(props: PaneProps): React.JSX.Element {
             {live ? (
               <>
                 <span className={styles.state}>{describeState(view)}</span>
-                {(connected || isOpenToRead(view)) && (
+                {(connected || isNotEncrypted(view)) && (
                   <ProtectionBadge
                     protection={connected ? status.protection : { kind: 'notEncrypted' }}
                   />
@@ -141,13 +141,16 @@ export const Pane = memo(function Pane(props: PaneProps): React.JSX.Element {
             ) : noUsername ? (
               <span className={styles.state}>{address}</span>
             ) : isOver ? (
-              <QuickConnect
-                ready={engine.state === 'running'}
-                kind={kind}
-                address={address}
-                autoFocus={false}
-                onConnect={open}
-              />
+              <>
+                {isNotEncrypted(view) && <ProtectionBadge protection={{ kind: 'notEncrypted' }} />}
+                <QuickConnect
+                  ready={engine.state === 'running'}
+                  kind={kind}
+                  address={address}
+                  autoFocus={false}
+                  onConnect={open}
+                />
+              </>
             ) : (
               <span className={styles.state}>
                 {address ? `Not connected to ${address}` : 'Not connected'}

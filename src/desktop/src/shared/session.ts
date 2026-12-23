@@ -1,7 +1,7 @@
 export type SessionKind = 'ssh' | 'telnet'
 
 /** What a session connects to. */
-export interface SessionTarget {
+export interface Destination {
   kind: SessionKind
   /** As the user typed it. Only SSH takes a username. */
   address: string

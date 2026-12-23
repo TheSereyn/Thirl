@@ -1,4 +1,4 @@
-import type { SessionTarget } from '../../../shared/session'
+import type { Destination } from '../../../shared/session'
 import { isReconnecting, progressOf, showsTerminal, type SessionView } from '../session/sessionView'
 import {
   announceDrop,
@@ -75,7 +75,7 @@ export type WorkspaceAction =
   | { type: 'select'; tab: string }
   /** Goes to the next tab, or to the one before. The first follows the last. */
   | { type: 'step'; by: 1 | -1 }
-  /** Opens a pane beside or below another, or the current one. It offers the same target. */
+  /** Opens a pane beside or below another, or the current one. It offers the same destination. */
   | { type: 'split'; pane?: string; direction: Direction }
   | { type: 'enter'; pane: string }
   /** Goes to the pane on one side of the current one. */
@@ -216,7 +216,7 @@ function newTab(number: number): TabState {
   return { id: `tab-${number}`, panes: [pane], layout: pane.id, current: pane.id }
 }
 
-function newPane(number: number, { kind, address }: SessionTarget): PaneState {
+function newPane(number: number, { kind, address }: Destination): PaneState {
   return { id: `pane-${number}`, view: { kind, address }, searching: 0, hasUnseenEnd: false }
 }
 

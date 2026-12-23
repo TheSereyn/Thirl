@@ -1,6 +1,6 @@
 import { useId } from 'react'
 import type { EngineStatus } from '../../../shared/engineStatus'
-import type { SessionKind, SessionTarget } from '../../../shared/session'
+import type { SessionKind, Destination } from '../../../shared/session'
 import { EngineNotice } from '../engine/EngineNotice'
 import styles from './NewSession.module.css'
 import { QuickConnect } from './QuickConnect'
@@ -12,7 +12,7 @@ interface NewSessionProps {
   address: string
   /** Why the last attempt failed. */
   problem?: string
-  onConnect: (target: SessionTarget) => void
+  onConnect: (destination: Destination) => void
 }
 
 /** What a pane shows before it has a session. */

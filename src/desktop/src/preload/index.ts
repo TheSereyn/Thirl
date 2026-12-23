@@ -6,7 +6,7 @@ import type {
   HostKeyAnswer,
   OutputBatch,
   SessionChange,
-  SessionTarget,
+  Destination,
   TerminalSize
 } from '../shared/session'
 import type { Settings, StoredSettings } from '../shared/settings'
@@ -23,8 +23,8 @@ const api = {
   },
   sessions: {
     /** Starts to connect, and returns the session's id. onChange tells how it goes. */
-    open: (target: SessionTarget, size: TerminalSize): Promise<Result<string>> =>
-      ipcRenderer.invoke('session:open', target, size),
+    open: (destination: Destination, size: TerminalSize): Promise<Result<string>> =>
+      ipcRenderer.invoke('session:open', destination, size),
     answerHostKey: (sessionId: string, answer: HostKeyAnswer): Promise<Result<void>> =>
       ipcRenderer.invoke('session:answerHostKey', sessionId, answer),
     answerPassword: (sessionId: string, password: string): Promise<Result<void>> =>

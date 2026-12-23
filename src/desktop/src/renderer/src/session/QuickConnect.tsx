@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from 'react'
-import type { SessionKind, SessionTarget } from '../../../shared/session'
+import type { SessionKind, Destination } from '../../../shared/session'
 import { PrimaryButton } from '../controls/PrimaryButton'
 import { usePaneFocus } from '../pane/paneFocus'
 import styles from './QuickConnect.module.css'
@@ -19,7 +19,7 @@ interface QuickConnectProps {
   problem?: string
   /** Takes the focus whenever it appears or has a new problem. */
   autoFocus: boolean
-  onConnect: (target: SessionTarget) => void
+  onConnect: (destination: Destination) => void
 }
 
 /** The field that opens a session from a typed address. */

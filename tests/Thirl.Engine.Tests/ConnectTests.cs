@@ -89,7 +89,7 @@ public sealed class ConnectTests(OpenSshServer server)
         await engine.CallAsync("session/answerPassword", new { sessionId = session, password = "not-the-password" }, cancellationToken);
 
         var ended = await engine.WaitForAsync(session, "ended", cancellationToken);
-        await Assert.That(ended.GetProperty("reason").GetString()).IsEqualTo("failed");
+        await Assert.That(ended.GetProperty("reason").GetString()).IsEqualTo("signInFailed");
         await Assert.That(ended.GetRawText()).DoesNotContain("not-the-password");
     }
 

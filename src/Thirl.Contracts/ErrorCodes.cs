@@ -12,6 +12,15 @@ public static class ErrorCodes
     /// <summary>The session cannot do this at this point of its life.</summary>
     public const int WrongState = 1003;
 
-    /// <summary>The address to connect to cannot be right.</summary>
-    public const int InvalidAddress = 1004;
+    /// <summary>The host in the address is missing or cannot be right.</summary>
+    public const int InvalidHost = 1004;
+
+    /// <summary>The port in the address cannot be right.</summary>
+    public const int InvalidPort = 1005;
+
+    /// <summary>The username in the address cannot be right.</summary>
+    public const int InvalidUsername = 1006;
+
+    /// <summary>The address is right, but does not say who signs in.</summary>
+    public const int MissingUsername = 1007;
 }

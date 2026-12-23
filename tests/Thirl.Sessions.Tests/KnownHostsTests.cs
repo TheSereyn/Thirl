@@ -15,6 +15,8 @@ public sealed class KnownHostsTests
     [Arguments("web-01,192.0.2.7 " + Ed25519, "deploy@192.0.2.7")]
     [Arguments("[web-01]:2222 " + Ed25519, "deploy@web-01:2222")]
     [Arguments("[web-01]:22 " + Ed25519, "deploy@web-01")]
+    [Arguments("::1 " + Ed25519, "deploy@[::1]")]
+    [Arguments("[::1]:2222 " + Ed25519, "deploy@[0:0::1]:2222")]
     [Arguments("web-01\t" + Ed25519 + " with a comment", "deploy@web-01")]
     [Arguments("# a comment\r\n\r\nweb-01 " + Ed25519 + "\r\n", "deploy@web-01")]
     public async Task KeysOf_ATrustedHost_FindsItsKey(string text, string address)
@@ -99,7 +101,8 @@ public sealed class KnownHostsTests
 
     private static HostAddress Address(string text)
     {
-        return HostAddress.TryParse(text, out var address) ? address : throw new ArgumentException("Not an address.", nameof(text));
+        HostAddress.Parse(text, out var address);
+        return address ?? throw new ArgumentException("Not an address.", nameof(text));
     }
 
     private static HostKey Key(string text)

@@ -17,12 +17,13 @@ internal sealed class EngineClient : IAsyncDisposable
     private TaskCompletionSource _changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     /// <param name="dataFolder">The folder for what Thirl remembers. Without one, the client has a new one of its own.</param>
-    public EngineClient(string? dataFolder = null)
+    /// <param name="stepLimit">The time for each step of connecting, when the usual one is too long for a test.</param>
+    public EngineClient(string? dataFolder = null, TimeSpan? stepLimit = null)
     {
         _ownsDataFolder = dataFolder is null;
         _dataFolder = dataFolder ?? Directory.CreateTempSubdirectory("thirl-").FullName;
         var (engineSide, clientSide) = FullDuplexStream.CreatePair();
-        _engine = EngineConnection.Open(engineSide, engineSide, _dataFolder);
+        _engine = EngineConnection.Open(engineSide, engineSide, _dataFolder, stepLimit);
         _client = CreateClient(clientSide);
         _client.AddLocalRpcMethod("session/changed", OnSessionChanged);
         _client.StartListening();

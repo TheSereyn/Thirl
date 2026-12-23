@@ -1,16 +1,19 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Net.Sockets;
 using Renci.SshNet;
+using Renci.SshNet.Common;
+using Renci.SshNet.Messages.Transport;
 using Thirl.Sessions;
 
 namespace Thirl.Ssh;
 
 /// <summary>Reaches hosts over SSH. The only module that knows SSH.NET.</summary>
-public sealed class SshTransport : ITransport
+/// <param name="stepLimit">The time for each step of connecting: reaching the host, agreeing on keys, and each answer.</param>
+public sealed class SshTransport(TimeSpan stepLimit) : ITransport
 {
     private const string TerminalType = "xterm-256color";
 
-    /// <summary>For each step of connecting: reaching the host, agreeing on keys, and each answer.</summary>
-    private static readonly TimeSpan _stepLimit = TimeSpan.FromSeconds(20);
+    private readonly TimeSpan _stepLimit = stepLimit;
 
     [SuppressMessage("Reliability", "CA2000", Justification = "The shell disposes the client, or this method does when there is none. The other source holds nothing to release.")]
     public async Task<IShell> OpenAsync(ConnectRequest request, CancellationToken cancellationToken)
@@ -60,7 +63,7 @@ public sealed class SshTransport : ITransport
             client.Dispose();
             throw refused
                 ? new HostKeyRefusedException("The host's key was not accepted.", error)
-                : new TransportException("The host could not be reached or refused to sign in.", error);
+                : new TransportException("The host could not be reached or refused to sign in.", error) { Reason = ReasonOf(error, connection) };
         }
     }
 
@@ -69,6 +72,23 @@ public sealed class SshTransport : ITransport
         await client.ConnectAsync(cancellationToken);
         var stream = client.CreateShellStream(TerminalType, (uint)size.Columns, (uint)size.Rows, 0, 0, SshShell.StreamBufferSize);
         return new SshShell(client, stream, lost);
+    }
+
+    private static EndReason ReasonOf(Exception error, ConnectionInfo connection)
+    {
+        return error switch
+        {
+            SocketException { SocketErrorCode: SocketError.HostNotFound or SocketError.NoData or SocketError.TryAgain } => EndReason.NameNotFound,
+            SocketException { SocketErrorCode: SocketError.ConnectionRefused } => EndReason.Refused,
+            SocketException { SocketErrorCode: SocketError.TimedOut or SocketError.HostUnreachable or SocketError.NetworkUnreachable } => EndReason.NoAnswer,
+            SshOperationTimeoutException or OperationCanceledException => EndReason.NoAnswer,
+            SshAuthenticationException => EndReason.SignInFailed,
+
+            // Compression is the last thing the two sides agree on, so without it they did not agree.
+            SshConnectionException { DisconnectReason: DisconnectReason.KeyExchangeFailed }
+                when connection.CurrentServerCompressionAlgorithm is null or "" => EndReason.NoSharedAlgorithm,
+            _ => EndReason.Failed,
+        };
     }
 
     /// <summary>SSH.NET signs in with blocking calls, so this is the one place that waits for the user on a thread.</summary>

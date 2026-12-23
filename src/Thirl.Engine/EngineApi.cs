@@ -25,9 +25,10 @@ internal sealed class EngineApi(SessionList sessions)
     [JsonRpcMethod("session/open", UseSingleObjectParameterDeserialization = true)]
     public OpenSessionResponse OpenSession(OpenSessionRequest request)
     {
-        if (!HostAddress.TryParse(request.Address, out var address))
+        var problem = HostAddress.Parse(request.Address, out var address);
+        if (address is null)
         {
-            throw Refuse(ErrorCodes.InvalidAddress, "The address is not valid.");
+            throw Refuse(Messages.ToCode(problem ?? AddressProblem.InvalidHost), "The address is not valid.");
         }
 
         return new OpenSessionResponse(sessions.Open(address, SizeOf(request.Columns, request.Rows)).Id);

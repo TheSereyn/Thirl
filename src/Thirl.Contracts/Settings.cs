@@ -1,11 +1,26 @@
 namespace Thirl.Contracts;
 
 /// <summary>What Thirl remembers about how the user wants it.</summary>
-public sealed record SettingsInfo(bool ScreenReaderMode);
+/// <param name="TerminalFont">The name of an installed font. Empty for the one that comes with Thirl.</param>
+/// <param name="TerminalFontSize">In pixels.</param>
+public sealed record SettingsInfo(bool ScreenReaderMode, TerminalScheme TerminalScheme, string TerminalFont, int TerminalFontSize);
+
+/// <summary>The colours of the terminal. The interface has their values.</summary>
+public enum TerminalScheme
+{
+    Thirl,
+    GruvboxDark,
+    Dracula,
+    HighContrast,
+}
 
 /// <param name="Settings">The settings, with the default for each one that is missing or cannot be right.</param>
 /// <param name="IsUnreadable">There is a file, but it is damaged or cannot be opened. So these are the defaults.</param>
 public sealed record ReadSettingsResponse(SettingsInfo Settings, bool IsUnreadable);
 
 /// <summary>The settings to change. One that is null stays as it is.</summary>
-public sealed record ChangeSettingsRequest(bool? ScreenReaderMode = null);
+public sealed record ChangeSettingsRequest(
+    bool? ScreenReaderMode = null,
+    TerminalScheme? TerminalScheme = null,
+    string? TerminalFont = null,
+    int? TerminalFontSize = null);

@@ -389,9 +389,13 @@ test('a flood in a hidden tab arrives whole', async () => {
   await page.evaluate((sent) => window.fake.print(sent.repeat(2000) + 'the end', 'session-1'), sent)
   await page.keyboard.press('Control+Tab')
 
-  await expect.poll(async () => (await rows(page)).at(-1)).toBe('the end')
-  const others = (await rows(page)).slice(0, -1)
-  expect(new Set(others)).toEqual(new Set(['€'.repeat(70)]))
+  // The focus draws the last row by itself, a moment before the others.
+  await expect
+    .poll(async () => {
+      const [last, ...others] = (await rows(page)).toReversed()
+      return [last, ...new Set(others)]
+    })
+    .toEqual(['the end', '€'.repeat(70)])
 })
 
 test('a flood is drawn only now and then, and its end at once', async () => {

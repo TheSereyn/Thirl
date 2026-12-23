@@ -11,8 +11,7 @@
     place-self: center;
     inline-size: min(100% - 2 * var(--space-lg), var(--measure));
     max-block-size: 100%;
-    overflow: auto;
-    padding: var(--space-lg);
+    display: flex;
     background-color: var(--color-border);
     clip-path: var(--cut-shape);
 }
@@ -24,6 +23,13 @@
     z-index: -1;
     background-color: var(--color-surface-raised);
     clip-path: var(--cut-shape);
+}
+
+/* It scrolls by itself, so that the panel around it stays. */
+.body {
+    flex: 1;
+    overflow: auto;
+    padding: var(--space-lg);
 }
 
 .title {

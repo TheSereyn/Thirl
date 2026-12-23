@@ -1,7 +1,8 @@
 :root {
     color-scheme: dark;
 
-    /* Shared with The Sereyn, except the teal. Obsidian, Deep Slate, Warm Ivory, Mist and Steel Blue. */
+    /* Shared with The Sereyn, except the teal. Obsidian, Deep Slate, Warm Ivory, Mist and Steel Blue.
+       In hex and not oklch, because these are the exact values that the owner chose. */
     --color-surface: #0d1522;
     --color-surface-raised: #19263b;
     --color-text: #f6dac8;

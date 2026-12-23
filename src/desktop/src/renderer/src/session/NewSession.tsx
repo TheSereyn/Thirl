@@ -19,18 +19,20 @@ export function NewSession(props: NewSessionProps): React.JSX.Element {
   const titleId = useId()
 
   return (
-    <section className={`stack ${styles.panel}`} aria-labelledby={titleId}>
-      <h2 id={titleId} className={styles.title}>
-        New session
-      </h2>
-      <QuickConnect
-        ready={engine.state === 'running'}
-        address={address}
-        problem={problem}
-        autoFocus
-        onConnect={onConnect}
-      />
-      <EngineNotice status={engine} />
+    <section className={styles.panel} aria-labelledby={titleId}>
+      <div className={`stack ${styles.body}`}>
+        <h2 id={titleId} className={styles.title}>
+          New session
+        </h2>
+        <QuickConnect
+          ready={engine.state === 'running'}
+          address={address}
+          problem={problem}
+          autoFocus
+          onConnect={onConnect}
+        />
+        <EngineNotice status={engine} />
+      </div>
     </section>
   )
 }

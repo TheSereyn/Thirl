@@ -46,6 +46,27 @@ public sealed class EndedTests(OpenSshServer server)
     }
 
     [Test]
+    public async Task Host_ThatDisappearsDuringALargePaste_IsNoticedAndLetGo(CancellationToken cancellationToken)
+    {
+        await using var relay = new Relay(server.Port);
+        await using var engine = new EngineClient(heartBeat: _shortBeat);
+        var session = await engine.ConnectAsync(server, cancellationToken, port: relay.Port);
+        await engine.ReadUntilAsync(session, "ready>", cancellationToken);
+        await engine.WriteAsync(session, "stty raw; cat >/dev/null\n", cancellationToken);
+        await Task.Delay(500, cancellationToken);
+
+        relay.Freeze();
+        // More than the network's buffers hold. Not awaited, because it gets stuck.
+        for (var part = 0; part < 16; part++)
+        {
+            _ = engine.WriteAsync(session, new string('x', 1024 * 1024), cancellationToken);
+        }
+
+        await Assert.That(await EndOfAsync(engine, session, cancellationToken)).IsEqualTo("connectionLost");
+        await engine.CallAsync("session/close", new { sessionId = session }, cancellationToken).WaitAsync(TimeSpan.FromSeconds(5), cancellationToken);
+    }
+
+    [Test]
     public async Task Host_ThatHasNothingToSay_StaysConnected(CancellationToken cancellationToken)
     {
         await using var engine = new EngineClient(heartBeat: _shortBeat);

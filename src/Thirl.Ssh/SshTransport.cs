@@ -51,7 +51,17 @@ public sealed partial class SshTransport(TimeSpan stepLimit, TimeSpan heartBeat)
         {
             // SSH.NET notices late, or connects after all. Whatever it does, nothing stays open.
             progress.HangUp();
-            _ = opening.ContinueWith(_ => client.Dispose(), TaskScheduler.Default);
+            _ = opening.ContinueWith(
+                async opened =>
+                {
+                    if (opened.IsCompletedSuccessfully)
+                    {
+                        await using var shell = await opened;
+                    }
+
+                    client.Dispose();
+                },
+                TaskScheduler.Default);
             throw;
         }
         catch (Exception error)

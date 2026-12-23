@@ -325,8 +325,13 @@ test('Reconnect opens a new shell below the old output, without a mouse', async 
   await change(page, { state: 'ended', reason: 'connectionLost', signInMethods: [] })
   await page.evaluate(() => window.fake.endOutput())
   await expect.poll(() => calls(page, 'close')).toHaveLength(1)
+  await expect.poll(() => rows(page)).toEqual(['old output', 'ready>'])
 
+  // Into the terminal and out of it again.
   await page.keyboard.press('Tab')
+  await page.keyboard.press('Tab')
+  await expectFocus(page, 'Terminal input')
+  await page.keyboard.press('Shift+Tab')
   await page.keyboard.press('Enter')
 
   await expect.poll(() => calls(page, 'open')).toHaveLength(2)

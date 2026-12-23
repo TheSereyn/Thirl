@@ -23,7 +23,7 @@ export function EndedNotice(props: EndedNoticeProps): React.JSX.Element {
   return (
     <form
       ref={notice}
-      className={styles.notice}
+      className={`cluster ${styles.notice}`}
       aria-label="Session ended"
       tabIndex={-1}
       onSubmit={(event) => {

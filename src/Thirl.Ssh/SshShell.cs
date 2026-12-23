@@ -19,6 +19,7 @@ internal sealed class SshShell : IShell
     private readonly Lock _draining = new();
     private readonly byte[] _chunk = new byte[StreamBufferSize];
     private readonly TaskCompletionSource<EndReason> _ended = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly HeartBeat _heartBeat;
     private readonly CancellationTokenSource _watching = new();
     private volatile bool _isHoldingUp;
     private bool _disposed;
@@ -31,23 +32,25 @@ internal sealed class SshShell : IShell
     {
         _client = client;
         _stream = stream;
+        _heartBeat = heartBeat;
         KeyExchange = client.ConnectionInfo.CurrentKeyExchangeAlgorithm ?? "";
 
-        _stream.DataReceived += (_, _) =>
-        {
-            heartBeat.Hear();
-            Drain();
-            heartBeat.Hear();
-        };
+        _stream.DataReceived += (_, _) => Drain();
         _stream.Closed += (_, _) => End(EndReason.ShellEnded);
-        end.Token.Register(() => End(end.Reason ?? EndReason.ConnectionLost));
-        _ = WatchAsync(heartBeat, end, _watching.Token);
+        if (end.Reason is { } reason)
+        {
+            End(reason);
+        }
+
+        // SSH.NET tells late that the shell has ended, and the host can close the connection before that.
+        end.Token.Register(() => End(_stream.CanWrite && end.Reason is { } reason ? reason : EndReason.ShellEnded));
+        _ = WatchAsync(end, _watching.Token);
 
         // For what happened before we listened.
         _ = Task.Run(Drain, CancellationToken.None);
         if (!_stream.CanWrite)
         {
-            End(EndReason.ClosedByHost);
+            End(EndReason.ShellEnded);
         }
     }
 
@@ -147,16 +150,17 @@ internal sealed class SshShell : IShell
                 var count = _stream.Read(_chunk);
                 _isHoldingUp = true;
                 _output.Write(_chunk.AsSpan(0, count));
+                _heartBeat.Hear();
                 _isHoldingUp = false;
             }
         }
     }
 
-    private async Task WatchAsync(HeartBeat heartBeat, ConnectionEnd end, CancellationToken cancellationToken)
+    private async Task WatchAsync(ConnectionEnd end, CancellationToken cancellationToken)
     {
         try
         {
-            await heartBeat.WaitForSilenceAsync(() => _isHoldingUp, cancellationToken);
+            await _heartBeat.WaitForSilenceAsync(() => _isHoldingUp, cancellationToken);
             end.Report(EndReason.ConnectionLost);
         }
         catch (OperationCanceledException)

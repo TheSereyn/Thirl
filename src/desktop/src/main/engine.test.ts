@@ -1,3 +1,6 @@
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, expect, test } from 'vitest'
 import type { EngineStatus } from '../shared/engineStatus'
 import { Engine, type EngineOptions } from './engine'
@@ -110,6 +113,24 @@ test('an engine that stops by itself is started again, until it keeps stopping',
     ...[running, starting, running, starting, running, starting, running]
   ])
   expect(crashes).toBe(4)
+}, 10_000)
+
+test('an engine that does not start again is tried a limited number of times', async () => {
+  // It works once, and never again.
+  const flag = join(mkdtempSync(join(tmpdir(), 'thirl-')), 'started')
+  const once = standIn(`${answer}; setTimeout(() => process.exit(1), 100)`)
+  const script = `const fs = require('fs')
+    if (fs.existsSync('${flag.replaceAll('\\', '/')}')) process.exit(3)
+    fs.writeFileSync('${flag.replaceAll('\\', '/')}', '')
+    ${once.args?.[1]}`
+  const { engine, statuses } = create({ path: process.execPath, args: ['-e', script] })
+
+  await engine.start()
+
+  await expect
+    .poll(() => engine.status, { timeout: 5_000 })
+    .toEqual({ state: 'failed', reason: 'keeps-stopping' })
+  expect(statuses.filter(({ state }) => state === 'starting')).toHaveLength(3)
 }, 10_000)
 
 test('stopping an engine is not reported as a failure', async () => {

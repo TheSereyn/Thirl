@@ -24,7 +24,8 @@ export function parseChange(value: unknown): SessionChange {
   return { sessionId: asString(message.sessionId), status: parseStatus(message) }
 }
 
-const endReasons: Record<EndReason, true> = {
+/** Those that the engine can report. That it stopped itself is for us to say. */
+const endReasons: Record<Exclude<EndReason, 'engineStopped'>, true> = {
   failed: true,
   nameNotFound: true,
   refused: true,
@@ -37,8 +38,7 @@ const endReasons: Record<EndReason, true> = {
   shellEnded: true,
   closedByHost: true,
   closedByUser: true,
-  connectionLost: true,
-  engineStopped: true
+  connectionLost: true
 }
 
 function parseStatus(message: Record<string, unknown>): SessionStatus {

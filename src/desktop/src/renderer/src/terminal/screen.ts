@@ -21,7 +21,7 @@ export interface Screen {
   onResize: (callback: (size: TerminalSize) => void) => () => void
   /** Goes to the first empty line below the output, for a new shell. */
   goBelow: () => Promise<void>
-  /** Takes the mouse back from a program that can no longer use it, so that the output can be selected. */
+  /** Takes the screen and the mouse back from a program that has gone, so that the output can be read and selected. */
   release: () => void
   focus: () => void
   clear: () => void
@@ -46,6 +46,10 @@ export function openScreen(container: HTMLElement): Screen {
   drawWithWebgl(terminal)
   fit.fit()
 
+  // Without a program that uses Tab, it moves the focus as everywhere else.
+  let hasShell = false
+  terminal.attachCustomKeyEventHandler(({ key }) => hasShell || key !== 'Tab')
+
   const observer = new ResizeObserver(() => fit.fit())
   observer.observe(container)
 
@@ -55,12 +59,14 @@ export function openScreen(container: HTMLElement): Screen {
     },
     print: (output) => write(terminal, output),
     onInput: (callback) => {
+      hasShell = true
       const text = terminal.onData((data) => callback(new TextEncoder().encode(data)))
       // Reports of the mouse, which are bytes and not text.
       const bytes = terminal.onBinary((data) =>
         callback(Uint8Array.from(data, (character) => character.charCodeAt(0)))
       )
       return () => {
+        hasShell = false
         text.dispose()
         bytes.dispose()
       }
@@ -77,7 +83,10 @@ export function openScreen(container: HTMLElement): Screen {
       while (row > 0 && isEmptyRow(buffer, row)) row--
       await write(terminal, `\x1b[${Math.max(row, 1)}H${row > 0 ? '\r\n' : ''}`)
     },
-    release: () => void write(terminal, `${CANCEL}${NO_REPORTS}`),
+    release: () => {
+      const isFullScreen = terminal.buffer.active.type === 'alternate'
+      void write(terminal, `${CANCEL}${NO_REPORTS}${isFullScreen ? NORMAL_SCREEN : ''}`)
+    },
     focus: () => terminal.focus(),
     clear: () => terminal.reset(),
     dispose: () => {

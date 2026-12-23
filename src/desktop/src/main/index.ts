@@ -84,10 +84,10 @@ function askBeforeClosing(window: BrowserWindow): void {
         noLink: true
       })
       .then(({ response }) => {
-        asking = false
         if (response === 0) window.destroy()
       })
       .catch(console.error)
+      .finally(() => (asking = false))
   })
 }
 

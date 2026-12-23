@@ -26,6 +26,8 @@ internal sealed class HeartBeat
         _interval = interval;
         session.RequestSuccessReceived += (_, _) => Hear();
         session.RequestFailureReceived += (_, _) => Hear();
+        // The host makes room for more input. During a large paste, its answer to us waits behind that.
+        session.ChannelWindowAdjustReceived += (_, _) => Hear();
     }
 
     /// <summary>The host sent something.</summary>

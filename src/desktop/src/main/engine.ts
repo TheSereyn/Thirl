@@ -72,6 +72,12 @@ export class Engine {
 
   /** Never rejects: a failure to start is a status. */
   async start(): Promise<void> {
+    const reason = await this.#launch()
+    if (reason) this.#setStatus({ state: 'failed', reason })
+  }
+
+  /** Returns why it did not start. */
+  async #launch(): Promise<EngineFailure | undefined> {
     const { path, args = [] } = this.#options
     const child = spawn(path, args, { stdio: 'pipe', shell: false, windowsHide: true })
     this.#child = child
@@ -91,16 +97,17 @@ export class Engine {
       child.once('exit', () => {
         this.#connection = undefined
         connection.dispose()
-        this.#recover()
+        this.#options.onCrash?.()
+        void this.#recover()
       })
       this.#setStatus({ state: 'running', version })
     } catch (error) {
       connection.dispose()
       child.kill('SIGKILL')
       console.error('The engine did not start:', error instanceof Error ? error.message : error)
-      const reason = error instanceof StartError ? error.reason : 'no-answer'
-      this.#setStatus({ state: 'failed', reason })
+      return error instanceof StartError ? error.reason : 'no-answer'
     }
+    return undefined
   }
 
   /** Closes the engine's stdin, which ends it, and kills it if it does not exit in time. */
@@ -116,9 +123,8 @@ export class Engine {
   }
 
   /** Starts the engine again after it stopped by itself, a limited number of times. */
-  #recover(): void {
+  async #recover(): Promise<void> {
     if (this.#stopping) return
-    this.#options.onCrash?.()
     const now = Date.now()
     this.#restarts = this.#restarts.filter((time) => now - time < RESTART_WINDOW)
     if (this.#restarts.length >= MAX_RESTARTS) {
@@ -127,7 +133,7 @@ export class Engine {
     }
     this.#restarts.push(now)
     this.#setStatus({ state: 'starting' })
-    void this.start()
+    if (await this.#launch()) await this.#recover()
   }
 
   /** Compares protocol versions, and returns the engine's own version. */

@@ -48,7 +48,12 @@ export class Sessions {
 
   open(address: unknown, size: unknown): Promise<Result<string>> {
     const request = { address: checkText(address, 1024), ...checkSize(size) }
-    return this.#call('session/open', request, parseSessionId)
+    return this.#call('session/open', request, (answer) => {
+      const id = parseSessionId(answer)
+      // The engine can stop before it announces the first change.
+      if (!this.#live.has(id)) this.#live.set(id, 'connecting')
+      return id
+    })
   }
 
   answerHostKey(sessionId: unknown, answer: unknown): Promise<Result<void>> {

@@ -11,6 +11,7 @@ internal sealed class Relay : IAsyncDisposable
     private readonly int _target;
     private readonly Task _work;
     private volatile bool _silent;
+    private volatile bool _frozen;
     private volatile TcpClient? _client;
     private volatile Task _connection = Task.CompletedTask;
 
@@ -30,6 +31,12 @@ internal sealed class Relay : IAsyncDisposable
     public void FallSilent()
     {
         _silent = true;
+    }
+
+    /// <summary>Takes nothing in any more, so that what the engine sends gets stuck on its side.</summary>
+    public void Freeze()
+    {
+        _frozen = true;
     }
 
     /// <summary>Breaks the connection with the engine, as a router does when it restarts.</summary>
@@ -83,6 +90,11 @@ internal sealed class Relay : IAsyncDisposable
         {
             while (await from.GetStream().ReadAsync(buffer, _closing.Token) is > 0 and var length)
             {
+                if (_frozen)
+                {
+                    await Task.Delay(Timeout.Infinite, _closing.Token);
+                }
+
                 if (!_silent)
                 {
                     await to.GetStream().WriteAsync(buffer.AsMemory(0, length), _closing.Token);

@@ -172,7 +172,8 @@ export class SessionRunner {
     }
     session.stopTyping?.()
     session.stopTyping = undefined
-    this.#screen.release()
+    // The next session can have the terminal by now.
+    if (this.#current === session) this.#screen.release()
     // The output can end before the engine says why the session did.
     if (session.ended) this.#release(session)
   }

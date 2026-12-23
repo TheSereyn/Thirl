@@ -14,13 +14,23 @@ namespace Thirl.Ssh;
 internal sealed class ConnectionEnd
 {
     private readonly CancellationTokenSource _ended = new();
-    private readonly TaskCompletionSource<EndReason> _reason = new();
+    private readonly Lock _lock = new();
+    private EndReason? _reason;
 
     /// <summary>Cancelled when the connection has ended.</summary>
     public CancellationToken Token => _ended.Token;
 
     /// <summary>Why it ended. Null while it has not.</summary>
-    public EndReason? Reason => _reason.Task.IsCompleted ? _reason.Task.Result : null;
+    public EndReason? Reason
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _reason;
+            }
+        }
+    }
 
     /// <summary>Listens to a session. Only the session tells that the host said goodbye.</summary>
     public void Follow(Session session)
@@ -45,9 +55,16 @@ internal sealed class ConnectionEnd
 
     public void Report(EndReason reason)
     {
-        if (_reason.TrySetResult(reason))
+        lock (_lock)
         {
-            _ended.Cancel();
+            if (_reason is not null)
+            {
+                return;
+            }
+
+            _reason = reason;
         }
+
+        _ended.Cancel();
     }
 }

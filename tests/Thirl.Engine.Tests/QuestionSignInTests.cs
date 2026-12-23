@@ -12,8 +12,7 @@ public sealed class QuestionSignInTests
     [Test]
     public async Task Answer_SeveralQuestionsAtOnce_GivesEachItsOwn()
     {
-        using var lost = new CancellationTokenSource();
-        using var progress = new SignInProgress(TimeSpan.FromSeconds(20), lost, CancellationToken.None);
+        using var progress = new SignInProgress(TimeSpan.FromSeconds(20), new ConnectionEnd(), CancellationToken.None);
         var asked = new List<HostQuestions>();
         using var signIn = new QuestionSignIn("deploy", progress, (questions, _) =>
         {
@@ -34,8 +33,7 @@ public sealed class QuestionSignInTests
     [Test]
     public async Task Ask_WhenTheHostDecidesFirst_StopsAsking(CancellationToken cancellationToken)
     {
-        using var lost = new CancellationTokenSource();
-        using var progress = new SignInProgress(TimeSpan.FromSeconds(20), lost, CancellationToken.None);
+        using var progress = new SignInProgress(TimeSpan.FromSeconds(20), new ConnectionEnd(), CancellationToken.None);
         var isAsked = new TaskCompletionSource();
         var asking = Task.Run(() => progress.Ask(async token =>
         {

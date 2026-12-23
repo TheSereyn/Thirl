@@ -20,6 +20,8 @@ export interface SessionView {
   status?: SessionStatus
   /** Counts the changes of status, to tell a question from the same one asked again. */
   step?: number
+  /** The terminal still shows what the last session printed, so it can go on there. */
+  hasOutput?: boolean
   /** Why the last address did not lead to a session. */
   openFailure?: OpenFailure
 }
@@ -41,6 +43,8 @@ export class SessionRunner {
   readonly #early = new Map<string, SessionStatus>()
   #address = ''
   #step = 0
+  /** Set from the first shell until the terminal is cleared. */
+  #hasOutput = false
   #opening = false
   /** Set when the user cancels before the engine has said which session it opened. */
   #endOnceOpen = false
@@ -52,7 +56,17 @@ export class SessionRunner {
     this.#stopChanges = window.api.sessions.onChange((change) => this.#onChange(change))
   }
 
+  /** Opens a session in an empty terminal. */
   async open(address: string): Promise<void> {
+    await this.#open(address, true)
+  }
+
+  /** Opens a new session with the last address, below what the last one printed. */
+  async reconnect(): Promise<void> {
+    await this.#open(this.#address, false)
+  }
+
+  async #open(address: string, clear: boolean): Promise<void> {
     if (this.#opening || (this.#current && !this.#current.ended)) return
     address = address.trim()
     // The last session can still be drawing its output.
@@ -60,13 +74,17 @@ export class SessionRunner {
     this.#opening = true
     this.#endOnceOpen = false
     this.#address = address
-    this.#screen.clear()
+    if (clear) {
+      this.#screen.clear()
+      this.#hasOutput = false
+    }
     this.#show({ state: 'connecting' })
 
     const result = await window.api.sessions.open(address, this.#screen.size)
     this.#opening = false
     if (!result.ok) {
-      this.#onView({ address, openFailure: openFailureOf(result.code) })
+      const openFailure = openFailureOf(result.code)
+      this.#onView({ address, openFailure, hasOutput: this.#hasOutput, step: ++this.#step })
       return
     }
     this.#current = { id: result.value, ended: false }
@@ -145,6 +163,8 @@ export class SessionRunner {
    * when the terminal cannot keep up, and the host has to wait.
    */
   async #print(session: Current): Promise<void> {
+    if (this.#hasOutput) await this.#screen.goBelow()
+    this.#hasOutput = true
     while (this.#current === session) {
       const batch = await window.api.sessions.readOutput(session.id)
       if (!batch.ok || batch.value.completed || this.#current !== session) break
@@ -152,6 +172,7 @@ export class SessionRunner {
     }
     session.stopTyping?.()
     session.stopTyping = undefined
+    this.#screen.release()
     // The output can end before the engine says why the session did.
     if (session.ended) this.#release(session)
   }
@@ -165,7 +186,12 @@ export class SessionRunner {
   }
 
   #show(status: SessionStatus): void {
-    this.#onView({ address: this.#address, status, step: ++this.#step })
+    this.#onView({
+      address: this.#address,
+      status,
+      hasOutput: this.#hasOutput,
+      step: ++this.#step
+    })
   }
 }
 

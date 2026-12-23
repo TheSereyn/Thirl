@@ -34,9 +34,11 @@ const endReasons: Record<EndReason, true> = {
   noSupportedSignIn: true,
   hostKeyChanged: true,
   trustedHostsUnavailable: true,
+  shellEnded: true,
   closedByHost: true,
   closedByUser: true,
-  connectionLost: true
+  connectionLost: true,
+  engineStopped: true
 }
 
 function parseStatus(message: Record<string, unknown>): SessionStatus {

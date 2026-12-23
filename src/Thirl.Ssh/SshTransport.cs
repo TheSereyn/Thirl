@@ -10,7 +10,8 @@ namespace Thirl.Ssh;
 
 /// <summary>Reaches hosts over SSH. The only module that knows SSH.NET.</summary>
 /// <param name="stepLimit">The time for each step of connecting: reaching the host, agreeing on keys, and each answer.</param>
-public sealed partial class SshTransport(TimeSpan stepLimit) : ITransport
+/// <param name="heartBeat">How long a session is quiet before the host is asked if it is still there, and how long it has to answer.</param>
+public sealed partial class SshTransport(TimeSpan stepLimit, TimeSpan heartBeat) : ITransport
 {
     private const string TerminalType = "xterm-256color";
 
@@ -19,9 +20,8 @@ public sealed partial class SshTransport(TimeSpan stepLimit) : ITransport
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        // Cancelled when the connection is lost. Never disposed, because SSH.NET can report that at any time.
-        var lost = new CancellationTokenSource();
-        var progress = new SignInProgress(stepLimit, lost, cancellationToken);
+        var end = new ConnectionEnd();
+        var progress = new SignInProgress(stepLimit, end, cancellationToken);
         // The questions first, as OpenSSH does: a host with a one-time code can refuse every password alone.
         using var questions = new QuestionSignIn(request.Address.Username, progress, request.AskQuestionsAsync);
         using var password = new PasswordSignIn(request.Address.Username, progress, request.AskPasswordAsync);
@@ -38,10 +38,10 @@ public sealed partial class SshTransport(TimeSpan stepLimit) : ITransport
             offer.CanTrust = !cancellationToken.IsCancellationRequested && request.AcceptHostKey(HostKey.FromBytes(offer.HostKey));
             refused = !offer.CanTrust;
         };
-        client.ErrorOccurred += (_, _) => lost.Cancel();
+        client.ErrorOccurred += (_, error) => end.Report(error.Exception);
 
         // On a thread of its own, because SSH.NET blocks it once the host has answered.
-        var opening = Task.Run(() => OpenShellAsync(client, request.Size, lost.Token, cancellationToken), CancellationToken.None);
+        var opening = Task.Run(() => OpenShellAsync(client, request.Size, end, cancellationToken), CancellationToken.None);
         _ = opening.ContinueWith(_ => progress.Dispose(), TaskScheduler.Default);
         try
         {
@@ -68,12 +68,16 @@ public sealed partial class SshTransport(TimeSpan stepLimit) : ITransport
         }
     }
 
-    private static async Task<IShell> OpenShellAsync(SshClient client, TerminalSize size, CancellationToken lost, CancellationToken cancellationToken)
+    private async Task<IShell> OpenShellAsync(SshClient client, TerminalSize size, ConnectionEnd end, CancellationToken cancellationToken)
     {
         await client.ConnectAsync(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
+
+        // Here as well as at sign-in, because a host can let the user in without one.
+        var session = SshNetInternals.SessionOf(client);
+        end.Follow(session);
         var stream = client.CreateShellStream(TerminalType, (uint)size.Columns, (uint)size.Rows, 0, 0, SshShell.StreamBufferSize);
-        return new SshShell(client, stream, lost);
+        return new SshShell(client, stream, end, new HeartBeat(session, heartBeat));
     }
 
     private static EndReason ReasonOf(Exception error, ConnectionInfo connection)

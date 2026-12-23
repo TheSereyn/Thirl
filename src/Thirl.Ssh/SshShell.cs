@@ -9,6 +9,9 @@ internal sealed class SshShell : IShell
 {
     public const int StreamBufferSize = 64 * 1024;
 
+    /// <summary>The time to say goodbye. A host that has gone does not answer, and the user should not wait for it.</summary>
+    private static readonly TimeSpan _goodbyeLimit = TimeSpan.FromSeconds(2);
+
     private readonly SshClient _client;
     private readonly ShellStream _stream;
     private readonly OutputBuffer _output = new();
@@ -16,20 +19,29 @@ internal sealed class SshShell : IShell
     private readonly Lock _draining = new();
     private readonly byte[] _chunk = new byte[StreamBufferSize];
     private readonly TaskCompletionSource<EndReason> _ended = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly CancellationTokenSource _watching = new();
+    private volatile bool _isHoldingUp;
     private bool _disposed;
 
     /// <param name="client">The connection, which the shell disposes.</param>
     /// <param name="stream">The shell's input and output, which the shell disposes.</param>
-    /// <param name="lost">Cancelled when the connection is lost.</param>
-    public SshShell(SshClient client, ShellStream stream, CancellationToken lost)
+    /// <param name="end">Tells when the connection has ended.</param>
+    /// <param name="heartBeat">Tells when the host has silently gone.</param>
+    public SshShell(SshClient client, ShellStream stream, ConnectionEnd end, HeartBeat heartBeat)
     {
         _client = client;
         _stream = stream;
         KeyExchange = client.ConnectionInfo.CurrentKeyExchangeAlgorithm ?? "";
 
-        _stream.DataReceived += (_, _) => Drain();
-        _stream.Closed += (_, _) => End(EndReason.ClosedByHost);
-        lost.Register(() => End(EndReason.ConnectionLost));
+        _stream.DataReceived += (_, _) =>
+        {
+            heartBeat.Hear();
+            Drain();
+            heartBeat.Hear();
+        };
+        _stream.Closed += (_, _) => End(EndReason.ShellEnded);
+        end.Token.Register(() => End(end.Reason ?? EndReason.ConnectionLost));
+        _ = WatchAsync(heartBeat, end, _watching.Token);
 
         // For what happened before we listened.
         _ = Task.Run(Drain, CancellationToken.None);
@@ -93,13 +105,24 @@ internal sealed class SshShell : IShell
         // Before anything else, because a full buffer holds up the thread that SSH.NET ends with.
         _output.Complete();
         End(EndReason.ClosedByUser);
+        await _watching.CancelAsync();
+        _watching.Dispose();
 
-        // SSH.NET says goodbye with blocking calls.
-        await Task.Run(() =>
+        // SSH.NET says goodbye with blocking calls. It goes on in the background when they take too long.
+        var goodbye = Task.Run(() =>
         {
             _stream.Dispose();
             _client.Dispose();
         });
+        try
+        {
+            await goodbye.WaitAsync(_goodbyeLimit);
+        }
+        catch (TimeoutException)
+        {
+            await Console.Error.WriteLineAsync("A host did not let go of its connection in time.");
+        }
+
         _writing.Dispose();
     }
 
@@ -122,8 +145,23 @@ internal sealed class SshShell : IShell
             while (_stream.DataAvailable)
             {
                 var count = _stream.Read(_chunk);
+                _isHoldingUp = true;
                 _output.Write(_chunk.AsSpan(0, count));
+                _isHoldingUp = false;
             }
+        }
+    }
+
+    private async Task WatchAsync(HeartBeat heartBeat, ConnectionEnd end, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await heartBeat.WaitForSilenceAsync(() => _isHoldingUp, cancellationToken);
+            end.Report(EndReason.ConnectionLost);
+        }
+        catch (OperationCanceledException)
+        {
+            // The shell has ended in another way.
         }
     }
 

@@ -8,16 +8,20 @@ interface QuickConnectProps {
   /** The address to start with, so that it can be corrected or used again. */
   address: string
   problem?: string
+  /** Takes the focus whenever it appears or has a new problem. */
+  autoFocus: boolean
   onConnect: (address: string) => void
 }
 
 /** The field that opens a session from a typed address. */
 export function QuickConnect(props: QuickConnectProps): React.JSX.Element {
-  const { ready, address, problem, onConnect } = props
+  const { ready, address, problem, autoFocus, onConnect } = props
   const field = useRef<HTMLInputElement>(null)
 
   // On the first view, and whenever there is something to correct or connect again.
-  useEffect(() => field.current?.select(), [problem])
+  useEffect(() => {
+    if (autoFocus) field.current?.select()
+  }, [autoFocus, problem])
 
   return (
     <form

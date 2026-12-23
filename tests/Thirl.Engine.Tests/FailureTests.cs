@@ -79,14 +79,14 @@ public sealed class FailureTests
 
     [Test]
     [RequiresOpenSshServer]
-    public async Task Password_WhenTheHostStopsWaitingForIt_SaysTheConnectionWasLost(CancellationToken cancellationToken)
+    public async Task Password_WhenTheHostStopsWaitingForIt_SaysThatTheHostClosedTheConnection(CancellationToken cancellationToken)
     {
         await using var impatient = await OpenSshServer.StartAsync("--option", "LoginGraceTime 2");
         await using var engine = new EngineClient();
 
         var session = await engine.OpenToPasswordAsync(impatient, cancellationToken);
 
-        await Assert.That(await EndOfAsync(engine, session, cancellationToken)).IsEqualTo("connectionLost");
+        await Assert.That(await EndOfAsync(engine, session, cancellationToken)).IsEqualTo("closedByHost");
     }
 
     [Test]

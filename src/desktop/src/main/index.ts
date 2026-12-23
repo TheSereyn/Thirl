@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, Menu, nativeTheme } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme } from 'electron'
 import { join } from 'node:path'
 import { Engine } from './engine'
 import { parseChange } from './messages'
@@ -20,11 +20,18 @@ const engine = new Engine({
   // Where the engine keeps what Thirl remembers.
   args: [app.getPath('userData')],
   onStatus: (status) => send('engine:status', status),
+  onCrash: () => sessions.endAll().forEach((change) => send('session:change', change)),
   onNotification: (method, params) => {
-    if (method === 'session/changed') send('session:change', parseChange(params))
+    if (method !== 'session/changed') return
+    const change = parseChange(params)
+    sessions.follow(change)
+    send('session:change', change)
   }
 })
 const sessions = new Sessions(() => engine.connection)
+
+/** Set once Thirl is on its way out, so that nothing asks any more. */
+let quitting = false
 
 function send(channel: string, value: unknown): void {
   for (const window of BrowserWindow.getAllWindows()) window.webContents.send(channel, value)
@@ -55,7 +62,33 @@ function start(): void {
   handle('session:close', (id) => sessions.close(id))
 
   void engine.start()
-  createWindow()
+  askBeforeClosing(createWindow())
+}
+
+/** Closing the window ends the shell in it, and what runs there. So the user confirms that first. */
+function askBeforeClosing(window: BrowserWindow): void {
+  let asking = false
+  window.on('close', (event) => {
+    if (quitting || !sessions.hasShell) return
+    event.preventDefault()
+    if (asking) return
+    asking = true
+    dialog
+      .showMessageBox(window, {
+        type: 'warning',
+        message: 'Close Thirl and end the session?',
+        detail: 'Programs that still run in it can stop.',
+        buttons: ['End the session and close', 'Keep open'],
+        defaultId: 1,
+        cancelId: 1,
+        noLink: true
+      })
+      .then(({ response }) => {
+        asking = false
+        if (response === 0) window.destroy()
+      })
+      .catch(console.error)
+  })
 }
 
 app.setAppUserModelId(APP_ID)
@@ -72,6 +105,7 @@ app.on('window-all-closed', () => app.quit())
 // Give the engine time to finish before the app exits.
 let stopped = false
 app.on('before-quit', (event) => {
+  quitting = true
   if (stopped) return
   event.preventDefault()
   void engine.stop().finally(() => {

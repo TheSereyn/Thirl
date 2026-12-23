@@ -115,13 +115,13 @@ public sealed class SignInTests
     }
 
     [Test]
-    public async Task AnswerQuestions_WhenTheHostStopsWaiting_SayTheConnectionWasLost(CancellationToken cancellationToken)
+    public async Task AnswerQuestions_WhenTheHostStopsWaiting_SayThatItClosedTheConnection(CancellationToken cancellationToken)
     {
         await using var server = await OpenSshServer.StartAsync("--questions", "yes", "--option", "LoginGraceTime 2");
         await using var engine = new EngineClient();
         var session = await OpenToQuestionsAsync(engine, server, cancellationToken);
 
-        await Assert.That((await engine.WaitForAsync(session, "ended", cancellationToken)).GetProperty("reason").GetString()).IsEqualTo("connectionLost");
+        await Assert.That((await engine.WaitForAsync(session, "ended", cancellationToken)).GetProperty("reason").GetString()).IsEqualTo("closedByHost");
     }
 
     [Test]

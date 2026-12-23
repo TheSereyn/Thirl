@@ -46,6 +46,24 @@ async function connect(page: Page): Promise<void> {
   await change(page, { state: 'awaitingHostKey', hostKey })
 }
 
+/** Opens the interface with a session that has a shell. */
+async function openConnected(): Promise<Page> {
+  const page = await openReady()
+  await connect(page)
+  await change(page, { state: 'connected', keyExchange: 'mlkem768x25519-sha256' })
+  return page
+}
+
+/** The rows of the terminal that hold something. */
+async function rows(page: Page): Promise<string[]> {
+  const texts = await page.locator('.xterm-rows > div').allInnerTexts()
+  return texts.map((text) => text.replaceAll('\u00a0', ' ').trimEnd()).filter(Boolean)
+}
+
+function isFocused(element: Element): boolean {
+  return element === document.activeElement
+}
+
 test('opens ready for an address, and connects on Enter with the size of the terminal', async () => {
   const page = await openReady()
   const address = page.getByRole('textbox', { name: 'Address' })
@@ -243,12 +261,15 @@ test('says so when a session ends, and keeps its output on screen', async () => 
   await change(page, { state: 'ended', reason: 'closedByHost', signInMethods: [] })
   await page.evaluate(() => window.fake.endOutput())
 
-  await page.getByRole('alert').getByText('session with deploy@web-01 has ended').waitFor()
+  await page.getByRole('alert').getByText('deploy@web-01 closed the connection').waitFor()
   await expect.poll(() => screen(page)).toContain('last words')
   await expect.poll(() => calls(page, 'close')).toEqual([['close', 'session-1']])
+  // Not on the button, so that what the user was typing does not press it.
   await expect
-    .poll(() => page.getByLabel('Address').evaluate((box) => box === document.activeElement))
+    .poll(() => page.getByRole('form', { name: 'Session ended' }).evaluate(isFocused))
     .toBe(true)
+  await page.keyboard.type('ls -l ')
+  expect(await calls(page, 'open')).toHaveLength(1)
 })
 
 test.each([
@@ -283,6 +304,75 @@ test.each([
   await page.getByRole('alert').getByText(words).waitFor()
   expect(await page.getByLabel('Address').inputValue()).toBe('wrong')
   await expectFocus(page, 'Address')
+})
+
+test.each([
+  ['shellEnded', 'The shell on deploy@web-01 has ended'],
+  ['connectionLost', 'connection to deploy@web-01 was lost'],
+  ['engineStopped', 'its engine, stopped unexpectedly']
+] as const)('says why a session with a shell ended with %s', async (reason, words) => {
+  const page = await openConnected()
+
+  await change(page, { state: 'ended', reason, signInMethods: [] })
+
+  await page.getByRole('alert').getByText(words).waitFor()
+})
+
+test('Reconnect opens a new shell below the old output, without a mouse', async () => {
+  const page = await openConnected()
+  // A program that uses the whole screen, stopped in the middle of an escape sequence.
+  await page.evaluate(() => window.fake.print('old output\r\nready> \x1b[?1049h\x1b[31mfull\x1b['))
+  await change(page, { state: 'ended', reason: 'connectionLost', signInMethods: [] })
+  await page.evaluate(() => window.fake.endOutput())
+  await expect.poll(() => calls(page, 'close')).toHaveLength(1)
+
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Enter')
+
+  await expect.poll(() => calls(page, 'open')).toHaveLength(2)
+  expect((await calls(page, 'open'))[1][1]).toBe('deploy@web-01')
+  await change(page, { state: 'awaitingHostKey', hostKey })
+  await page.getByRole('dialog', { name: 'Is this the right host?' }).waitFor()
+  await change(page, { state: 'connected', keyExchange: 'mlkem768x25519-sha256' })
+  await page.evaluate(() => window.fake.print('new output'))
+  await expect.poll(() => rows(page)).toEqual(['old output', 'ready>', 'new output'])
+})
+
+test('a failed Reconnect keeps the old output, and can be tried again', async () => {
+  const page = await openConnected()
+  await page.evaluate(() => window.fake.print('old output'))
+  await change(page, { state: 'ended', reason: 'connectionLost', signInMethods: [] })
+  await page.evaluate(() => window.fake.endOutput())
+  await expect.poll(() => calls(page, 'close')).toHaveLength(1)
+
+  await page.getByRole('button', { name: 'Reconnect' }).click()
+  await change(page, { state: 'ended', reason: 'noAnswer', signInMethods: [] })
+
+  await page.getByRole('alert').getByText('did not answer').waitFor()
+  expect(await rows(page)).toEqual(['old output'])
+  expect(await page.getByRole('button', { name: 'Reconnect' }).isEnabled()).toBe(true)
+
+  // Another address starts with an empty terminal.
+  await page.getByLabel('Address').fill('deploy@web-02')
+  await page.keyboard.press('Enter')
+  await change(page, { state: 'ended', reason: 'noAnswer', signInMethods: [] })
+  await page.getByRole('alert').getByText('deploy@web-02 did not answer').waitFor()
+  expect(await page.getByRole('button', { name: 'Reconnect' }).count()).toBe(0)
+})
+
+test('waits with Reconnect until the engine is back, and says so when it does not come back', async () => {
+  const page = await openConnected()
+  await change(page, { state: 'ended', reason: 'engineStopped', signInMethods: [] })
+  const reconnect = page.getByRole('button', { name: 'Reconnect' })
+
+  await page.evaluate(() => window.fake.changeStatus({ state: 'starting' }))
+  await expect.poll(() => reconnect.isEnabled()).toBe(false)
+  await page.evaluate(() => window.fake.changeStatus({ state: 'running', version: '1.0' }))
+  await expect.poll(() => reconnect.isEnabled()).toBe(true)
+
+  await page.evaluate(() => window.fake.changeStatus({ state: 'failed', reason: 'keeps-stopping' }))
+  await page.getByRole('alert').getByText('engine keeps stopping').waitFor()
+  expect(await reconnect.isEnabled()).toBe(false)
 })
 
 test('names what the host wants when Thirl cannot sign in', async () => {
@@ -451,6 +541,6 @@ test('says so when the output ends before the session does', async () => {
 
   await change(page, { state: 'ended', reason: 'closedByHost', signInMethods: [] })
 
-  await page.getByRole('alert').getByText('session with deploy@web-01 has ended').waitFor()
+  await page.getByRole('alert').getByText('deploy@web-01 closed the connection').waitFor()
   await expect.poll(() => calls(page, 'close')).toEqual([['close', 'session-1']])
 })

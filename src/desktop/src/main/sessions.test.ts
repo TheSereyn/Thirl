@@ -1,5 +1,6 @@
 import { ResponseError, type MessageConnection } from 'vscode-jsonrpc/node'
 import { expect, test } from 'vitest'
+import type { SessionStatus } from '../shared/session'
 import { Sessions } from './sessions'
 
 /** Sessions on a connection that records what it is asked, and answers each request the same way. */
@@ -42,4 +43,25 @@ test('gives the page the code of a refusal, and not its message', async () => {
   })
 
   expect(await sessions.close('id')).toEqual({ ok: false, code: 1002 })
+})
+
+test('knows which sessions have a shell, and ends every session when the engine stops', () => {
+  const { sessions } = sessionsThatAnswer(() => null)
+  const keyExchange = 'mlkem768x25519-sha256'
+
+  sessions.follow({ sessionId: 'a', status: { state: 'awaitingPassword', again: false } })
+  expect(sessions.hasShell).toBe(false)
+  sessions.follow({ sessionId: 'b', status: { state: 'connected', keyExchange } })
+  sessions.follow({ sessionId: 'c', status: { state: 'connected', keyExchange } })
+  const closed: SessionStatus = { state: 'ended', reason: 'closedByHost', signInMethods: [] }
+  sessions.follow({ sessionId: 'c', status: closed })
+  expect(sessions.hasShell).toBe(true)
+
+  const status: SessionStatus = { state: 'ended', reason: 'engineStopped', signInMethods: [] }
+  expect(sessions.endAll()).toEqual([
+    { sessionId: 'a', status },
+    { sessionId: 'b', status }
+  ])
+  expect(sessions.hasShell).toBe(false)
+  expect(sessions.endAll()).toEqual([])
 })

@@ -11,6 +11,7 @@ internal sealed class Relay : IAsyncDisposable
     private readonly int _target;
     private readonly Task _work;
     private volatile bool _silent;
+    private volatile TcpClient? _client;
     private volatile Task _connection = Task.CompletedTask;
 
     public Relay(int target)
@@ -31,6 +32,14 @@ internal sealed class Relay : IAsyncDisposable
         _silent = true;
     }
 
+    /// <summary>Breaks the connection with the engine, as a router does when it restarts.</summary>
+    public void Break()
+    {
+        // Without a goodbye: the other side gets a reset.
+        _client?.Client.LingerState = new LingerOption(true, 0);
+        _client?.Client.Close();
+    }
+
     public async ValueTask DisposeAsync()
     {
         await _closing.CancelAsync();
@@ -46,6 +55,7 @@ internal sealed class Relay : IAsyncDisposable
             while (true)
             {
                 var client = await _listener.AcceptTcpClientAsync(_closing.Token);
+                _client = client;
                 _connection = ConnectAsync(client);
                 await _connection;
             }

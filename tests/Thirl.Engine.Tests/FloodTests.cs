@@ -61,7 +61,7 @@ public sealed class FloodTests(OpenSshServer server)
 
         await Assert.That(read).IsBetween(9_000_000 + "last\r\n".Length, 9_000_100);
         var ended = await engine.WaitForAsync(session, "ended", cancellationToken);
-        await Assert.That(ended.GetProperty("reason").GetString()).IsEqualTo("closedByHost");
+        await Assert.That(ended.GetProperty("reason").GetString()).IsEqualTo("shellEnded");
     }
 
     /// <summary>Reads until the output ends with a text, and returns how many bytes that took.</summary>

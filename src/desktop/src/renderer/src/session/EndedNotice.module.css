@@ -1,0 +1,14 @@
+.notice {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-sm);
+    padding: var(--space-xs) var(--space-sm);
+    border-block-end: var(--border-width) solid var(--color-border);
+    background-color: var(--color-surface-raised);
+}
+
+.reason {
+    flex: 1 1 var(--field-width);
+    max-inline-size: var(--measure);
+}

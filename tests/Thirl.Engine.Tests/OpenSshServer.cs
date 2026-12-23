@@ -70,7 +70,16 @@ public class OpenSshServer : IAsyncInitializer, IAsyncDisposable
         _process.ErrorDataReceived += (_, line) => _log.Enqueue(line.Data ?? "");
         _process.BeginErrorReadLine();
 
-        var answer = await _process.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(30));
+        string? answer;
+        try
+        {
+            answer = await _process.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(30));
+        }
+        catch (TimeoutException error)
+        {
+            throw new TimeoutException($"The OpenSSH server did not start in time. Its log:\n{Log}", error);
+        }
+
         if (answer?.Split(' ') is not ["ready", var port, var user, var password])
         {
             throw new InvalidOperationException($"The OpenSSH server did not start. It said: {answer}\n{Log}");

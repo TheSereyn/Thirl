@@ -30,6 +30,10 @@ user="thirl-$(od -An -N4 -tx4 /dev/urandom | tr -d ' ')"
 password="$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')"
 folder="$(mktemp -d)"
 server=''
+chosen=''
+
+# Shows how far it came, when a test gives up on it.
+step() { echo "run.sh: $1" >&2; }
 
 cleanup() {
   trap - EXIT
@@ -45,13 +49,16 @@ cleanup() {
     id "$user" &>/dev/null || break
     sleep 0.1
   done
-  rm -rf "$folder"
+  rm -rf "$folder" ${chosen:+"/var/lock/thirl-tests-$chosen"}
 }
 trap cleanup EXIT
 trap 'exit 1' INT TERM HUP
 
-flock /var/lock/thirl-tests useradd --create-home --shell /bin/bash "$user"
-flock /var/lock/thirl-tests chpasswd <<<"$user:$password"
+# Together in one command, because every server waits here for its turn.
+step 'making the account'
+flock /var/lock/thirl-tests useradd --create-home --shell /bin/bash \
+  --password "$(openssl passwd -6 -stdin <<<"$password")" "$user"
+step 'making the keys'
 # A quiet home and a plain prompt make the output predictable.
 touch "/home/$user/.hushlogin"
 echo "PS1='ready> '; unset PROMPT_COMMAND" >"/home/$user/.bashrc"
@@ -79,12 +86,18 @@ echo '. ~/.bashrc' >"/home/$user/.bash_profile"
 } >"$folder/sshd_config"
 
 mkdir -p /run/sshd
+# A port that a test asks for can still be closing.
+patience=$([[ -n $port ]] && echo 10 || echo 0)
 answers() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
 
 for _ in {1..20}; do
   chosen="${port:-$((20000 + RANDOM % 12000))}"
-  if [[ -n $port ]] || ! answers "$chosen"; then
-    /usr/sbin/sshd -D -e -p "$chosen" -f "$folder/sshd_config" </dev/null &
+  step "trying port $chosen"
+  # Held until the script ends, so that two servers never answer for each other.
+  exec 9>"/var/lock/thirl-tests-$chosen"
+  flock --timeout "$patience" 9 || continue
+  if ! answers "$chosen"; then
+    /usr/sbin/sshd -D -e -p "$chosen" -f "$folder/sshd_config" </dev/null 9>&- &
     server=$!
     for _ in {1..50}; do
       kill -0 "$server" 2>/dev/null || break

@@ -50,7 +50,9 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 1' INT TERM HUP
 
-flock /var/lock/thirl-tests useradd --create-home --shell /bin/bash "$user"
+# From an empty template, because /etc/skel holds large tools on GitHub's machines.
+mkdir "$folder/skel"
+flock /var/lock/thirl-tests useradd --create-home --skel "$folder/skel" --shell /bin/bash "$user"
 flock /var/lock/thirl-tests chpasswd <<<"$user:$password"
 # A quiet home and a plain prompt make the output predictable.
 touch "/home/$user/.hushlogin"

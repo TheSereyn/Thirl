@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -34,6 +35,26 @@ public sealed partial class SeveralSessionsTests(OpenSshServer server)
         var printed = await flood;
         await Assert.That(printed.Length).IsGreaterThan(1024 * 1024);
         await Assert.That(OnlyFlood().IsMatch(printed)).IsTrue();
+    }
+
+    [Test]
+    public async Task ManySessions_WaitingForAPassword_DoNotHoldUpOthers(CancellationToken cancellationToken)
+    {
+        await using var engine = new EngineClient();
+        var working = await engine.ConnectAsync(server, cancellationToken);
+        await engine.ReadUntilAsync(working, "ready>", cancellationToken);
+        await Task.WhenAll(Enumerable.Range(0, 60).Select(_ => engine.OpenToPasswordAsync(server, cancellationToken)));
+
+        var slowest = TimeSpan.Zero;
+        for (var round = 0; round < 20; round++)
+        {
+            var clock = Stopwatch.StartNew();
+            await engine.WriteAsync(working, $"echo $((1000 + {round}))\r", cancellationToken);
+            await engine.ReadUntilAsync(working, $"{1000 + round}\r\n", cancellationToken);
+            slowest = clock.Elapsed > slowest ? clock.Elapsed : slowest;
+        }
+
+        await Assert.That(slowest).IsLessThan(TimeSpan.FromSeconds(1));
     }
 
     [Test]

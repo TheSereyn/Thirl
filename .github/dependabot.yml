@@ -94,3 +94,8 @@ updates:
     groups:
       desktop:
         update-types: ["minor", "patch"]
+    ignore:
+      # The types must match the Node.js inside Electron (24 in Electron 45), not the newest one.
+      # Raise them by hand when an Electron update brings a new major.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]

@@ -16,10 +16,17 @@ function enginePath(): string {
   return join(app.getAppPath(), `../Thirl.Engine/bin/${configuration}/net11.0`, name)
 }
 
+/**
+ * With .NET's diagnostics or crash dumps, another program of the user could copy the engine's memory, which can
+ * hold a password. .NET reads these before any of the engine's own code runs.
+ */
+const noDiagnostics = { DOTNET_EnableDiagnostics: '0', DOTNET_DbgEnableMiniDump: '0' }
+
 const engine = new Engine({
   path: enginePath(),
   // Where the engine keeps what Thirl remembers.
   args: [app.getPath('userData')],
+  env: app.isPackaged ? noDiagnostics : undefined,
   onStatus: (status) => send('engine:status', status),
   onCrash: () => sessions.endAll().forEach((change) => send('session:change', change)),
   onNotification: (method, params) => {

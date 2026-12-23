@@ -1,5 +1,7 @@
 using Thirl.Engine;
 
+ProcessMemory.HideFromOthers();
+
 if (args is not [var dataFolder] || !Path.IsPathFullyQualified(dataFolder))
 {
     await Console.Error.WriteLineAsync("Usage: Thirl.Engine <data folder>");

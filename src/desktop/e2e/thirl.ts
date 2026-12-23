@@ -72,18 +72,35 @@ export function isRunning(pid: number): boolean {
   }
 }
 
-/** The TCP and UDP sockets that a process holds. Reads /proc, so it works on Linux only. */
-export function networkSocketsOf(pid: number): string[] {
-  const inodes = new Set(
-    ['tcp', 'tcp6', 'udp', 'udp6'].flatMap((protocol) =>
-      readFileSync(`/proc/${pid}/net/${protocol}`, 'utf8')
-        .trim()
-        .split('\n')
-        .slice(1)
-        .map((line) => `socket:[${line.trim().split(/\s+/)[9]}]`)
-    )
+/**
+ * The ports that the user's programs have open and that no program in sight holds: TCP ports that listen, and
+ * UDP ports. The engine keeps others out of its own part of /proc, so only its ports are out of sight. Linux only.
+ */
+export function hiddenPorts(): string[] {
+  const inSight = new Set(
+    readdirSync('/proc')
+      .filter((name) => /^\d+$/.test(name))
+      .flatMap(filesOf)
   )
-  return readdirSync(`/proc/${pid}/fd`)
-    .map((fd) => readlinkSync(`/proc/${pid}/fd/${fd}`))
-    .filter((target) => inodes.has(target))
+  const listening = '0A'
+  return ['tcp', 'tcp6', 'udp', 'udp6'].flatMap((protocol) =>
+    readFileSync(`/proc/net/${protocol}`, 'utf8')
+      .trim()
+      .split('\n')
+      .slice(1)
+      .map((line) => line.trim().split(/\s+/))
+      .filter(([, , , state]) => protocol.startsWith('udp') || state === listening)
+      .filter((fields) => Number(fields[7]) === process.getuid?.())
+      .filter((fields) => !inSight.has(`socket:[${fields[9]}]`))
+      .map(([, address]) => `${protocol} ${address}`)
+  )
+}
+
+/** Empty for a process that ended while we looked, or that keeps us out. */
+function filesOf(pid: string): string[] {
+  try {
+    return readdirSync(`/proc/${pid}/fd`).map((fd) => readlinkSync(`/proc/${pid}/fd/${fd}`))
+  } catch {
+    return []
+  }
 }

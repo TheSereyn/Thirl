@@ -8,22 +8,30 @@ namespace Thirl.Sessions;
 /// <param name="trustedHosts">The hosts that the user trusts.</param>
 /// <param name="onChange">Gets every change of every session, in the order of that session.</param>
 /// <param name="time">The clock for the waits before a session connects again.</param>
-public sealed class SessionList(ITransport transport, TrustedHosts trustedHosts, Action<Session, SessionStatus> onChange, TimeProvider time) : IAsyncDisposable
+/// <param name="passwords">Whether and how sessions keep their password for that.</param>
+public sealed class SessionList(ITransport transport, TrustedHosts trustedHosts, Action<Session, SessionStatus> onChange, TimeProvider time, PasswordKeeping passwords) : IAsyncDisposable
 {
-    /// <summary>So that many sessions that dropped together do not flood the network or a host.</summary>
-    private const int MostAttempts = 10;
-
-    private readonly AwakeClock _clock = new(time);
-
-    [SuppressMessage("Usage", "CA2213", Justification = "It holds nothing to release, and a session that is still closing can use it.")]
-    private readonly SemaphoreSlim _attempts = new(MostAttempts);
+    private readonly Retries _retries = new(time);
 
     private readonly ConcurrentDictionary<string, Session> _sessions = new();
+
+    /// <summary>The user switches the keeping of passwords on or off. Off forgets every kept one at once.</summary>
+    public void KeepPasswords(bool isOn)
+    {
+        passwords.IsOff = !isOn;
+        if (!isOn)
+        {
+            foreach (var session in _sessions.Values)
+            {
+                session.ForgetPassword();
+            }
+        }
+    }
 
     /// <summary>Starts to connect, and returns at once. Changes tell how it goes.</summary>
     public Session Open(HostAddress address, TerminalSize size)
     {
-        var session = new Session(transport, trustedHosts, address, size, onChange, _clock, _attempts);
+        var session = new Session(transport, trustedHosts, _retries, passwords, address, size, onChange);
         _sessions[session.Id] = session;
         return session;
     }
@@ -48,6 +56,6 @@ public sealed class SessionList(ITransport transport, TrustedHosts trustedHosts,
     public async ValueTask DisposeAsync()
     {
         await Task.WhenAll(_sessions.Keys.Select(CloseAsync));
-        await _clock.DisposeAsync();
+        await _retries.DisposeAsync();
     }
 }

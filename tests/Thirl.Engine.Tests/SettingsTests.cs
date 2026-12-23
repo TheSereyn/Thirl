@@ -27,6 +27,21 @@ public sealed class SettingsTests : IDisposable
     }
 
     [Test]
+    public async Task KeepPasswords_IsOn_UntilTheUserSwitchesItOff(CancellationToken cancellationToken)
+    {
+        await Assert.That((await ReadAsync(cancellationToken)).GetProperty("settings").GetProperty("keepPasswords").GetBoolean()).IsTrue();
+        await File.WriteAllTextAsync(SettingsFile, """{"keepPasswords": "no"}""", cancellationToken);
+        await Assert.That((await ReadAsync(cancellationToken)).GetProperty("settings").GetProperty("keepPasswords").GetBoolean()).IsTrue();
+
+        await using (var engine = new EngineClient(_dataFolder))
+        {
+            await engine.CallAsync("settings/change", new { keepPasswords = false }, cancellationToken);
+        }
+
+        await Assert.That((await ReadAsync(cancellationToken)).GetProperty("settings").GetProperty("keepPasswords").GetBoolean()).IsFalse();
+    }
+
+    [Test]
     public async Task Change_AfterARestart_IsRemembered(CancellationToken cancellationToken)
     {
         await ChangeAsync(true, cancellationToken);

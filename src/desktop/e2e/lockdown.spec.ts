@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
-import { enginesOf, launchThirl, networkSocketsOf } from './thirl'
+import { readdirSync } from 'node:fs'
+import { enginesOf, launchThirl, hiddenPorts } from './thirl'
 
 test('has its fonts with it', async () => {
   const app = await launchThirl()
@@ -45,8 +46,7 @@ test('gives the page no way out, and opens no network port', async () => {
 
   const [engine] = enginesOf(app)
   expect(engine).toBeDefined()
-  // Playwright makes Electron open debugging ports, and child processes inherit them.
-  const inherited = networkSocketsOf(app.process().pid!)
-  expect(networkSocketsOf(engine!).filter((socket) => !inherited.includes(socket))).toEqual([])
+  expect(() => readdirSync(`/proc/${engine}/fd`)).toThrow('EACCES')
+  expect(hiddenPorts()).toEqual([])
   await app.close()
 })

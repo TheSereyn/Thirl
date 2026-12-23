@@ -36,8 +36,9 @@ internal sealed class EngineConnection : IAsyncDisposable
     private EngineConnection(Stream output, Stream input, string dataFolder, TimeSpan stepLimit, TimeSpan heartBeat)
     {
         var trustedHosts = new TrustedHosts(new TrustedHostsFile(dataFolder));
-        _sessions = new SessionList(new SshTransport(stepLimit, heartBeat), trustedHosts, (session, status) => _changes.Writer.TryWrite(Messages.ToChange(session.Id, status)), TimeProvider.System);
         _settings = new SettingsFile(dataFolder);
+        var passwords = new PasswordKeeping(new KeyGuard(), IsKeepingWantedAsync);
+        _sessions = new SessionList(new SshTransport(stepLimit, heartBeat), trustedHosts, (session, status) => _changes.Writer.TryWrite(Messages.ToChange(session.Id, status)), TimeProvider.System, passwords);
         _rpc = Create(output, input, new EngineApi(_sessions, _settings));
         _rpc.StartListening();
         _sending = SendChangesAsync();
@@ -63,6 +64,13 @@ internal sealed class EngineConnection : IAsyncDisposable
         await _sending;
         await _settings.DisposeAsync();
         _rpc.Dispose();
+    }
+
+    /// <summary>Not when the settings cannot be read, because the user can have switched it off.</summary>
+    private async Task<bool> IsKeepingWantedAsync(CancellationToken cancellationToken)
+    {
+        var stored = await _settings.ReadAsync(cancellationToken);
+        return stored.Settings.KeepPasswords && !stored.IsUnreadable;
     }
 
     [SuppressMessage("Reliability", "CA2000", Justification = "JsonRpc disposes the handler and its formatter.")]

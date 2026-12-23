@@ -126,7 +126,15 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings)
     {
         try
         {
-            await settings.ChangeAsync(request, cancellationToken);
+            // Refuses a value that is out of range at once, and then nothing changes.
+            var saving = settings.ChangeAsync(request, cancellationToken);
+            if (request.KeepPasswords is { } keepPasswords)
+            {
+                // Without waiting, because saving can fail.
+                sessions.KeepPasswords(keepPasswords);
+            }
+
+            await saving;
         }
         catch (ArgumentException error)
         {

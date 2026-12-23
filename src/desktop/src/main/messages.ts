@@ -28,7 +28,8 @@ export function parseChange(value: unknown): SessionChange {
 
 export function parseSettings(value: unknown): StoredSettings {
   const { settings, isUnreadable } = asRecord(value)
-  const { screenReaderMode, terminalScheme, terminalFont, terminalFontSize } = asRecord(settings)
+  const { screenReaderMode, keepPasswords, terminalScheme, terminalFont, terminalFontSize } =
+    asRecord(settings)
   if (
     !isTerminalScheme(terminalScheme) ||
     !isFontName(terminalFont) ||
@@ -39,6 +40,7 @@ export function parseSettings(value: unknown): StoredSettings {
   return {
     settings: {
       screenReaderMode: asBoolean(screenReaderMode),
+      keepPasswords: asBoolean(keepPasswords),
       terminalScheme,
       terminalFont,
       terminalFontSize

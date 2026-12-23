@@ -253,3 +253,17 @@ test('the matches of a search get the colours of the new scheme', async () => {
   // After the add-on has searched again.
   await expect.poll(colour, { timeout: 4000 }).toBe('rgb(255, 255, 0)')
 })
+
+test('keeping passwords can be switched off, and says what it means', async () => {
+  const page = await openConnected()
+  await openSettings(page)
+  const box = page.getByRole('checkbox', { name: 'Keep passwords in memory to reconnect' })
+  expect(await box.isChecked()).toBe(true)
+  const describedBy = await box.getAttribute('aria-describedby')
+  expect(await page.locator(`[id="${describedBy}"]`).innerText()).toContain('never saved')
+
+  await box.uncheck()
+
+  expect(await calls(page, 'change')).toEqual([['change', { keepPasswords: false }]])
+  expect(await box.isChecked()).toBe(false)
+})

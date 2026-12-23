@@ -1,9 +1,10 @@
 namespace Thirl.Contracts;
 
 /// <summary>What Thirl remembers about how the user wants it.</summary>
+/// <param name="KeepPasswords">Whether a session keeps its password in memory, to sign in again after a drop.</param>
 /// <param name="TerminalFont">The name of an installed font. Empty for the one that comes with Thirl.</param>
 /// <param name="TerminalFontSize">In pixels.</param>
-public sealed record SettingsInfo(bool ScreenReaderMode, TerminalScheme TerminalScheme, string TerminalFont, int TerminalFontSize);
+public sealed record SettingsInfo(bool ScreenReaderMode, bool KeepPasswords, TerminalScheme TerminalScheme, string TerminalFont, int TerminalFontSize);
 
 /// <summary>The colours of the terminal. The interface has their values.</summary>
 public enum TerminalScheme
@@ -21,6 +22,7 @@ public sealed record ReadSettingsResponse(SettingsInfo Settings, bool IsUnreadab
 /// <summary>The settings to change. One that is null stays as it is.</summary>
 public sealed record ChangeSettingsRequest(
     bool? ScreenReaderMode = null,
+    bool? KeepPasswords = null,
     TerminalScheme? TerminalScheme = null,
     string? TerminalFont = null,
     int? TerminalFontSize = null);

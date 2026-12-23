@@ -20,6 +20,7 @@ The C# code, from the repository root:
 
 ```bash
 dotnet build
+dotnet format --verify-no-changes
 dotnet test
 ```
 
@@ -40,6 +41,8 @@ The whole-app tests start the built app, so build both halves first. From `src/d
 npm run test:app                                             # with a display
 ELECTRON_DISABLE_SANDBOX=1 xvfb-run -a npm run test:app      # in the dev container
 ```
+
+Every pull request runs these checks on Windows and Linux ([check.yml](.github/workflows/check.yml)). The whole-app tests run on Linux only.
 
 ### Run
 

@@ -1,4 +1,5 @@
-import type { Result, SessionStatus, TerminalSize } from '../../../shared/session'
+import type { Result } from '../../../shared/result'
+import type { SessionStatus, TerminalSize } from '../../../shared/session'
 
 type Follower = (status: SessionStatus) => void
 

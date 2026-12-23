@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { Engine } from './engine'
 import { parseChange } from './messages'
 import { Sessions } from './sessions'
+import { SettingsCalls } from './settings'
 import { assertTrustedSender, createWindow, secureSession } from './window'
 
 const APP_ID = 'com.thesereyn.thirl'
@@ -29,6 +30,7 @@ const engine = new Engine({
   }
 })
 const sessions = new Sessions(() => engine.connection)
+const settings = new SettingsCalls(() => engine.connection)
 
 /** Set once Thirl is on its way out, so that nothing asks any more. */
 let quitting = false
@@ -60,6 +62,8 @@ function start(): void {
   handle('session:resize', (id, size) => sessions.resize(id, size))
   handle('session:readOutput', (id) => sessions.readOutput(id))
   handle('session:close', (id) => sessions.close(id))
+  handle('settings:read', () => settings.read())
+  handle('settings:change', (changes) => settings.change(changes))
 
   void engine.start()
   askBeforeClosing(createWindow())

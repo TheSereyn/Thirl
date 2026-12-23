@@ -1,4 +1,5 @@
-import { errorCodes, type HostKeyAnswer, type SessionStatus } from '../../../shared/session'
+import { errorCodes } from '../../../shared/result'
+import type { HostKeyAnswer, SessionStatus } from '../../../shared/session'
 import type { Screen } from '../terminal/screen'
 import { sessionChanges } from './sessionChanges'
 import type { OpenFailure, SessionView } from './sessionView'

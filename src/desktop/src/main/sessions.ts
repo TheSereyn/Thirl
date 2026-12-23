@@ -1,13 +1,13 @@
-import { ResponseError, type MessageConnection } from 'vscode-jsonrpc/node'
-import {
-  errorCodes,
-  type HostKeyAnswer,
-  type OutputBatch,
-  type Result,
-  type SessionChange,
-  type SessionStatus,
-  type TerminalSize
+import type { MessageConnection } from 'vscode-jsonrpc/node'
+import type { Result } from '../shared/result'
+import type {
+  HostKeyAnswer,
+  OutputBatch,
+  SessionChange,
+  SessionStatus,
+  TerminalSize
 } from '../shared/session'
+import { callsTo, invalid, nothing, type Call } from './calls'
 import { parseOutput, parseSessionId } from './messages'
 
 const hostKeyAnswers: HostKeyAnswer[] = ['cancel', 'once', 'trust', 'replace']
@@ -17,12 +17,12 @@ const hostKeyAnswers: HostKeyAnswer[] = ['cancel', 'once', 'trust', 'replace']
  * the engine, and checks the answer.
  */
 export class Sessions {
-  readonly #connection: () => MessageConnection
+  readonly #call: Call
   /** The sessions that have not ended. */
   readonly #live = new Map<string, SessionStatus['state']>()
 
   constructor(connection: () => MessageConnection) {
-    this.#connection = connection
+    this.#call = callsTo(connection)
   }
 
   /** How many shells closing Thirl would end. */
@@ -93,25 +93,6 @@ export class Sessions {
   close(sessionId: unknown): Promise<Result<void>> {
     return this.#call('session/close', { sessionId: checkId(sessionId) }, nothing)
   }
-
-  /** The page gets a code, never the message of an error, which can hold paths or data. */
-  async #call<T>(
-    method: string,
-    request: object,
-    parse: (answer: unknown) => T
-  ): Promise<Result<T>> {
-    try {
-      return { ok: true, value: parse(await this.#connection().sendRequest(method, request)) }
-    } catch (error) {
-      if (error instanceof ResponseError) return { ok: false, code: error.code }
-      console.error(`${method} failed:`, error instanceof Error ? error.message : error)
-      return { ok: false, code: errorCodes.engineUnavailable }
-    }
-  }
-}
-
-function nothing(): void {
-  // The engine answers these calls without a value.
 }
 
 function checkText(value: unknown, maxLength: number): string {
@@ -134,8 +115,4 @@ function checkSize(value: unknown): TerminalSize {
 
 function isCount(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 10_000
-}
-
-function invalid(): Error {
-  return new Error('Invalid value from the page')
 }

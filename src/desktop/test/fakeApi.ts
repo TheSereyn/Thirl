@@ -1,6 +1,8 @@
 import type { Api } from '../src/preload/index'
 import type { EngineStatus } from '../src/shared/engineStatus'
-import type { OutputBatch, Result, SessionChange, SessionStatus } from '../src/shared/session'
+import type { Result } from '../src/shared/result'
+import type { OutputBatch, SessionChange, SessionStatus } from '../src/shared/session'
+import type { StoredSettings } from '../src/shared/settings'
 
 /** What a test can do to the fake preload API, from inside the page. */
 export interface Fake {
@@ -10,6 +12,12 @@ export interface Fake {
   changeStatus: (status: EngineStatus) => void
   /** Makes sessions.open() refuse with this code. Otherwise each session gets an id: session-1, session-2 and so on. */
   refusal: number | undefined
+  /** The answer to settings.read(). */
+  stored: StoredSettings
+  /** The answer to settings.read() waits for this. */
+  beforeRead: Promise<void>
+  /** Whether settings.change() can write the file. */
+  canSave: boolean
   /** The answer to sessions.open() waits for this. */
   beforeOpened: Promise<void>
   /** Tells the page that a session has changed. Without an id, it is the one that the page opened last. */
@@ -20,7 +28,7 @@ export interface Fake {
   endOutput: (id?: string) => void
   /** How many batches of a session's output the page has not asked for yet. */
   unread: (id: string) => number
-  /** Every call about sessions, in order, with what the page sent. Bytes become text. */
+  /** Every call about sessions and settings, in order, with what the page sent. Bytes become text. */
   calls: unknown[][]
 }
 
@@ -55,6 +63,9 @@ export function installFakeApi(): void {
       statusListeners.forEach((listener) => listener(status))
     },
     refusal: undefined,
+    stored: { settings: { screenReaderMode: false }, isUnreadable: false },
+    beforeRead: Promise.resolve(),
+    canSave: true,
     beforeOpened: Promise.resolve(),
     changeSession: (status, sessionId = last()) => {
       changeListeners.forEach((listener) => listener({ sessionId, status }))
@@ -106,6 +117,17 @@ export function installFakeApi(): void {
       onChange: (callback) => {
         changeListeners.add(callback)
         return () => changeListeners.delete(callback)
+      }
+    },
+    settings: {
+      read: async () => {
+        const { stored } = fake
+        await fake.beforeRead
+        return { ok: true, value: stored }
+      },
+      change: async (changes) => {
+        fake.calls.push(['change', changes])
+        return fake.canSave ? { ok: true, value: undefined } : { ok: false, code: 1008 }
       }
     }
   }

@@ -1,13 +1,9 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { freeMemoryOf } from '../shared/freeMemory'
 import type { EngineStatus } from '../shared/engineStatus'
-import type {
-  HostKeyAnswer,
-  OutputBatch,
-  Result,
-  SessionChange,
-  TerminalSize
-} from '../shared/session'
+import type { Result } from '../shared/result'
+import type { HostKeyAnswer, OutputBatch, SessionChange, TerminalSize } from '../shared/session'
+import type { Settings, StoredSettings } from '../shared/settings'
 
 const api = {
   engine: {
@@ -52,6 +48,12 @@ const api = {
       ipcRenderer.on('session:change', listener)
       return () => ipcRenderer.off('session:change', listener)
     }
+  },
+  settings: {
+    read: (): Promise<Result<StoredSettings>> => ipcRenderer.invoke('settings:read'),
+    /** Saves these settings, and leaves the others as they are. */
+    change: (changes: Partial<Settings>): Promise<Result<void>> =>
+      ipcRenderer.invoke('settings:change', changes)
   }
 }
 

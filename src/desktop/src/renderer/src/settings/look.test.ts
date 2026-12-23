@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from 'vitest'
+import { openInterface } from '../../../../test/interface'
 import {
   calls,
   change,
@@ -119,12 +120,12 @@ test('shows a font before it is used, and says when it is not installed', async 
   const page = await openConnected()
   await openSettings(page)
   const field = page.getByLabel('Font', { exact: true })
-  const status = page.getByRole('dialog').getByRole('status')
+  const status = page.getByRole('dialog').locator('form').getByRole('status')
   const preview = page.getByTestId('preview')
   const previewFont = (): Promise<string> =>
     preview.evaluate((one) => getComputedStyle(one).fontFamily)
   expect(await field.inputValue()).toBe('')
-  await expect.poll(() => status.innerText()).toBe('Cascadia Mono comes with Thirl.')
+  await expect.poll(() => status.innerText()).toBe('Thirl uses Cascadia Mono.')
 
   await field.fill('Inter')
   await expect.poll(() => status.innerText()).toBe('Inter is installed.')
@@ -133,12 +134,14 @@ test('shows a font before it is used, and says when it is not installed', async 
   expect(await calls(page, 'change')).toEqual([])
   await field.press('Enter')
   await expect.poll(async () => (await look(page)).font).toContain('Inter')
+  await expect.poll(() => status.innerText()).toBe('Thirl uses Inter.')
 
   await field.fill('No Such "Font')
+  await expect.poll(() => status.innerText()).toBe('No Such "Font is not installed.')
+  await page.getByRole('button', { name: 'Use this font' }).click()
   await expect
     .poll(() => status.innerText())
     .toBe('No Such "Font is not installed, so Thirl uses Cascadia Mono.')
-  await page.getByRole('button', { name: 'Use this font' }).click()
   await expect.poll(async () => (await look(page)).font).toContain('No Such \\"Font')
   expect((await look(page)).font).toContain('"Cascadia Mono"')
   expect(await calls(page, 'change')).toEqual([
@@ -168,6 +171,46 @@ test('can be used with the keyboard, and gives the focus back to the session', a
   await expectFocus(page, TERMINAL)
   expect(await page.getByRole('tab').count()).toBe(1)
   expect(await calls(page, 'write')).toEqual([])
+})
+
+test('says so in the settings when a change could not be saved', async () => {
+  const page = await openReady((fake) => {
+    fake.canSave = false
+  })
+  await openSettings(page)
+
+  await page.getByRole('radio', { name: 'Dracula' }).check()
+
+  const notice = page.getByRole('dialog').getByRole('alert')
+  await notice.getByText('could not save').waitFor()
+  await notice.getByRole('button', { name: 'Dismiss' }).click()
+  await expect.poll(() => notice.count()).toBe(0)
+  expect(await page.getByRole('dialog').count()).toBe(1)
+})
+
+test('says what happens in the sessions while it is open', async () => {
+  const page = await openConnected()
+  await openAnother(page, 'deploy@web-02')
+  await openSettings(page)
+
+  await change(page, { state: 'ended', reason: 'closedByHost', signInMethods: [] }, 'session-1')
+
+  const news = page.getByRole('dialog').getByRole('status').getByText('deploy@web-01')
+  await expect.poll(() => news.last().innerText()).toMatch(/deploy@web-01.*(ended|closed)/)
+})
+
+test('shows the settings that arrive after it opened', async () => {
+  const page = await openInterface((fake) => {
+    fake.status = { state: 'starting' }
+    Object.assign(fake.stored.settings, { terminalFont: 'Inter', terminalFontSize: 20 })
+  })
+  await openSettings(page)
+  expect(await page.getByLabel('Font size').inputValue()).toBe('14')
+
+  await page.evaluate(() => window.fake.changeStatus({ state: 'running', version: '1.0' }))
+
+  await expect.poll(() => page.getByLabel('Font size').inputValue()).toBe('20')
+  expect(await page.getByLabel('Font', { exact: true }).inputValue()).toBe('Inter')
 })
 
 test('has screen reader mode too', async () => {

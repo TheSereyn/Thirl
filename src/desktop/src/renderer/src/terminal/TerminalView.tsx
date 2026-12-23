@@ -3,7 +3,7 @@ import '@xterm/xterm/css/xterm.css'
 import { useContext, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { usePaneFocus } from '../pane/paneFocus'
 import { TerminalLook } from './look'
-import { schemes } from './schemes'
+import { schemeProperties, schemes } from './schemes'
 import { openScreen, type Screen } from './screen'
 import { SearchBar } from './SearchBar'
 import styles from './TerminalView.module.css'
@@ -63,7 +63,7 @@ export function TerminalView(props: TerminalViewProps): React.JSX.Element {
   return (
     <div
       className={styles.frame}
-      style={{ backgroundColor: schemes[look.scheme].background }}
+      style={schemeProperties(schemes[look.scheme])}
       data-hidden={hidden}
       inert={hidden || covered}
     >

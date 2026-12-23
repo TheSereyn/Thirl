@@ -78,10 +78,22 @@ export function openScreen(container: HTMLElement, look: Look, onLeave: () => vo
   const stopPaste = handlePaste(terminal, container)
   terminal.open(container)
   const drawing = drawLess(terminal)
+  /** The look that it should have. A hidden one gets it when it shows, because 100 would hold up the page. */
+  let wanted = look
+  let scheme = schemes[look.scheme]
   let isShown = false
   let search: Search | undefined
   let stopWebgl: (() => void) | undefined
   fitWithoutLoss(terminal, fit)
+
+  const takeLook = (): void => {
+    if (look === wanted) return
+    look = wanted
+    scheme = schemes[look.scheme]
+    terminal.options = optionsFor(look)
+    if (container.clientWidth > 0) fitWithoutLoss(terminal, fit)
+    search?.recolour(scheme)
+  }
 
   // A pane that does not show has no size. Its terminal keeps the one it had.
   const stopFitting = onResize(container, () => {
@@ -130,13 +142,13 @@ export function openScreen(container: HTMLElement, look: Look, onLeave: () => vo
       terminal.options.screenReaderMode = on
     },
     setLook: (look) => {
-      terminal.options = optionsFor(look)
-      if (container.clientWidth > 0) fitWithoutLoss(terminal, fit)
-      search?.recolour()
+      wanted = look
+      if (isShown) takeLook()
     },
     setShown: (shown) => {
       isShown = shown
       if (shown) {
+        takeLook()
         stopWebgl ??= drawWithWebgl(terminal)
         search?.catchUp()
       } else {
@@ -147,7 +159,7 @@ export function openScreen(container: HTMLElement, look: Look, onLeave: () => vo
       // one that shows, on every frame.
       for (const style of container.querySelectorAll('style')) style.media = shown ? '' : 'not all'
     },
-    search: (onMatches) => (search = searchIn(terminal, () => isShown, onMatches)),
+    search: (onMatches) => (search = searchIn(terminal, scheme, () => isShown, onMatches)),
     focus: () => terminal.focus(),
     clear: () => {
       terminal.reset()

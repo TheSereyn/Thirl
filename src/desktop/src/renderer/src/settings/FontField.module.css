@@ -29,4 +29,16 @@
     padding: var(--space-xs);
     border: var(--border-width) solid var(--color-border);
     overflow: hidden;
+    background-color: var(--scheme-background);
+    color: var(--scheme-foreground);
+    font-family: var(--preview-font);
+    font-size: var(--preview-size);
+}
+
+.green {
+    color: var(--scheme-green);
+}
+
+.red {
+    color: var(--scheme-red);
 }

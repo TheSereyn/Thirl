@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react'
 import type { TerminalSchemeName } from '../../../shared/settings'
 
 /** The colours of a terminal. */
@@ -134,6 +135,16 @@ const highContrast: Scheme = {
   brightMagenta: '#FFB8FF',
   brightCyan: '#B0FFFF',
   brightWhite: '#FFFFFF'
+}
+
+/** Gives a scheme to the style of an element. */
+export function schemeProperties(scheme: Scheme): CSSProperties {
+  return {
+    '--scheme-background': scheme.background,
+    '--scheme-foreground': scheme.foreground,
+    '--scheme-green': scheme.brightGreen,
+    '--scheme-red': scheme.brightRed
+  } as CSSProperties
 }
 
 export const schemes: Record<TerminalSchemeName, Scheme> = {

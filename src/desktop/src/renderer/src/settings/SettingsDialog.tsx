@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import {
   fontSizes,
   isFontSize,
@@ -6,7 +6,7 @@ import {
   type Settings,
   type TerminalSchemeName
 } from '../../../shared/settings'
-import { schemes } from '../terminal/schemes'
+import { schemeProperties, schemes } from '../terminal/schemes'
 import { FontField } from './FontField'
 import styles from './SettingsDialog.module.css'
 
@@ -21,15 +21,19 @@ interface SettingsDialogProps {
   settings: Settings
   /** Each change counts at once. */
   onChange: (changes: Partial<Settings>) => void
+  /** What the window has to say. It cannot do so behind the dialog. */
+  children: React.ReactNode
   onClose: () => void
 }
 
 /** Lies at the side, so that the user sees what a change does to the terminal. */
 export function SettingsDialog(props: SettingsDialogProps): React.JSX.Element {
-  const { settings, onChange, onClose } = props
+  const { settings, onChange, children, onClose } = props
   const { screenReaderMode, terminalScheme, terminalFont, terminalFontSize } = settings
   const dialog = useRef<HTMLDialogElement>(null)
   const id = useId()
+  /** What the user types, which can be no size yet. */
+  const [typedSize, setTypedSize] = useState<string>()
 
   useLayoutEffect(() => {
     if (!dialog.current || dialog.current.open) return
@@ -52,6 +56,7 @@ export function SettingsDialog(props: SettingsDialogProps): React.JSX.Element {
           </h2>
           <button onClick={() => dialog.current?.close()}>Close</button>
         </header>
+        {children}
 
         <fieldset className={styles.schemes}>
           <legend>Terminal colours</legend>
@@ -76,20 +81,19 @@ export function SettingsDialog(props: SettingsDialogProps): React.JSX.Element {
           onUse={(font) => onChange({ terminalFont: font })}
         />
 
-        <label className={styles.size}>
+        <label className="cluster">
           Font size
           <input
             type="number"
             min={fontSizes.smallest}
             max={fontSizes.largest}
-            defaultValue={terminalFontSize}
+            value={typedSize ?? terminalFontSize}
             onChange={(event) => {
+              setTypedSize(event.target.value)
               const size = event.target.valueAsNumber
               if (isFontSize(size)) onChange({ terminalFontSize: size })
             }}
-            onBlur={(event) => {
-              event.target.value = `${terminalFontSize}`
-            }}
+            onBlur={() => setTypedSize(undefined)}
           />
           <span className={styles.hint}>
             {fontSizes.smallest} to {fontSizes.largest} pixels
@@ -110,11 +114,15 @@ export function SettingsDialog(props: SettingsDialogProps): React.JSX.Element {
 }
 
 function Swatches({ scheme }: { scheme: TerminalSchemeName }): React.JSX.Element {
-  const { background, foreground, red, green, yellow, blue, magenta, cyan } = schemes[scheme]
+  const { foreground, red, green, yellow, blue, magenta, cyan } = schemes[scheme]
   return (
-    <span className={styles.swatches} style={{ backgroundColor: background }} aria-hidden>
+    <span className={styles.swatches} style={schemeProperties(schemes[scheme])} aria-hidden>
       {[foreground, red, green, yellow, blue, magenta, cyan].map((colour) => (
-        <span key={colour} className={styles.swatch} style={{ backgroundColor: colour }} />
+        <span
+          key={colour}
+          className={styles.swatch}
+          style={{ '--swatch': colour } as CSSProperties}
+        />
       ))}
     </span>
   )

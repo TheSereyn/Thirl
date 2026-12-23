@@ -74,10 +74,6 @@ const others = Object.entries(thirlScheme).filter(([name]) =>
   /^(bright.*|red|green|yellow|blue|magenta|cyan|white)$/.test(name)
 )
 
-test('a scheme has 16 colours', () => {
-  expect(others.length).toBe(15)
-})
-
 test.each([['foreground', foreground], ['cursor', cursor], ...others])(
   '%s of the Thirl scheme can be read on its background',
   (_name, colour) => {

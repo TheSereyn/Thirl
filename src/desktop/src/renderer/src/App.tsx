@@ -31,6 +31,8 @@ export function App(): React.JSX.Element {
     []
   )
 
+  const announcements = <Announcements messages={messages} dispatch={dispatch} />
+
   return (
     <div className={styles.app}>
       <h1 className="visually-hidden">Thirl</h1>
@@ -54,7 +56,7 @@ export function App(): React.JSX.Element {
           Settings
         </button>
       </header>
-      {problem && (
+      {!isSetting && problem && (
         <SettingsNotice
           problem={problem}
           onDismiss={() => {
@@ -87,9 +89,12 @@ export function App(): React.JSX.Element {
             setIsSetting(false)
             dispatch({ type: 'select', tab: current })
           }}
-        />
+        >
+          {problem && <SettingsNotice problem={problem} onDismiss={dismiss} />}
+          {announcements}
+        </SettingsDialog>
       )}
-      <Announcements messages={messages} dispatch={dispatch} />
+      {!isSetting && announcements}
     </div>
   )
 }

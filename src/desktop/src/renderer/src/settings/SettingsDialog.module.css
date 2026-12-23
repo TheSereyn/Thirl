@@ -65,18 +65,13 @@
     margin-inline-start: auto;
     padding: var(--space-2xs);
     border: var(--border-width) solid var(--color-border);
+    background-color: var(--scheme-background);
 }
 
 .swatch {
     inline-size: var(--size-mark);
     block-size: var(--size-mark);
-}
-
-.size {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-xs);
+    background-color: var(--swatch);
 }
 
 .hint {

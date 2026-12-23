@@ -1,8 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import { longestFontName } from '../../../shared/settings'
 import { fontFamilyOf, isInstalled } from '../terminal/look'
-import type { Scheme } from '../terminal/schemes'
+import { schemeProperties, type Scheme } from '../terminal/schemes'
 import styles from './FontField.module.css'
+
+const ownFont = 'Cascadia Mono'
 
 interface FontFieldProps {
   /** The font that the terminals have. Empty for the one that comes with Thirl. */
@@ -18,8 +20,10 @@ interface FontFieldProps {
  * because a name can also be the start of another one.
  */
 export function FontField({ font, scheme, fontSize, onUse }: FontFieldProps): React.JSX.Element {
-  const [typed, setTyped] = useState(font)
-  const name = typed.trim()
+  /** Undefined until the user types, because the settings can still arrive. */
+  const [typed, setTyped] = useState<string>()
+  const name = (typed ?? font).trim()
+  const settled = useSettled(name)
 
   return (
     <form
@@ -27,14 +31,15 @@ export function FontField({ font, scheme, fontSize, onUse }: FontFieldProps): Re
       onSubmit={(event) => {
         event.preventDefault()
         onUse(name)
+        setTyped(undefined)
       }}
     >
       <label className={styles.name}>
         Font
         <input
-          value={typed}
+          value={typed ?? font}
           maxLength={longestFontName}
-          placeholder="Cascadia Mono"
+          placeholder={ownFont}
           autoCapitalize="off"
           autoComplete="off"
           spellCheck={false}
@@ -43,28 +48,46 @@ export function FontField({ font, scheme, fontSize, onUse }: FontFieldProps): Re
       </label>
       <button>Use this font</button>
       <p className={styles.status} role="status">
-        {describe(name)}
+        {settled === font ? describeUsed(font) : describe(settled)}
       </p>
       <pre
         className={styles.preview}
         data-testid="preview"
         aria-hidden
-        style={{
-          backgroundColor: scheme.background,
-          color: scheme.foreground,
-          fontFamily: fontFamilyOf(name),
-          fontSize
-        }}
+        style={
+          {
+            ...schemeProperties(scheme),
+            '--preview-font': fontFamilyOf(name),
+            '--preview-size': `${fontSize}px`
+          } as CSSProperties
+        }
       >
-        <span style={{ color: scheme.brightGreen }}>deploy@web-01</span>:~$ ls -l{'\n'}
-        0O 1lI {'{}'} [] =&gt; != <span style={{ color: scheme.brightRed }}>error</span>
+        <span className={styles.green}>deploy@web-01</span>:~$ ls -l{'\n'}
+        0O 1lI {'{}'} [] =&gt; != <span className={styles.red}>error</span>
       </pre>
     </form>
   )
 }
 
+/** The value once it stays the same for a moment, so that a screen reader does not read every letter. */
+function useSettled(value: string): string {
+  const [settled, setSettled] = useState(value)
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(value), 400)
+    return () => clearTimeout(timer)
+  }, [value])
+  return settled
+}
+
+/** For the font that the terminals have. */
+function describeUsed(font: string): string {
+  if (!font) return `Thirl uses ${ownFont}.`
+  if (isInstalled(font)) return `Thirl uses ${font}.`
+  return `${font} is not installed, so Thirl uses ${ownFont}.`
+}
+
+/** For another one. */
 function describe(name: string): string {
-  if (!name) return 'Cascadia Mono comes with Thirl.'
-  if (isInstalled(name)) return `${name} is installed.`
-  return `${name} is not installed, so Thirl uses Cascadia Mono.`
+  if (!name) return `${ownFont} comes with Thirl.`
+  return isInstalled(name) ? `${name} is installed.` : `${name} is not installed.`
 }

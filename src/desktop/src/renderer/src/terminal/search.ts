@@ -25,7 +25,7 @@ export interface Search {
   /** Finds the newest match, or the one before or after the current one. An empty text finds nothing. */
   find: (text: string, matchCase: boolean, which: 'newest' | 'previous' | 'next') => void
   /** Marks the matches again, after the terminal got other colours. */
-  recolour: () => void
+  recolour: (scheme: Scheme) => void
   /** Searches again what was printed while nobody could see it. */
   catchUp: () => void
   /** Takes the marks away. */
@@ -40,6 +40,7 @@ export interface Search {
  */
 export function searchIn(
   terminal: Terminal,
+  scheme: Scheme,
   isShown: () => boolean,
   onMatches: (matches: Matches) => void
 ): Search {
@@ -60,7 +61,7 @@ export function searchIn(
     onMatches({ current: resultIndex < 0 ? undefined : resultIndex + 1, count: resultCount })
   )
   // The add-on keeps this object, and reads it for each search.
-  const decorations = marksIn(terminal)
+  const decorations = marksIn(scheme)
 
   return {
     find: (text, matchCase, which) => {
@@ -75,9 +76,9 @@ export function searchIn(
       else addon.findPrevious(text, options)
       uncover(terminal, place.get())
     },
-    recolour: () => {
-      Object.assign(decorations, marksIn(terminal))
-      output.again()
+    recolour: (scheme) => {
+      Object.assign(decorations, marksIn(scheme))
+      output.now()
     },
     catchUp: output.catchUp,
     stop: () => {
@@ -88,9 +89,7 @@ export function searchIn(
   }
 }
 
-/** The colours of the matches, from the scheme of the terminal. */
-function marksIn(terminal: Terminal): ISearchDecorationOptions {
-  const { matchBackground, currentMatchBorder } = terminal.options.theme as Scheme
+function marksIn({ matchBackground, currentMatchBorder }: Scheme): ISearchDecorationOptions {
   return {
     matchBackground,
     // Only the current one has a line around it.
@@ -162,8 +161,8 @@ interface WatchedOutput {
   /** Calls back when something was printed, but not more often than the page can take. */
   onPrinted: (callback: () => void) => { dispose: () => void }
   catchUp: () => void
-  /** Calls back as if something was printed. */
-  again: () => void
+  /** Calls back without waiting, also when nothing was printed. */
+  now: () => void
   stop: () => void
 }
 
@@ -182,11 +181,10 @@ function watchOutput(terminal: Terminal, isShown: () => boolean): WatchedOutput 
   const plan = (): void => {
     timer ??= window.setTimeout(tell, Math.max(0, nextAt - performance.now()))
   }
-  const again = (): void => {
+  const printed = terminal.onWriteParsed(() => {
     hasNew = true
     if (isShown()) plan()
-  }
-  const printed = terminal.onWriteParsed(again)
+  })
   return {
     onPrinted: (listener) => {
       callback = listener
@@ -195,7 +193,11 @@ function watchOutput(terminal: Terminal, isShown: () => boolean): WatchedOutput 
     catchUp: () => {
       if (hasNew) plan()
     },
-    again,
+    now: () => {
+      hasNew = true
+      clearTimeout(timer)
+      tell()
+    },
     stop: () => {
       printed.dispose()
       clearTimeout(timer)

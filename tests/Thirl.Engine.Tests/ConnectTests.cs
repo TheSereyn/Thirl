@@ -1,3 +1,4 @@
+using Thirl.Contracts;
 using System.Diagnostics;
 using System.Text;
 
@@ -236,5 +237,15 @@ public sealed class ConnectTests(OpenSshServer server)
             RedirectStandardOutput = true,
         }) ?? throw new InvalidOperationException("ssh-keyscan did not start.");
         return (await shell.StandardOutput.ReadToEndAsync(cancellationToken)).Split(' ')[1];
+    }
+
+    [Test]
+    public async Task SendBreak_OverSsh_IsRefused(CancellationToken cancellationToken)
+    {
+        await using var engine = new EngineClient();
+        var sessionId = await engine.ConnectAsync(server, cancellationToken);
+
+        await Assert.That((await engine.WaitForAsync(sessionId, "connected", cancellationToken)).GetProperty("canBreak").GetBoolean()).IsFalse();
+        await Assert.That(await engine.RefusalAsync("session/sendBreak", new { sessionId }, cancellationToken)).IsEqualTo(ErrorCodes.WrongState);
     }
 }

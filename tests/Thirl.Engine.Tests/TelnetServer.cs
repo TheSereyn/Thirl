@@ -17,9 +17,9 @@ internal sealed class TelnetServer : IDisposable
     public string Address => $"127.0.0.1:{((IPEndPoint)_listener.LocalEndpoint).Port}";
 
     /// <summary>The next connection from the engine.</summary>
-    public async Task<TelnetClient> AcceptAsync(CancellationToken cancellationToken)
+    public async Task<TelnetConnection> AcceptAsync(CancellationToken cancellationToken)
     {
-        return new TelnetClient(await _listener.AcceptSocketAsync(cancellationToken).AsTask().WaitAsync(TimeSpan.FromSeconds(20), cancellationToken));
+        return new TelnetConnection(await _listener.AcceptSocketAsync(cancellationToken).AsTask().WaitAsync(TimeSpan.FromSeconds(20), cancellationToken));
     }
 
     public void Dispose()
@@ -29,7 +29,7 @@ internal sealed class TelnetServer : IDisposable
 }
 
 /// <summary>One connection, as the host sees it.</summary>
-internal sealed class TelnetClient(Socket socket) : IDisposable
+internal sealed class TelnetConnection(Socket socket) : IDisposable
 {
     public async Task SendAsync(string text, CancellationToken cancellationToken)
     {
@@ -42,6 +42,12 @@ internal sealed class TelnetClient(Socket socket) : IDisposable
         {
             bytes = bytes[await socket.SendAsync(bytes, cancellationToken)..];
         }
+    }
+
+    /// <summary>Sends a byte as urgent, as BSD's Telnet server does with the mark after output that it threw away.</summary>
+    public async Task SendUrgentAsync(byte value, CancellationToken cancellationToken)
+    {
+        await socket.SendAsync(new[] { value }, SocketFlags.OutOfBand, cancellationToken);
     }
 
     /// <summary>Checks that exactly these bytes come next.</summary>
@@ -74,7 +80,7 @@ internal sealed class TelnetClient(Socket socket) : IDisposable
         socket.Dispose();
     }
 
-    private async Task<byte[]> ReadAsync(int length, CancellationToken cancellationToken)
+    public async Task<byte[]> ReadAsync(int length, CancellationToken cancellationToken)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         limit.CancelAfter(TimeSpan.FromSeconds(20));

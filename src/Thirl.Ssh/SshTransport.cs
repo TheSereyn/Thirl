@@ -13,8 +13,6 @@ namespace Thirl.Ssh;
 /// <param name="heartBeat">How long a session is quiet before the host is asked if it is still there, and how long it has to answer.</param>
 public sealed partial class SshTransport(TimeSpan stepLimit, TimeSpan heartBeat) : ISshTransport
 {
-    private const string TerminalType = "xterm-256color";
-
     [SuppressMessage("Reliability", "CA2000", Justification = "The shell disposes the client, or this method does when there is none. The other source holds nothing to release.")]
     public async Task<IShell> OpenAsync(ConnectRequest request, CancellationToken cancellationToken)
     {
@@ -86,7 +84,7 @@ public sealed partial class SshTransport(TimeSpan stepLimit, TimeSpan heartBeat)
         // Here as well as at sign-in, because a host can let the user in without one.
         var session = SshNetInternals.SessionOf(client);
         end.Follow(session);
-        var stream = client.CreateShellStream(TerminalType, (uint)size.Columns, (uint)size.Rows, 0, 0, SshShell.StreamBufferSize);
+        var stream = client.CreateShellStream(TerminalType.Name, (uint)size.Columns, (uint)size.Rows, 0, 0, SshShell.StreamBufferSize);
 
         // SSH.NET would call a paste that the host is slow to read a failure. The heartbeat tells from now
         // on whether the host is still there.

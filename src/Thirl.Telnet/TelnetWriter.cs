@@ -7,10 +7,6 @@ namespace Thirl.Telnet;
 /// <summary>Puts what goes to the host in the form of Telnet.</summary>
 internal static class TelnetWriter
 {
-    private const byte CarriageReturn = 13;
-
-    private static readonly SearchValues<byte> _special = SearchValues.Create(TelnetCode.Command, CarriageReturn);
-
     public static ReadOnlySpan<byte> Break => [TelnetCode.Command, TelnetCode.Break];
 
     /// <summary>What the user typed or pasted.</summary>
@@ -23,7 +19,7 @@ internal static class TelnetWriter
     public static ReadOnlyMemory<byte> Input(ReadOnlySpan<byte> input, bool isBinary, bool hostEchoes)
     {
         var output = new ArrayBufferWriter<byte>(input.Length + 16);
-        while (input.IndexOfAny(_special) is >= 0 and var length)
+        while (input.IndexOfAny(TelnetCode.Special) is >= 0 and var length)
         {
             output.Write(input[..(length + 1)]);
             if (input[length] == TelnetCode.Command)

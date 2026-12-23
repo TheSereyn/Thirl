@@ -7,6 +7,9 @@ namespace Thirl.Telnet;
 /// <summary>What a host offers over one Telnet connection.</summary>
 internal sealed class TelnetShell : IShell
 {
+    /// <summary>Far more answers than a host that listens has to wait for.</summary>
+    private const int MaxReplies = 64 * 1024;
+
     private readonly Socket _socket;
     private readonly TelnetReader _reader = new();
     private readonly LocalEcho _echo = new();
@@ -16,9 +19,14 @@ internal sealed class TelnetShell : IShell
     private readonly TaskCompletionSource<EndReason> _ended = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly Task _receiving;
     private readonly Task _watching;
-    private readonly Lock _sizing = new();
+    private readonly Lock _owing = new();
+
+    /// <summary>The answers that the host did not get yet.</summary>
+    private readonly ArrayBufferWriter<byte> _replies = new();
     private TerminalSize _size;
-    private int _sendingSize;
+    private bool _owesSize;
+    private bool _isAnswering;
+    private Task _answering = Task.CompletedTask;
     private bool _disposed;
 
     /// <param name="socket">The connection, which the shell disposes.</param>
@@ -51,8 +59,7 @@ internal sealed class TelnetShell : IShell
                 var hostEchoes = _reader.HostEchoes;
                 if (!hostEchoes)
                 {
-                    await _output.WaitForRoomAsync(_closing.Token);
-                    _output.Write(_echo.Show(input.Span).Span);
+                    await _output.WriteAsync(_echo.Show(input.Span), _closing.Token);
                 }
 
                 return TelnetWriter.Input(input.Span, _reader.SendsBinary, hostEchoes);
@@ -67,14 +74,14 @@ internal sealed class TelnetShell : IShell
 
     public void Resize(TerminalSize size)
     {
-        lock (_sizing)
+        lock (_owing)
         {
             _size = size;
-        }
-
-        if (_reader.SendsSize)
-        {
-            _ = SendSizeAsync();
+            if (_reader.SendsSize)
+            {
+                _owesSize = true;
+                StartAnswering();
+            }
         }
     }
 
@@ -92,6 +99,7 @@ internal sealed class TelnetShell : IShell
         _socket.Dispose();
         await _receiving;
         await _watching;
+        await _answering;
         _closing.Dispose();
         _writing.Dispose();
     }
@@ -127,36 +135,65 @@ internal sealed class TelnetShell : IShell
         }
     }
 
-    /// <summary>Tells the host the size of the terminal at the moment of sending. Many changes in a row make one message.</summary>
-    private async Task SendSizeAsync()
+    /// <summary>
+    /// Sends what the host is owed after what is on its way now, without waiting for that. A host that is
+    /// busy with a long paste can need its output taken before it reads on.
+    /// </summary>
+    /// <returns>Completes at once, unless the host asks more and more and does not listen.</returns>
+    private Task Answer(ReadOnlyMemory<byte> replies, bool owesSize)
     {
-        if (Interlocked.Exchange(ref _sendingSize, 1) == 1)
+        lock (_owing)
         {
-            return;
+            _replies.Write(replies.Span);
+            _owesSize |= owesSize;
+            StartAnswering();
+            return _replies.WrittenCount > MaxReplies ? _answering : Task.CompletedTask;
         }
+    }
 
+    /// <summary>One message takes all that is owed by the time it is sent. The caller has the lock.</summary>
+    private void StartAnswering()
+    {
+        if (!_isAnswering && (_owesSize || _replies.WrittenCount > 0))
+        {
+            _isAnswering = true;
+            _answering = Task.Run(AnswerAsync);
+        }
+    }
+
+    private async Task AnswerAsync()
+    {
         try
         {
-            await SendAsync(
-                () =>
-                {
-                    Volatile.Write(ref _sendingSize, 0);
-                    lock (_sizing)
-                    {
-                        return Task.FromResult(TelnetWriter.Size(_size));
-                    }
-                },
-                CancellationToken.None);
+            await SendAsync(() => Task.FromResult(TakeOwed()), CancellationToken.None);
         }
         catch (WrongStateException)
         {
-            // The size no longer matters.
+            // The connection has ended, and the reading side finds out how.
+        }
+    }
+
+    private ReadOnlyMemory<byte> TakeOwed()
+    {
+        lock (_owing)
+        {
+            // The size comes last, because the host has to know first that it gets one.
+            if (_owesSize)
+            {
+                _replies.Write(TelnetWriter.Size(_size).Span);
+            }
+
+            var owed = _replies.WrittenSpan.ToArray();
+            _replies.ResetWrittenCount();
+            _owesSize = false;
+            _isAnswering = false;
+            return owed;
         }
     }
 
     /// <summary>
-    /// Reads from the host only while there is room for its output, and after it took the last answer. So a
-    /// host that sends too much, or asks without listening, holds up only itself.
+    /// Reads from the host only while there is room for its output and for the answers to it. So a host that
+    /// sends too much, or asks without listening, holds up only itself.
     /// </summary>
     private async Task ReceiveAsync()
     {
@@ -165,32 +202,17 @@ internal sealed class TelnetShell : IShell
         var reason = EndReason.ConnectionLost;
         try
         {
-            while (true)
+            while (await _socket.ReceiveAsync(received, _closing.Token) is > 0 and var length)
             {
-                await _output.WaitForRoomAsync(_closing.Token);
-                var length = await _socket.ReceiveAsync(received, _closing.Token);
-                if (length == 0)
-                {
-                    reason = EndReason.ClosedByHost;
-                    break;
-                }
-
-                var toldSize = _reader.SendsSize;
                 text.ResetWrittenCount();
                 var replies = _reader.Read(received.AsSpan(0, length), text);
-                _output.Write(text.WrittenSpan);
-                if (!replies.IsEmpty)
-                {
-                    await SendAsync(() => Task.FromResult(replies), CancellationToken.None);
-                }
-
-                if (_reader.SendsSize && !toldSize)
-                {
-                    await SendSizeAsync();
-                }
+                await Answer(replies, _reader.TakeOwedSize());
+                await _output.WriteAsync(text.WrittenMemory, _closing.Token);
             }
+
+            reason = EndReason.ClosedByHost;
         }
-        catch (Exception error) when (IsEnd(error) || error is WrongStateException)
+        catch (Exception error) when (IsEnd(error))
         {
             // The connection broke, or the user ended the session.
         }

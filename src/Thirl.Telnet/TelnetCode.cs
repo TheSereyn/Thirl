@@ -1,3 +1,5 @@
+using System.Buffers;
+
 namespace Thirl.Telnet;
 
 /// <summary>The bytes that mean something in Telnet, from RFC 854 and the RFCs of the options.</summary>
@@ -13,6 +15,12 @@ internal static class TelnetCode
 
     /// <summary>Starts a command. As text, it is doubled.</summary>
     public const byte Command = 255;
+
+    /// <summary>Enter, and the only other byte that changes on its way.</summary>
+    public const byte CarriageReturn = 13;
+
+    /// <summary>The bytes that text cannot have as they are.</summary>
+    public static readonly SearchValues<byte> Special = SearchValues.Create(Command, CarriageReturn);
 
     public const byte Binary = 0;
     public const byte Echo = 1;

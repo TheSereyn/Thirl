@@ -45,6 +45,21 @@ public sealed class TelnetProtocolTests
     }
 
     [Test]
+    public async Task Size_IsOwed_WheneverTheHostBeginsToWantIt()
+    {
+        var reader = new TelnetReader();
+
+        Read(reader, "FF FD 1F");
+        await Assert.That(reader.TakeOwedSize()).IsTrue();
+        Read(reader, "FF FD 1F");
+        await Assert.That(reader.TakeOwedSize()).IsFalse();
+        Read(reader, "FF FE 1F FF FD 1F");
+        await Assert.That(reader.TakeOwedSize()).IsTrue();
+        Read(reader, "FF FE 1F FF FD 1F FF FE 1F");
+        await Assert.That(reader.TakeOwedSize()).IsFalse();
+    }
+
+    [Test]
     public async Task TerminalType_IsToldOnlyAfterTheAgreement()
     {
         var reader = new TelnetReader();
@@ -154,7 +169,10 @@ public sealed class TelnetProtocolTests
     [Arguments("\u007f\u007fa\r\u007f", "a\r\n", DisplayName = "Backspace before the first character")]
     [Arguments("é\u007f\u007f", "é\b \b", DisplayName = "Backspace after a character of two bytes")]
     [Arguments("\u001b[A\u0003", "^[[A^C", DisplayName = "Keys that are no text")]
-    [Arguments("a\tb", "a\tb", DisplayName = "Tab")]
+    [Arguments("a\tb", "a^Ib", DisplayName = "Tab, which Backspace has to take back")]
+    [Arguments("\t\u007f", "^I\b \b\b \b", DisplayName = "Backspace after a key that is no text")]
+    [Arguments("漢\u007f", "漢\b \b\b \b", DisplayName = "Backspace after a wide character")]
+    [Arguments("😀\u007f", "😀\b \b\b \b", DisplayName = "Backspace after an emoji")]
     public async Task LocalEcho_ShowsWhatTheUserTypes(string typed, string shown)
     {
         await Assert.That(Encoding.UTF8.GetString(new LocalEcho().Show(Encoding.UTF8.GetBytes(typed)).Span)).IsEqualTo(shown);
@@ -182,6 +200,7 @@ public sealed class TelnetProtocolTests
 
         KeepAlive.Start(socket, TimeSpan.FromSeconds(15));
 
+        // These options always have a value.
         var quiet = (int)socket.GetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveTime)!;
         var interval = (int)socket.GetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveInterval)!;
         var questions = (int)socket.GetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveRetryCount)!;

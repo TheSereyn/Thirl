@@ -115,6 +115,58 @@ public sealed class TelnetTests
     }
 
     [Test]
+    public async Task UrgentMark_TakesNothingOutOfTheText(CancellationToken cancellationToken)
+    {
+        using var server = new TelnetServer();
+        await using var engine = new EngineClient();
+        var (session, host) = await ConnectAsync(engine, server, cancellationToken);
+        using var _ = host;
+
+        await host.SendAsync(new byte[] { (byte)'a', Iac }, cancellationToken);
+        await host.SendUrgentAsync(242, cancellationToken);
+        await host.SendAsync("bcd", cancellationToken);
+
+        await Assert.That(await engine.ReadUntilAsync(session, "d", cancellationToken)).IsEqualTo("abcd");
+    }
+
+    [Test]
+    public async Task Paste_ToAHostThatEchoesBeforeItReadsOn_ArrivesWhole(CancellationToken cancellationToken)
+    {
+        using var server = new TelnetServer();
+        await using var engine = new EngineClient();
+        var (session, host) = await ConnectAsync(engine, server, cancellationToken);
+        using var _ = host;
+        await host.SendAsync(new byte[] { Iac, Will, 1 }, cancellationToken);
+        await host.ExpectAsync(new byte[] { Iac, Do, 1 }, cancellationToken);
+        const int Size = 1024 * 1024;
+        var paste = engine.WriteAsync(session, new string('p', Size), cancellationToken);
+        var reading = Task.Run(() => engine.ReadUntilAsync(session, "end", cancellationToken), cancellationToken);
+
+        // It negotiates in the middle, and then sends more than the system can hold before it reads.
+        await host.SendAsync(new byte[] { Iac, Do, 24 }, cancellationToken);
+        await host.SendAsync(new string('e', 32 * 1024 * 1024) + "end", cancellationToken).WaitAsync(TimeSpan.FromSeconds(20), cancellationToken);
+
+        var got = await host.ReadAsync(Size + 3, cancellationToken);
+        await paste;
+        await reading;
+        await Assert.That(got.Count(value => value == 'p')).IsEqualTo(Size);
+    }
+
+    [Test]
+    public async Task Close_RightAfterAQuestion_IsStillANormalEnd(CancellationToken cancellationToken)
+    {
+        using var server = new TelnetServer();
+        await using var engine = new EngineClient();
+        var (session, host) = await ConnectAsync(engine, server, cancellationToken);
+
+        await host.SendAsync(new byte[] { Iac, Do, 24, (byte)'b', (byte)'y', (byte)'e' }, cancellationToken);
+        host.Close();
+
+        await engine.WaitForAsync(session, "ended", cancellationToken);
+        await engine.ReadUntilAsync(session, "bye", cancellationToken);
+    }
+
+    [Test]
     public async Task Break_IsSent_InOrder(CancellationToken cancellationToken)
     {
         using var server = new TelnetServer();
@@ -274,7 +326,7 @@ public sealed class TelnetTests
         await Assert.That(output.Length).IsEqualTo((Lines * 16) + 3);
     }
 
-    private static async Task<(string Session, TelnetClient Host)> ConnectAsync(EngineClient engine, TelnetServer server, CancellationToken cancellationToken)
+    private static async Task<(string Session, TelnetConnection Host)> ConnectAsync(EngineClient engine, TelnetServer server, CancellationToken cancellationToken)
     {
         var session = await engine.OpenAsync(server.Address, cancellationToken, kind: "telnet");
         var host = await server.AcceptAsync(cancellationToken);

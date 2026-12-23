@@ -1,5 +1,5 @@
 using System.Buffers;
-using Thirl.Sessions;
+using System.Text;
 
 namespace Thirl.Telnet;
 
@@ -11,10 +11,6 @@ internal sealed class TelnetReader
 {
     /// <summary>The longest value of an option that Thirl understands is one byte after the option.</summary>
     private const int MaxValue = 8;
-
-    private const byte CarriageReturn = 13;
-
-    private static readonly SearchValues<byte> _special = SearchValues.Create(TelnetCode.Command, CarriageReturn);
 
     /// <summary>For each option, what the two sides agreed that the host does.</summary>
     private readonly Agreement[] _host = new Agreement[256];
@@ -29,6 +25,7 @@ internal sealed class TelnetReader
     private volatile bool _hostEchoes;
     private volatile bool _sendsBinary;
     private volatile bool _sendsSize;
+    private bool _owesSize;
 
     private enum Agreement : byte
     {
@@ -58,6 +55,14 @@ internal sealed class TelnetReader
     /// <summary>The host wants to know the size of the terminal.</summary>
     public bool SendsSize => _sendsSize;
 
+    /// <summary>Whether the host has begun to want the size since the last call, and so does not know it yet.</summary>
+    public bool TakeOwedSize()
+    {
+        var owes = _owesSize && _sendsSize;
+        _owesSize = false;
+        return owes;
+    }
+
     /// <summary>Writes the text in what the host sent to the output, and returns what to send back.</summary>
     public ReadOnlyMemory<byte> Read(ReadOnlySpan<byte> received, IBufferWriter<byte> output)
     {
@@ -66,7 +71,7 @@ internal sealed class TelnetReader
         {
             if (_state == State.Text)
             {
-                var length = received.IndexOfAny(_special);
+                var length = received.IndexOfAny(TelnetCode.Special);
                 output.Write(length < 0 ? received : received[..length]);
                 received = length < 0 ? [] : received[length..];
                 if (received.IsEmpty)
@@ -94,7 +99,7 @@ internal sealed class TelnetReader
                 _state = value switch
                 {
                     TelnetCode.Command => State.Command,
-                    CarriageReturn => State.AfterCarriageReturn,
+                    TelnetCode.CarriageReturn => State.AfterCarriageReturn,
                     _ => State.Text,
                 };
                 if (_state != State.Command)
@@ -187,6 +192,8 @@ internal sealed class TelnetReader
         _sendsBinary = _ours[TelnetCode.Binary] == Agreement.Yes;
         _sendsSize = _ours[TelnetCode.WindowSize] == Agreement.Yes;
 
+        _owesSize |= !isAboutHost && option == TelnetCode.WindowSize && last != next && next == Agreement.Yes;
+
         // To take back a wish that was refused changes nothing.
         if (last == next || (last == Agreement.Refused && next == Agreement.No))
         {
@@ -202,7 +209,7 @@ internal sealed class TelnetReader
         if (value is [TelnetCode.TerminalType, TelnetCode.Send] && _ours[TelnetCode.TerminalType] == Agreement.Yes)
         {
             _replies.Write([TelnetCode.Command, TelnetCode.Subnegotiation, TelnetCode.TerminalType, TelnetCode.Is]);
-            _replies.Write("xterm-256color"u8);
+            _replies.Write(Encoding.ASCII.GetBytes(Sessions.TerminalType.Name));
             _replies.Write([TelnetCode.Command, TelnetCode.SubnegotiationEnd]);
         }
     }

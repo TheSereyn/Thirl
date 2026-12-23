@@ -18,6 +18,8 @@ public sealed class TelnetTransport(TimeSpan stepLimit, TimeSpan heartBeat) : IT
         limit.CancelAfter(stepLimit);
         try
         {
+            // A host can mark a command as urgent. The system would otherwise take a byte out of the middle of it.
+            socket.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.OutOfBandInline, true);
             KeepAlive.Start(socket, heartBeat);
             await socket.ConnectAsync(address.Host, address.Port, limit.Token);
             return new TelnetShell(socket, size, heartBeat);
@@ -27,11 +29,14 @@ public sealed class TelnetTransport(TimeSpan stepLimit, TimeSpan heartBeat) : IT
             socket.Dispose();
             throw error switch
             {
-                OperationCanceledException when !cancellationToken.IsCancellationRequested =>
+                _ when cancellationToken.IsCancellationRequested => new OperationCanceledException("The user ended the session.", error, cancellationToken),
+                OperationCanceledException =>
                     new TransportException("The host did not answer in time.", error) { Reason = EndReason.NoAnswer },
                 SocketException { SocketErrorCode: var code } =>
                     new TransportException("The host could not be reached.", error) { Reason = NetworkError.ReasonOf(code) },
-                _ => error,
+
+                // Such as an IPv6 address on a computer without IPv6.
+                _ => new TransportException("The host could not be reached.", error),
             };
         }
     }

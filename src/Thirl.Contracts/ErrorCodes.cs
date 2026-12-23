@@ -23,4 +23,7 @@ public static class ErrorCodes
 
     /// <summary>The address is right, but does not say who signs in.</summary>
     public const int MissingUsername = 1007;
+
+    /// <summary>The file with the settings cannot be read or written.</summary>
+    public const int SettingsUnavailable = 1008;
 }

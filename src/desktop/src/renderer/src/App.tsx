@@ -1,7 +1,9 @@
-import { useCallback, useReducer, useRef, useState } from 'react'
+import { useCallback, useReducer, useRef } from 'react'
 import styles from './App.module.css'
 import { useEngineStatus } from './engine/useEngineStatus'
 import { Pane } from './pane/Pane'
+import { SettingsNotice } from './settings/SettingsNotice'
+import { useSettings } from './settings/useSettings'
 import { Announcements } from './workspace/Announcements'
 import { TabStrip } from './workspace/TabStrip'
 import { useShortcuts } from './workspace/useShortcuts'
@@ -9,7 +11,8 @@ import { changeWorkspace, emptyWorkspace } from './workspace/workspace'
 
 export function App(): React.JSX.Element {
   const engine = useEngineStatus()
-  const [forScreenReader, setForScreenReader] = useState(false)
+  const { settings, problem, change, dismiss } = useSettings(engine.state)
+  const forScreenReader = settings.screenReaderMode
   const [workspace, dispatch] = useReducer(changeWorkspace, emptyWorkspace)
   const { panes, current, turn, messages } = workspace
   const strip = useRef<HTMLElement>(null)
@@ -36,11 +39,21 @@ export function App(): React.JSX.Element {
         <button
           className={styles.mode}
           aria-pressed={forScreenReader}
-          onClick={() => setForScreenReader(!forScreenReader)}
+          onClick={() => change({ screenReaderMode: !forScreenReader })}
         >
           Screen reader mode
         </button>
       </header>
+      {problem && (
+        <SettingsNotice
+          problem={problem}
+          onDismiss={() => {
+            dismiss()
+            // The button has gone, so the focus goes back to the pane.
+            dispatch({ type: 'select', id: current })
+          }}
+        />
+      )}
       <main className={styles.panes}>
         {panes.map((pane) => (
           <Pane

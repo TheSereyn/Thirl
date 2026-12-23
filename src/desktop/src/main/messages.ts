@@ -7,6 +7,7 @@ import type {
   SessionChange,
   SessionStatus
 } from '../shared/session'
+import type { StoredSettings } from '../shared/settings'
 
 /** What arrives from the engine is unknown until it is checked here. */
 
@@ -23,6 +24,15 @@ export function parseOutput(value: unknown): OutputBatch {
 export function parseChange(value: unknown): SessionChange {
   const message = asRecord(value)
   return { sessionId: asString(message.sessionId), status: parseStatus(message) }
+}
+
+export function parseSettings(value: unknown): StoredSettings {
+  const { settings, isUnreadable } = asRecord(value)
+  const { screenReaderMode } = asRecord(settings)
+  return {
+    settings: { screenReaderMode: asBoolean(screenReaderMode) },
+    isUnreadable: asBoolean(isUnreadable)
+  }
 }
 
 /** Those that the engine can report. That it stopped itself is for us to say. */

@@ -5,7 +5,7 @@ using Thirl.Sessions;
 namespace Thirl.Engine;
 
 /// <summary>The calls that the engine answers. It checks each one, although the main process has done so too.</summary>
-internal sealed class EngineApi(SessionList sessions)
+internal sealed class EngineApi(SessionList sessions, SettingsFile settings)
 {
     private const int MaxWrite = 1024 * 1024;
     private const int MaxAnswer = 4096;
@@ -100,6 +100,25 @@ internal sealed class EngineApi(SessionList sessions)
         if (!await sessions.CloseAsync(request.SessionId))
         {
             throw UnknownSession();
+        }
+    }
+
+    [JsonRpcMethod("settings/read")]
+    public Task<ReadSettingsResponse> ReadSettingsAsync(CancellationToken cancellationToken)
+    {
+        return settings.ReadAsync(cancellationToken);
+    }
+
+    [JsonRpcMethod("settings/change", UseSingleObjectParameterDeserialization = true)]
+    public async Task ChangeSettingsAsync(ChangeSettingsRequest request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await settings.ChangeAsync(request, cancellationToken);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            throw Refuse(ErrorCodes.SettingsUnavailable, "The settings cannot be saved.");
         }
     }
 

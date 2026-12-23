@@ -1,5 +1,5 @@
-import type { SessionView } from '../session/sessionRunner'
-import { describeEnd, describeState, describeTab } from '../session/words'
+import { progressOf, type SessionView } from '../session/sessionView'
+import { describeEnd, describeState, describeTab, nameOf } from '../session/words'
 
 /** What the window shows: its panes, each in a tab of its own, and which one gets the keys. */
 export interface Workspace {
@@ -39,9 +39,11 @@ export type WorkspaceAction =
   | { type: 'view'; id: string; change: (last: SessionView) => SessionView }
   | { type: 'said'; id: number }
 
+const firstPane = newPane(1)
+
 export const emptyWorkspace: Workspace = {
-  panes: [newPane(1)],
-  current: 'pane-1',
+  panes: [firstPane],
+  current: firstPane.id,
   turn: 1,
   messages: [],
   count: 1
@@ -91,8 +93,8 @@ function goTo(last: Workspace, id: string): Workspace {
   if (index < 0) return last
   const next = { ...last, current: id, turn: last.turn + 1 }
   if (id === last.current) return next
-  const { address, status } = last.panes[index].view
-  return say(next, `${describeTab(address, status)}. Tab ${index + 1} of ${last.panes.length}.`)
+  const name = describeTab(last.panes[index].view)
+  return say(next, `${name}. Tab ${index + 1} of ${last.panes.length}.`)
 }
 
 function close(last: Workspace, id: string, confirmed: boolean): Workspace {
@@ -115,7 +117,10 @@ function show(last: Workspace, id: string, change: (last: SessionView) => Sessio
   const view = change(pane.view)
   const closing = pane.closing && view.status?.state === 'connected'
   const next = changePane(last, id, { view, closing })
-  const text = view.status === pane.view.status ? undefined : newsOf(view, id === last.current)
+  const text =
+    view.status === pane.view.status && !view.openFailure
+      ? undefined
+      : newsOf(view, id === last.current)
   return text ? say(next, text) : next
 }
 
@@ -123,11 +128,11 @@ function show(last: Workspace, id: string, change: (last: SessionView) => Sessio
  * What to say about a session that changed. Of one that the user does not see, only what matters now: it
  * ended, or it needs them. A pane that they do see says itself how its session ended.
  */
-function newsOf({ address, status }: SessionView, isCurrent: boolean): string | undefined {
-  if (!status) return undefined
-  if (status.state === 'ended') return isCurrent ? undefined : describeEnd(address, status)
-  const isRoutine = status.state === 'connecting' || status.state === 'connected'
-  return isCurrent || !isRoutine ? describeState(address, status) : undefined
+function newsOf(view: SessionView, isCurrent: boolean): string | undefined {
+  const { address, status } = view
+  if (isCurrent) return status && describeState(address, status)
+  if (status?.state === 'ended') return describeEnd(address, status)
+  return progressOf(view) === 'needsUser' ? `${nameOf(address)} needs you.` : undefined
 }
 
 function say(last: Workspace, text: string): Workspace {

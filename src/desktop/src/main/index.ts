@@ -73,19 +73,14 @@ function askBeforeClosing(window: BrowserWindow): void {
     if (quitting || count === 0) return
     event.preventDefault()
     if (asking) return
+    const ended = count === 1 ? 'the session' : `${count} sessions`
     asking = true
     dialog
       .showMessageBox(window, {
         type: 'warning',
-        message:
-          count === 1
-            ? 'Close Thirl and end the session?'
-            : `Close Thirl and end ${count} sessions?`,
-        detail: `Programs that still run in ${count === 1 ? 'it' : 'them'} can stop.`,
-        buttons: [
-          `End ${count === 1 ? 'the session' : `${count} sessions`} and close`,
-          'Keep open'
-        ],
+        message: `Close Thirl and end ${ended}?`,
+        detail: 'Programs that still run there can stop.',
+        buttons: [`End ${ended} and close`, 'Keep open'],
         defaultId: 1,
         cancelId: 1,
         noLink: true

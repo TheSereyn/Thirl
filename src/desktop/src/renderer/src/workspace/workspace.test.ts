@@ -9,16 +9,12 @@ import {
   openAnother,
   openConnected,
   openReady,
+  print,
   rows,
   tabs,
   TERMINAL
 } from '../../../../test/session'
 import type { SessionStatus } from '../../../shared/session'
-
-/** Lets a host print. */
-function print(page: Page, output: string, id: string): Promise<void> {
-  return page.evaluate(([output, id]) => window.fake.print(output, id), [output, id] as const)
-}
 
 /** What a screen reader was told lately. */
 function said(page: Page): Promise<string[]> {
@@ -86,6 +82,16 @@ test('a change that arrives before the answer to open reaches its own pane', asy
 
   await page.getByRole('dialog', { name: 'Is this the right host?' }).waitFor()
   expect(await tabs(page)).toEqual(['deploy@web-01, ended', 'deploy@web-02, needs you'])
+})
+
+test('a pane that asks who signs in says so in its tab', async () => {
+  const page = await openReady()
+  await page.evaluate(() => (window.fake.refusal = 1007))
+  await page.keyboard.type('web-01')
+  await page.keyboard.press('Enter')
+  await page.getByRole('dialog', { name: 'Who signs in?' }).waitFor()
+
+  expect(await tabs(page)).toEqual(['web-01, needs you'])
 })
 
 test('a host cannot rename its tab', async () => {
@@ -285,7 +291,7 @@ test('a screen reader hears where the user goes, and what matters in other tabs'
   await page.keyboard.press('Enter')
   await page.keyboard.press('Control+Tab')
   await change(page, { state: 'awaitingPassword', again: false }, 'session-3')
-  await expect.poll(async () => (await said(page)).at(-1)).toBe('Signing in to deploy@web-03')
+  await expect.poll(async () => (await said(page)).at(-1)).toBe('deploy@web-03 needs you.')
 })
 
 test('a screen reader gets only the output of the pane in use', async () => {

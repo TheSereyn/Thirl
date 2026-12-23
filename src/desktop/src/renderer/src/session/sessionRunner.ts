@@ -1,26 +1,10 @@
 import { errorCodes, type HostKeyAnswer, type SessionStatus } from '../../../shared/session'
 import type { Screen } from '../terminal/screen'
 import { sessionChanges } from './sessionChanges'
+import type { OpenFailure, SessionView } from './sessionView'
 
 /** The most input to send at once, in bytes. */
 const maxWrite = 256 * 1024
-
-export type OpenFailure =
-  'invalidHost' | 'invalidPort' | 'invalidUsername' | 'missingUsername' | 'unavailable'
-
-/** What the interface shows about the session. */
-export interface SessionView {
-  /** The last address the user connected to. */
-  address: string
-  /** Where the session with it is, or how it ended. */
-  status?: SessionStatus
-  /** Counts the changes of status, to tell a question from the same one asked again. */
-  step?: number
-  /** The terminal still shows what the last session printed, so it can go on there. */
-  hasOutput?: boolean
-  /** Why the last address did not lead to a session. */
-  openFailure?: OpenFailure
-}
 
 /** The session that the engine has for us. */
 interface Current {

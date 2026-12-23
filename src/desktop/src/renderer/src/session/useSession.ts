@@ -1,7 +1,8 @@
 import { useCallback, useRef } from 'react'
 import type { HostKeyAnswer } from '../../../shared/session'
 import type { Screen } from '../terminal/screen'
-import { SessionRunner, type SessionView } from './sessionRunner'
+import { SessionRunner } from './sessionRunner'
+import type { SessionView } from './sessionView'
 
 interface SessionControl {
   /** Gives the session its terminal, or takes it away. */

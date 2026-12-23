@@ -9,14 +9,11 @@ import {
   keyExchange,
   openConnected,
   openReady,
+  print,
   rows,
   TERMINAL
 } from '../../../../test/session'
 import type { SessionStatus } from '../../../shared/session'
-
-function print(page: Page, output: string): Promise<void> {
-  return page.evaluate((output) => window.fake.print(output), output)
-}
 
 /** Everything that the terminal sent to the host. */
 async function sent(page: Page): Promise<string> {

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
-import { describeTab, describeTabState, nameOf } from '../session/words'
+import { progressOf } from '../session/sessionView'
+import { describeTab, nameOf } from '../session/words'
 import styles from './TabStrip.module.css'
 import { tabId, type PaneState, type WorkspaceAction } from './workspace'
 
@@ -39,7 +40,7 @@ export function TabStrip({ panes, current, dispatch }: TabStripProps): React.JSX
     <div ref={strip} className={styles.strip} role="tablist" aria-label="Sessions">
       {panes.map(({ id, view }) => {
         const name = nameOf(view.address)
-        const label = describeTab(view.address, view.status)
+        const label = describeTab(view)
         return (
           <div key={id} className={styles.tab} role="presentation" data-current={id === current}>
             <button
@@ -57,11 +58,7 @@ export function TabStrip({ panes, current, dispatch }: TabStripProps): React.JSX
               onClick={() => dispatch({ type: 'select', id })}
               onKeyDown={(event) => onKeyDown(event, id)}
             >
-              <span
-                className={styles.mark}
-                data-state={describeTabState(view.status)}
-                aria-hidden="true"
-              />
+              <span className={styles.mark} data-progress={progressOf(view)} aria-hidden="true" />
               <span className={styles.address}>{name}</span>
             </button>
             {/* For the mouse. From the keyboard it is Delete here, or Ctrl+Shift+W anywhere. */}

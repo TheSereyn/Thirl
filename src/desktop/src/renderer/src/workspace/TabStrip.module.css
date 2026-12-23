@@ -50,29 +50,29 @@
 /* Each state has a shape of its own, so that the colour only repeats it. */
 .mark {
     flex: none;
-    inline-size: 0.625rem;
-    block-size: 0.625rem;
+    inline-size: var(--size-mark);
+    block-size: var(--size-mark);
     border: var(--focus-width) solid currentcolor;
 }
 
-.mark[data-state='connected'] {
+.mark[data-progress='connected'] {
     border-color: var(--color-primary);
-    border-radius: 50%;
+    border-radius: var(--radius-full);
     background-color: var(--color-primary);
 }
 
-.mark[data-state='connecting'] {
+.mark[data-progress='connecting'] {
     border-style: dotted;
-    border-radius: 50%;
+    border-radius: var(--radius-full);
 }
 
-.mark[data-state='needs you'] {
+.mark[data-progress='needsUser'] {
     border: none;
     background-color: var(--color-text);
     clip-path: polygon(50% 0, 100% 100%, 0 100%);
 }
 
-.mark[data-state='ended'] {
+.mark[data-progress='ended'] {
     border: none;
     background-color: var(--color-danger);
     clip-path: polygon(

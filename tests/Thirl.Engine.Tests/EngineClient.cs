@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using Nerdbank.Streams;
@@ -115,18 +116,24 @@ internal sealed class EngineClient : IAsyncDisposable
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         limit.CancelAfter(TimeSpan.FromSeconds(20));
+        var wanted = Encoding.UTF8.GetBytes(expected);
         var output = new List<byte>();
-        while (!Encoding.UTF8.GetString([.. output]).Contains(expected, StringComparison.Ordinal))
+        while (true)
         {
             var batch = await CallAsync("session/readOutput", new { sessionId }, limit.Token);
+            // Only where it can be new, because the output can be long.
+            var start = Math.Max(0, output.Count - wanted.Length);
             output.AddRange(batch.GetProperty("data").GetBytesFromBase64());
+            if (CollectionsMarshal.AsSpan(output)[start..].IndexOf(wanted) >= 0)
+            {
+                return Encoding.UTF8.GetString([.. output]);
+            }
+
             if (batch.GetProperty("completed").GetBoolean())
             {
                 throw new InvalidOperationException($"The output ended without '{expected}': {Encoding.UTF8.GetString([.. output])}");
             }
         }
-
-        return Encoding.UTF8.GetString([.. output]);
     }
 
     public async ValueTask DisposeAsync()

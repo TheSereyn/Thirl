@@ -89,3 +89,8 @@ export async function openAnother(page: Page, address: string): Promise<void> {
   await change(page, { state: 'connected', keyExchange })
   await expectFocus(page, TERMINAL)
 }
+
+/** Lets a host print. Without an id, it is that of the session that was opened last. */
+export function print(page: Page, output: string, id?: string): Promise<void> {
+  return page.evaluate(([output, id]) => window.fake.print(output, id), [output, id] as const)
+}

@@ -56,7 +56,8 @@ public sealed partial class SeveralSessionsTests(OpenSshServer server)
         var output = new StringBuilder();
         while (!cancellationToken.IsCancellationRequested)
         {
-            var batch = await engine.CallAsync("session/readOutput", new { sessionId }, CancellationToken.None);
+            // Without the token, so that the batch that is on its way still counts.
+            var batch = await engine.CallAsync("session/readOutput", new { sessionId }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(20), CancellationToken.None);
             output.Append(Encoding.ASCII.GetString(batch.GetProperty("data").GetBytesFromBase64()));
         }
 

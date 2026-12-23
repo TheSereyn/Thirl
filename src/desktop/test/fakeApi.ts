@@ -10,6 +10,8 @@ export interface Fake {
   changeStatus: (status: EngineStatus) => void
   /** The answer to sessions.open(). */
   opened: Result<string>
+  /** The answer to sessions.open() waits for this. */
+  beforeOpened: Promise<void>
   /** Tells the page that the session it opened last has changed. */
   changeSession: (status: SessionStatus) => void
   /** Lets the host print, as text or as bytes. */
@@ -45,6 +47,7 @@ export function installFakeApi(): void {
       statusListeners.forEach((listener) => listener(status))
     },
     opened: { ok: true, value: 'session-1' },
+    beforeOpened: Promise.resolve(),
     changeSession: (status) => {
       const sessionId = fake.opened.ok ? fake.opened.value : ''
       changeListeners.forEach((listener) => listener({ sessionId, status }))
@@ -73,6 +76,7 @@ export function installFakeApi(): void {
     sessions: {
       open: async (address, size) => {
         fake.calls.push(['open', address, size])
+        await fake.beforeOpened
         return fake.opened
       },
       answerHostKey: (id, answer) => record('answerHostKey', id, answer),

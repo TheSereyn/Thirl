@@ -27,6 +27,19 @@ public sealed class FailureTests
     }
 
     [Test]
+    public async Task Open_WhenNoComputerHasTheAddress_SaysNoAnswer(CancellationToken cancellationToken)
+    {
+        // RFC 5737 keeps this address free for examples.
+        await Assert.That(await ReasonAsync("deploy@192.0.2.1", cancellationToken)).IsEqualTo("noAnswer");
+    }
+
+    [Test]
+    public async Task Open_ALinkLocalAddressWithoutItsInterface_SaysNoAnswer(CancellationToken cancellationToken)
+    {
+        await Assert.That(await ReasonAsync("deploy@fe80::1", cancellationToken)).IsEqualTo("noAnswer");
+    }
+
+    [Test]
     public async Task Open_WhenTheHostConnectsButSaysNothing_StopsInTime(CancellationToken cancellationToken)
     {
         using var listener = new TcpListener(IPAddress.Loopback, 0);
@@ -65,6 +78,31 @@ public sealed class FailureTests
 
     [Test]
     [RequiresOpenSshServer]
+    public async Task Password_WhenTheHostStopsWaitingForIt_SaysTheConnectionWasLost(CancellationToken cancellationToken)
+    {
+        await using var impatient = await OpenSshServer.StartAsync("--option", "LoginGraceTime 2");
+        await using var engine = new EngineClient();
+
+        var session = await engine.OpenToPasswordAsync(impatient, cancellationToken);
+
+        await Assert.That(await EndOfAsync(engine, session, cancellationToken)).IsEqualTo("connectionLost");
+    }
+
+    [Test]
+    [RequiresOpenSshServer]
+    public async Task Password_WhenItIsWrongAndTheHostHangsUp_SaysThatSigningInFailed(CancellationToken cancellationToken)
+    {
+        await using var strict = await OpenSshServer.StartAsync("--option", "MaxAuthTries 1");
+        await using var engine = new EngineClient();
+        var session = await engine.OpenToPasswordAsync(strict, cancellationToken);
+
+        await engine.CallAsync("session/answerPassword", new { sessionId = session, password = "wrong" }, cancellationToken);
+
+        await Assert.That(await EndOfAsync(engine, session, cancellationToken)).IsEqualTo("signInFailed");
+    }
+
+    [Test]
+    [RequiresOpenSshServer]
     public async Task Open_OverIpv6_Connects(CancellationToken cancellationToken)
     {
         await using var server = await OpenSshServer.StartAsync();
@@ -91,6 +129,25 @@ public sealed class FailureTests
         await reader.ReadToEndAsync(cancellationToken).WaitAsync(TimeSpan.FromSeconds(5), cancellationToken);
     }
 
+    [Test]
+    [RequiresOpenSshServer]
+    public async Task Close_WhileTheHostChecksThePassword_HangsUpAtOnce(CancellationToken cancellationToken)
+    {
+        await using var server = await OpenSshServer.StartAsync();
+        await using var relay = new Relay(server.Port);
+        await using var engine = new EngineClient();
+        var session = await engine.OpenAsync($"{server.User}@127.0.0.1:{relay.Port}", cancellationToken);
+        await engine.WaitForAsync(session, "awaitingHostKey", cancellationToken);
+        await engine.CallAsync("session/answerHostKey", new { sessionId = session, answer = "once" }, cancellationToken);
+        await engine.WaitForAsync(session, "awaitingPassword", cancellationToken);
+        relay.FallSilent();
+        await engine.CallAsync("session/answerPassword", new { sessionId = session, password = server.Password }, cancellationToken);
+
+        await engine.CallAsync("session/close", new { sessionId = session }, cancellationToken);
+
+        await relay.Closed.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken);
+    }
+
     private static int PortOf(TcpListener listener)
     {
         return ((IPEndPoint)listener.LocalEndpoint).Port;
@@ -100,6 +157,11 @@ public sealed class FailureTests
     {
         await using var engine = new EngineClient(stepLimit: _shortLimit);
         var session = await engine.OpenAsync(address, cancellationToken);
+        return await EndOfAsync(engine, session, cancellationToken);
+    }
+
+    private static async Task<string?> EndOfAsync(EngineClient engine, string session, CancellationToken cancellationToken)
+    {
         var ended = await engine.WaitForAsync(session, "ended", cancellationToken);
         return ended.GetProperty("reason").GetString();
     }

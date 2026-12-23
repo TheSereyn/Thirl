@@ -55,8 +55,8 @@ export function App(): React.JSX.Element {
         {noUsername && (
           <UsernamePrompt
             address={address}
-            onAnswer={(username) => open(`${username}@${address}`)}
-            onCancel={session.correct}
+            onAnswer={session.openAs}
+            onCancel={session.backToAddress}
           />
         )}
         {!status && !noUsername && <EngineNotice status={engine} />}

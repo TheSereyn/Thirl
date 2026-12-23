@@ -285,10 +285,26 @@ test.each([
   await expectFocus(page, 'Address')
 })
 
+test('Cancel ends a session that the engine has not confirmed yet', async () => {
+  const page = await openReady()
+  const answer = await page.evaluateHandle(() => {
+    let release = (): void => {}
+    window.fake.beforeOpened = new Promise((resolve) => (release = resolve))
+    return { release }
+  })
+  await page.keyboard.type('deploy@web-01')
+  await page.keyboard.press('Enter')
+
+  await page.getByRole('button', { name: 'Cancel' }).click()
+  await answer.evaluate(({ release }) => release())
+
+  await expect.poll(() => calls(page, 'close')).toEqual([['close', 'session-1']])
+})
+
 test('asks for a missing username, and keeps the address', async () => {
   const page = await openReady()
   await refuseNext(page, 1007)
-  await page.keyboard.type('[::1]:2222')
+  await page.keyboard.type(' [::1]:2222 ')
   await page.keyboard.press('Enter')
 
   await page.getByRole('dialog', { name: 'Who signs in?' }).waitFor()

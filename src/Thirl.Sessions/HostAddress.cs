@@ -58,8 +58,11 @@ public sealed record HostAddress
         text = text.Trim();
 
         // A username can hold an @, as in user@domain@host. A host cannot.
+        // A slash is the sign of a link, such as ssh://deploy@web-01 or ssh://web-01.
         var at = text.LastIndexOf('@', StringComparison.Ordinal);
-        if (!TrySplitPort(text[(at + 1)..], out var hostText, out var portText) || !TryParseHost(hostText, out var host))
+        if (!TrySplitPort(text[(at + 1)..], out var hostText, out var portText)
+            || !TryParseHost(hostText, out var host)
+            || portText?.Contains('/', StringComparison.Ordinal) == true)
         {
             return AddressProblem.InvalidHost;
         }
@@ -75,7 +78,6 @@ public sealed record HostAddress
             return AddressProblem.MissingUsername;
         }
 
-        // A slash is the sign of a link, such as ssh://deploy@web-01.
         var username = text[..at];
         if (username.Length is 0 or > MaxUsername || username.Any(character => char.IsWhiteSpace(character) || char.IsControl(character) || character == '/'))
         {
@@ -139,7 +141,8 @@ public sealed record HostAddress
 
         if (parts.Length == 1)
         {
-            return address.ToString();
+            // An IPv4 address in the form of IPv6 is the same host, so it needs the same trusted key.
+            return (address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address).ToString();
         }
 
         var isInterface = parts[1].Length > 0 && parts[1].All(character => char.IsAsciiLetterOrDigit(character) || character is '-' or '_' or '.');
@@ -149,6 +152,8 @@ public sealed record HostAddress
     [SuppressMessage("Globalization", "CA1308", Justification = "Names and OpenSSH's known_hosts use lower case.")]
     private static string? ParseName(string text)
     {
+        // A dot at the end is the root of DNS, so the host is the same with and without it.
+        text = text.EndsWith('.', StringComparison.Ordinal) ? text[..^1] : text;
         if (text.Length is 0 or > MaxHost)
         {
             return null;
@@ -165,9 +170,9 @@ public sealed record HostAddress
         }
 
         // A name whose last part is a number is an IPv4 address, or a mistake in one.
-        return char.IsAsciiDigit(name[^1]) && name.Split('.')[^1].All(char.IsAsciiDigit)
-            ? (IsIpv4(name) ? name : null)
-            : (Uri.CheckHostName(name) == UriHostNameType.Dns ? name : null);
+        var isNumeric = name.Split('.')[^1].All(char.IsAsciiDigit);
+        var isValid = isNumeric ? IsIpv4(name) : Uri.CheckHostName(name) == UriHostNameType.Dns;
+        return isValid ? name : null;
     }
 
     /// <summary>Four numbers. A leading zero is refused, because some programs then read an octal number.</summary>

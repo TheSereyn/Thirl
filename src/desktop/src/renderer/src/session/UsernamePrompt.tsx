@@ -25,7 +25,7 @@ export function UsernamePrompt(props: UsernamePromptProps): React.JSX.Element {
           </button>
         </>
       }
-      onSubmit={() => field.current && onAnswer(field.current.value.trim())}
+      onSubmit={() => field.current && onAnswer(field.current.value)}
       onCancel={onCancel}
     >
       <label className="stack">

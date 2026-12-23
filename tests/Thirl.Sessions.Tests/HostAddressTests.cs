@@ -19,7 +19,9 @@ public sealed class HostAddressTests
     [Arguments("root@[::1]:2222", "root", "::1", 2222)]
     [Arguments("root@2001:DB8:0:0::7", "root", "2001:db8::7", 22)]
     [Arguments("root@[fe80::1%eth0]:22", "root", "fe80::1%eth0", 22)]
-    [Arguments("root@::ffff:192.0.2.7", "root", "::ffff:192.0.2.7", 22)]
+    [Arguments("deploy@web-01.example.com.", "deploy", "web-01.example.com", 22)]
+    [Arguments("root@192.0.2.7.", "root", "192.0.2.7", 22)]
+    [Arguments("root@::ffff:192.0.2.7", "root", "192.0.2.7", 22)]
     public async Task Parse_AnAddress_FindsItsParts(string text, string username, string host, int port)
     {
         var problem = HostAddress.Parse(text, out var address);
@@ -50,6 +52,10 @@ public sealed class HostAddressTests
     [Arguments("deploy@web\n-01")]
     [Arguments("deploy@-oProxyCommand=x")]
     [Arguments("deploy@web-01/path")]
+    [Arguments("ssh://web-01")]
+    [Arguments("deploy@.")]
+    [Arguments("deploy@web-01..")]
+    [Arguments("deploy@192.0.2.256.")]
     [Arguments("deploy@*.example.com")]
     [Arguments("deploy@web..example")]
     [Arguments("deploy@192.0.2")]

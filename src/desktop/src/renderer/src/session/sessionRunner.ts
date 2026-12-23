@@ -39,6 +39,8 @@ export class SessionRunner {
   readonly #early = new Map<string, SessionStatus>()
   #address = ''
   #opening = false
+  /** Set when the user cancels before the engine has said which session it opened. */
+  #endOnceOpen = false
   #current?: Current
 
   constructor(screen: Screen, onView: (view: SessionView) => void) {
@@ -49,9 +51,11 @@ export class SessionRunner {
 
   async open(address: string): Promise<void> {
     if (this.#opening || (this.#current && !this.#current.ended)) return
+    address = address.trim()
     // The last session can still be drawing its output.
     if (this.#current) this.#release(this.#current)
     this.#opening = true
+    this.#endOnceOpen = false
     this.#address = address
     this.#screen.clear()
     this.#show({ state: 'connecting' })
@@ -66,6 +70,12 @@ export class SessionRunner {
     const early = this.#early.get(result.value)
     this.#early.clear()
     if (early) this.#onStatus(this.#current, early)
+    if (this.#endOnceOpen) await this.end()
+  }
+
+  /** Opens the last address again, for a user that it did not name. */
+  async openAs(username: string): Promise<void> {
+    await this.open(`${username.trim()}@${this.#address}`)
   }
 
   async answerHostKey(answer: HostKeyAnswer): Promise<void> {
@@ -78,6 +88,7 @@ export class SessionRunner {
 
   /** Ends the session, whatever it is doing. The engine then reports the end. */
   async end(): Promise<void> {
+    this.#endOnceOpen = this.#opening
     if (this.#current) await window.api.sessions.close(this.#current.id)
   }
 

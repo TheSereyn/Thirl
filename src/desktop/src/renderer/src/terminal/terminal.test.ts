@@ -255,9 +255,10 @@ test.each([
 
   await print(page, `${text}\x1b[6n`)
 
-  await expect.poll(() => sent(page)).toBe(`\x1b[1;${columns + 1}R`)
+  // Drawing the first emoji can take the system more than a second, because it loads another font.
+  await expect.poll(() => sent(page), { timeout: 5_000 }).toBe(`\x1b[1;${columns + 1}R`)
   await expect.poll(() => rows(page)).toEqual([text])
-})
+}, 10_000)
 
 test('nothing that a host prints reaches outside the terminal', async () => {
   const page = await openConnected()

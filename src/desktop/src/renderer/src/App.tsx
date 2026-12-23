@@ -4,6 +4,7 @@ import { useEngineStatus } from './engine/useEngineStatus'
 import { ChangedKeyPrompt } from './session/ChangedKeyPrompt'
 import { HostKeyPrompt } from './session/HostKeyPrompt'
 import { PasswordPrompt } from './session/PasswordPrompt'
+import { QuestionsPrompt } from './session/QuestionsPrompt'
 import { QuickConnect } from './session/QuickConnect'
 import { UsernamePrompt } from './session/UsernamePrompt'
 import { useSession } from './session/useSession'
@@ -17,9 +18,7 @@ export function App(): React.JSX.Element {
 
   const live = status && status.state !== 'ended'
   const problem =
-    status?.state === 'ended'
-      ? describeEnd(address, status.reason)
-      : describeOpenFailure(openFailure)
+    status?.state === 'ended' ? describeEnd(address, status) : describeOpenFailure(openFailure)
   const noUsername = openFailure === 'missingUsername'
   const showTerminal = status?.state === 'connected' || status?.state === 'ended'
 
@@ -72,7 +71,24 @@ export function App(): React.JSX.Element {
           />
         )}
         {status?.state === 'awaitingPassword' && (
-          <PasswordPrompt address={address} onAnswer={answerPassword} onCancel={end} />
+          <PasswordPrompt
+            key={session.step}
+            address={address}
+            again={status.again}
+            onAnswer={answerPassword}
+            onCancel={end}
+          />
+        )}
+        {status?.state === 'awaitingAnswers' && (
+          <QuestionsPrompt
+            key={session.step}
+            address={address}
+            instruction={status.instruction}
+            questions={status.questions}
+            again={status.again}
+            onAnswer={session.answerQuestions}
+            onCancel={end}
+          />
         )}
       </main>
     </div>

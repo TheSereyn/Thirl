@@ -31,6 +31,7 @@ export function describeState(address: string, status: SessionStatus): string | 
     case 'hostKeyChanged':
       return `${address} is blocked`
     case 'awaitingPassword':
+    case 'awaitingAnswers':
       return `Signing in to ${address}`
     case 'connected':
       return `Connected to ${address}`
@@ -39,7 +40,10 @@ export function describeState(address: string, status: SessionStatus): string | 
   }
 }
 
-export function describeEnd(address: string, reason: EndReason): string {
+export function describeEnd(
+  address: string,
+  { reason, signInMethods }: { reason: EndReason; signInMethods: string[] }
+): string {
   switch (reason) {
     case 'failed':
       return `Could not connect to ${address}. The host closed the connection, or did not answer as an SSH server does. Check the port.`
@@ -52,7 +56,9 @@ export function describeEnd(address: string, reason: EndReason): string {
     case 'noSharedAlgorithm':
       return `${address} offers only old encryption that Thirl does not allow, because it is no longer safe. Update the SSH server on the host.`
     case 'signInFailed':
-      return `${address} did not accept the username or the password. Check both, and try again.`
+      return `${address} did not accept the sign-in, and allows no more attempts. Check the username and what you typed, then connect again.`
+    case 'noSupportedSignIn':
+      return `Thirl can’t sign in to ${address} yet. The host wants ${describeMethods(signInMethods)}, and takes no password.`
     case 'hostKeyChanged':
       return `${address} stays blocked, because its key is not the one you accepted. Nothing was sent, including your password.`
     case 'trustedHostsUnavailable':
@@ -64,6 +70,21 @@ export function describeEnd(address: string, reason: EndReason): string {
     case 'connectionLost':
       return `The connection to ${address} was lost.`
   }
+}
+
+const methodNames: Record<string, string> = {
+  publickey: 'an SSH key',
+  hostbased: 'proof of the computer you connect from',
+  'gssapi-with-mic': 'Kerberos',
+  'gssapi-keyex': 'Kerberos'
+}
+
+/** Ways to sign in, by their SSH names. One that Thirl does not know keeps its name. */
+function describeMethods(methods: string[]): string {
+  const names = methods.map((method) =>
+    Object.hasOwn(methodNames, method) ? methodNames[method] : `“${method}”`
+  )
+  return [...new Set(names)].join(' or ')
 }
 
 /** The command that shows the same fingerprint on the host itself. */

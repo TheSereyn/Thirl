@@ -28,6 +28,16 @@ public sealed record AnswerPasswordRequest(string SessionId, string Password)
     }
 }
 
+/// <summary>The answers to the questions in <see cref="SessionPhase.AwaitingAnswers"/>, in their order.</summary>
+public sealed record AnswerQuestionsRequest(string SessionId, IReadOnlyList<string> Answers)
+{
+    /// <summary>Leaves the answers out, so that no log can hold them.</summary>
+    public override string ToString()
+    {
+        return $"{nameof(AnswerQuestionsRequest)} {{ {nameof(SessionId)} = {SessionId} }}";
+    }
+}
+
 /// <summary>What the user typed. The bytes travel as base64.</summary>
 public sealed record WriteRequest(string SessionId, ReadOnlyMemory<byte> Data);
 
@@ -47,13 +57,25 @@ public sealed record CloseSessionRequest(string SessionId);
 /// <param name="TrustedKeys">The keys that are trusted for the host, in <see cref="SessionPhase.HostKeyChanged"/>.</param>
 /// <param name="KeyExchange">The method that protects the session, in <see cref="SessionPhase.Connected"/>.</param>
 /// <param name="Reason">Why it ended, in <see cref="SessionPhase.Ended"/>. A code, such as <c>closedByHost</c>.</param>
+/// <param name="SignInMethods">What the host wants, when it ended because Thirl supports none of it. Names from SSH, such as <c>publickey</c>.</param>
+/// <param name="Again">Whether the last answer was wrong, in <see cref="SessionPhase.AwaitingPassword"/> and <see cref="SessionPhase.AwaitingAnswers"/>.</param>
+/// <param name="Instruction">What the host says about its questions, in <see cref="SessionPhase.AwaitingAnswers"/>. Plain text that can be empty.</param>
+/// <param name="Questions">What the host asks, in <see cref="SessionPhase.AwaitingAnswers"/>.</param>
 public sealed record SessionChanged(
     string SessionId,
     SessionPhase State,
     HostKeyInfo? HostKey = null,
     IReadOnlyList<HostKeyInfo>? TrustedKeys = null,
     string? KeyExchange = null,
-    string? Reason = null);
+    string? Reason = null,
+    IReadOnlyList<string>? SignInMethods = null,
+    bool? Again = null,
+    string? Instruction = null,
+    IReadOnlyList<HostQuestionInfo>? Questions = null);
+
+/// <param name="Text">The question, in the words of the host.</param>
+/// <param name="IsVisible">Whether the answer may show while the user types it.</param>
+public sealed record HostQuestionInfo(string Text, bool IsVisible);
 
 public sealed record HostKeyInfo(string Type, string Fingerprint);
 
@@ -63,6 +85,7 @@ public enum SessionPhase
     AwaitingHostKey,
     HostKeyChanged,
     AwaitingPassword,
+    AwaitingAnswers,
     Connected,
     Ended,
 }

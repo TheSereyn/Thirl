@@ -25,15 +25,20 @@ test('parseChange keeps the trusted keys next to a changed one', () => {
 test('parseChange keeps only what belongs to the state', () => {
   const hostKey = { type: 'ssh-ed25519', fingerprint: 'SHA256:x' }
   const change = { sessionId: 's', hostKey, keyExchange: null, reason: null, extra: 1 }
+  const questions = [{ text: 'Code:', isVisible: false }]
 
   expect(parseChange({ ...change, state: 'awaitingHostKey' })).toEqual({
     sessionId: 's',
     status: { state: 'awaitingHostKey', hostKey }
   })
-  expect(parseChange({ ...change, state: 'ended', reason: 'closedByHost' })).toEqual({
+  expect(
+    parseChange({ ...change, state: 'ended', reason: 'closedByHost', signInMethods: [] })
+  ).toEqual({
     sessionId: 's',
-    status: { state: 'ended', reason: 'closedByHost' }
+    status: { state: 'ended', reason: 'closedByHost', signInMethods: [] }
   })
+  const asked = { state: 'awaitingAnswers', again: true, instruction: 'Two steps', questions }
+  expect(parseChange({ ...change, ...asked })).toEqual({ sessionId: 's', status: asked })
 })
 
 test.each([
@@ -42,7 +47,10 @@ test.each([
   { sessionId: 's', state: 'flying' },
   { sessionId: 's', state: 'awaitingHostKey', hostKey: null },
   { sessionId: 's', state: 'connected', keyExchange: null },
-  { sessionId: 's', state: 'ended', reason: 'toString' },
+  { sessionId: 's', state: 'ended', reason: 'toString', signInMethods: [] },
+  { sessionId: 's', state: 'ended', reason: 'noSupportedSignIn', signInMethods: [1] },
+  { sessionId: 's', state: 'awaitingPassword', again: null },
+  { sessionId: 's', state: 'awaitingAnswers', again: false, instruction: '', questions: ['Code:'] },
   { sessionId: 1, state: 'connecting' }
 ])('parseChange rejects %j', (value) => {
   expect(() => parseChange(value)).toThrow()

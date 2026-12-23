@@ -39,6 +39,8 @@ export function Prompt(props: PromptProps): React.JSX.Element {
       }}
       onKeyDown={(event) => {
         if (event.key === 'Escape') onCancel()
+        // An Enter held down since the last question must not answer this one.
+        if (event.key === 'Enter' && event.repeat) event.preventDefault()
       }}
     >
       <h2 id={`${id}-title`} className={styles.title}>

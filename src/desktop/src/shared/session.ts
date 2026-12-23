@@ -9,6 +9,13 @@ export interface HostKey {
   fingerprint: string
 }
 
+/** Something a host asks at sign-in, in its own words. */
+export interface HostQuestion {
+  text: string
+  /** Whether the answer may show while the user types it. */
+  isVisible: boolean
+}
+
 /** What the user decided about a host's key. Only a changed key can be replaced. */
 export type HostKeyAnswer = 'cancel' | 'once' | 'trust' | 'replace'
 
@@ -20,6 +27,7 @@ export type EndReason =
   | 'noAnswer'
   | 'noSharedAlgorithm'
   | 'signInFailed'
+  | 'noSupportedSignIn'
   | 'hostKeyChanged'
   | 'trustedHostsUnavailable'
   | 'closedByHost'
@@ -32,9 +40,13 @@ export type SessionStatus =
   | { state: 'awaitingHostKey'; hostKey: HostKey }
   /** A trusted host offered another key. */
   | { state: 'hostKeyChanged'; hostKey: HostKey; trustedKeys: HostKey[] }
-  | { state: 'awaitingPassword' }
+  /** `again` when the host refused the last password. */
+  | { state: 'awaitingPassword'; again: boolean }
+  /** The host asks questions of its own, such as for a one-time code. */
+  | { state: 'awaitingAnswers'; again: boolean; instruction: string; questions: HostQuestion[] }
   | { state: 'connected'; keyExchange: string }
-  | { state: 'ended'; reason: EndReason }
+  /** `signInMethods` are the SSH names of what the host wants, for `noSupportedSignIn`. */
+  | { state: 'ended'; reason: EndReason; signInMethods: string[] }
 
 export interface SessionChange {
   sessionId: string

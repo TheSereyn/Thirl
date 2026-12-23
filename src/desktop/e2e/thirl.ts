@@ -29,11 +29,16 @@ export async function readablePage(app: ElectronApplication): Promise<Page> {
 
 /** Sends the address, trusts the key and answers with a password. */
 export async function signIn(page: Page, password: string): Promise<void> {
+  await acceptKey(page)
+  await answerPassword(page, password)
+}
+
+/** Sends the address, and trusts the key. */
+export async function acceptKey(page: Page): Promise<void> {
   await page.keyboard.press('Enter')
   await expect(page.getByRole('dialog')).toContainText('SHA256:')
   await page.keyboard.press('Tab')
   await page.keyboard.press('Enter')
-  await answerPassword(page, password)
 }
 
 export async function answerPassword(page: Page, password: string): Promise<void> {

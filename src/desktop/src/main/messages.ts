@@ -1,6 +1,7 @@
 import type {
   EndReason,
   HostKey,
+  HostQuestion,
   OutputBatch,
   SessionChange,
   SessionStatus
@@ -15,8 +16,7 @@ export function parseSessionId(value: unknown): string {
 
 export function parseOutput(value: unknown): OutputBatch {
   const { data, completed } = asRecord(value)
-  if (typeof completed !== 'boolean') throw unexpected()
-  return { data: Buffer.from(asString(data), 'base64'), completed }
+  return { data: Buffer.from(asString(data), 'base64'), completed: asBoolean(completed) }
 }
 
 export function parseChange(value: unknown): SessionChange {
@@ -31,6 +31,7 @@ const endReasons: Record<EndReason, true> = {
   noAnswer: true,
   noSharedAlgorithm: true,
   signInFailed: true,
+  noSupportedSignIn: true,
   hostKeyChanged: true,
   trustedHostsUnavailable: true,
   closedByHost: true,
@@ -41,24 +42,34 @@ const endReasons: Record<EndReason, true> = {
 function parseStatus(message: Record<string, unknown>): SessionStatus {
   switch (message.state) {
     case 'connecting':
-    case 'awaitingPassword':
       return { state: message.state }
+    case 'awaitingPassword':
+      return { state: message.state, again: asBoolean(message.again) }
+    case 'awaitingAnswers':
+      return {
+        state: message.state,
+        again: asBoolean(message.again),
+        instruction: asString(message.instruction),
+        questions: asArray(message.questions).map(parseQuestion)
+      }
     case 'awaitingHostKey':
       return { state: message.state, hostKey: parseHostKey(message.hostKey) }
-    case 'hostKeyChanged': {
-      if (!Array.isArray(message.trustedKeys)) throw unexpected()
+    case 'hostKeyChanged':
       return {
         state: message.state,
         hostKey: parseHostKey(message.hostKey),
-        trustedKeys: message.trustedKeys.map(parseHostKey)
+        trustedKeys: asArray(message.trustedKeys).map(parseHostKey)
       }
-    }
     case 'connected':
       return { state: message.state, keyExchange: asString(message.keyExchange) }
     case 'ended': {
       const reason = asString(message.reason)
       if (!isEndReason(reason)) throw unexpected()
-      return { state: message.state, reason }
+      return {
+        state: message.state,
+        reason,
+        signInMethods: asArray(message.signInMethods).map(asString)
+      }
     }
     default:
       throw unexpected()
@@ -68,6 +79,11 @@ function parseStatus(message: Record<string, unknown>): SessionStatus {
 function parseHostKey(value: unknown): HostKey {
   const { type, fingerprint } = asRecord(value)
   return { type: asString(type), fingerprint: asString(fingerprint) }
+}
+
+function parseQuestion(value: unknown): HostQuestion {
+  const { text, isVisible } = asRecord(value)
+  return { text: asString(text), isVisible: asBoolean(isVisible) }
 }
 
 function isEndReason(value: string): value is EndReason {
@@ -81,6 +97,16 @@ function asRecord(value: unknown): Record<string, unknown> {
 
 function asString(value: unknown): string {
   if (typeof value !== 'string') throw unexpected()
+  return value
+}
+
+function asBoolean(value: unknown): boolean {
+  if (typeof value !== 'boolean') throw unexpected()
+  return value
+}
+
+function asArray(value: unknown): unknown[] {
+  if (!Array.isArray(value)) throw unexpected()
   return value
 }
 

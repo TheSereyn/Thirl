@@ -18,11 +18,17 @@ public abstract record SessionStatus
     /// <summary>A trusted host offered another key. The user keeps it blocked, or replaces the key.</summary>
     public sealed record HostKeyChanged(HostKey Key, IReadOnlyList<HostKey> Trusted) : SessionStatus;
 
-    public sealed record AwaitingPassword : SessionStatus;
+    /// <param name="Again">The host refused the last password.</param>
+    public sealed record AwaitingPassword(bool Again) : SessionStatus;
+
+    /// <summary>The host asks questions of its own.</summary>
+    public sealed record AwaitingAnswers(HostQuestions Asked) : SessionStatus;
 
     public sealed record Connected(string KeyExchange) : SessionStatus;
 
-    public sealed record Ended(EndReason Reason) : SessionStatus;
+    /// <param name="Reason">Why.</param>
+    /// <param name="SignInMethods">What the host wants, for <see cref="EndReason.NoSupportedSignIn"/>. Otherwise empty.</param>
+    public sealed record Ended(EndReason Reason, IReadOnlyList<string> SignInMethods) : SessionStatus;
 }
 
 /// <summary>Why a session ended. The interface turns each reason into words.</summary>
@@ -43,8 +49,11 @@ public enum EndReason
     /// <summary>The host offers only algorithms that Thirl does not allow.</summary>
     NoSharedAlgorithm,
 
-    /// <summary>The host did not accept the user or the password.</summary>
+    /// <summary>The host did not accept the user, the password or the answers, and allows no more attempts.</summary>
     SignInFailed,
+
+    /// <summary>The host allows no way to sign in that Thirl supports.</summary>
+    NoSupportedSignIn,
 
     /// <summary>The host offered another key than the one that was accepted or trusted.</summary>
     HostKeyChanged,

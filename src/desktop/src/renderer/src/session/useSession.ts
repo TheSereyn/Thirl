@@ -13,6 +13,7 @@ interface SessionControl extends SessionView {
   backToAddress: () => void
   answerHostKey: (answer: HostKeyAnswer) => void
   answerPassword: (password: string) => void
+  answerQuestions: (answers: string[]) => void
   end: () => void
 }
 
@@ -44,6 +45,7 @@ export function useSession(): SessionControl {
     backToAddress: () => setView(({ address }) => ({ address })),
     answerHostKey: (answer) => run((current) => current.answerHostKey(answer)),
     answerPassword: (password) => run((current) => current.answerPassword(password)),
+    answerQuestions: (answers) => run((current) => current.answerQuestions(answers)),
     end: () => run((current) => current.end())
   }
 }

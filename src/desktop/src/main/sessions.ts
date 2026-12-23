@@ -36,6 +36,15 @@ export class Sessions {
     return this.#call('session/answerPassword', request, nothing)
   }
 
+  answerQuestions(sessionId: unknown, answers: unknown): Promise<Result<void>> {
+    if (!Array.isArray(answers) || answers.length > 32) throw invalid()
+    const request = {
+      sessionId: checkId(sessionId),
+      answers: answers.map((answer) => checkText(answer, 4096))
+    }
+    return this.#call('session/answerQuestions', request, nothing)
+  }
+
   write(sessionId: unknown, data: unknown): Promise<Result<void>> {
     if (!(data instanceof Uint8Array) || data.length > 1024 * 1024) throw invalid()
     const request = { sessionId: checkId(sessionId), data: Buffer.from(data).toString('base64') }

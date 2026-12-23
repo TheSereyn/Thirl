@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs a real OpenSSH server for the tests, on a loopback port and with a temporary account.
 #
-# Usage: sudo run.sh [--port PORT] [--option 'Keyword value']... [--host-key TYPE]...
+# Usage: sudo run.sh [--port PORT] [--option 'Keyword value']... [--host-key TYPE]... [--questions yes]
 #
 # Prints one line once the server answers:   ready PORT USER PASSWORD
 # The server's own log goes to stderr.
@@ -9,17 +9,20 @@
 # nothing is left behind when the test that started it crashes.
 #
 # --option goes at the top of sshd_config, where the first value of a keyword wins.
+# --questions makes the server ask for a device (phone), a code (246810) and the password, and take nothing else.
 # --host-key is a type for ssh-keygen. The default is ed25519.
 set -euo pipefail
 
 port=''
 options=()
 host_keys=()
+questions=''
 while (($#)); do
   case $1 in
     --port) port=$2 ;;
     --option) options+=("$2") ;;
     --host-key) host_keys+=("$2") ;;
+    --questions) questions=$2 ;;
     *) echo "Unknown argument: $1" >&2; exit 2 ;;
   esac
   shift 2
@@ -49,7 +52,7 @@ cleanup() {
     id "$user" &>/dev/null || break
     sleep 0.1
   done
-  rm -rf "$folder" ${chosen:+"/var/lock/thirl-tests-$chosen"}
+  rm -rf "$folder" "/etc/pam.d/$user" ${chosen:+"/var/lock/thirl-tests-$chosen"}
 }
 trap cleanup EXIT
 trap 'exit 1' INT TERM HUP
@@ -65,6 +68,18 @@ step 'making the keys'
 touch "/home/$user/.hushlogin"
 echo "PS1='ready> '; unset PROMPT_COMMAND" >"/home/$user/.bashrc"
 echo '. ~/.bashrc' >"/home/$user/.bash_profile"
+
+if [[ -n $questions ]]; then
+  source="${BASH_SOURCE[0]%/*}/pam_questions.c"
+  gcc -Wall -Wextra -Werror -shared -fPIC -o "$folder/pam_questions.so" "$source"
+  cat >"/etc/pam.d/$user" <<EOF
+auth requisite $folder/pam_questions.so
+auth required pam_unix.so nodelay
+account required pam_permit.so
+session required pam_permit.so
+EOF
+  options+=('UsePAM yes' "PAMServiceName $user" 'KbdInteractiveAuthentication yes' 'PasswordAuthentication no')
+fi
 
 {
   ((${#options[@]})) && printf '%s\n' "${options[@]}"

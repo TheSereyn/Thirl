@@ -1,10 +1,13 @@
 import { expect, test } from '@playwright/test'
 import { startOpenSshServer, type OpenSshServer } from './opensshServer'
-import { answerPassword, launchThirl, readablePage, signIn } from './thirl'
+import { acceptKey, answerPassword, launchThirl, readablePage, signIn } from './thirl'
 
 test('connects with a password and runs a command, without a mouse', async () => {
   // Without a UTF-8 locale, the shell reads the bytes of ü as commands.
-  const server = await startOpenSshServer('--option', 'SetEnv LANG=C.UTF-8')
+  const server = await startOpenSshServer(
+    ...['--option', 'SetEnv LANG=C.UTF-8'],
+    ...['--option', 'MaxAuthTries 2']
+  )
   const app = await launchThirl()
   const logs: string[] = []
   app.process().stdout?.on('data', (data) => logs.push(String(data)))
@@ -15,10 +18,14 @@ test('connects with a password and runs a command, without a mouse', async () =>
 
     await page.keyboard.type(server.address)
     await signIn(page, 'not-the-password')
-    await expect(page.getByRole('alert')).toContainText('did not accept')
+    await expect(page.getByRole('alert')).toContainText('did not accept that password')
+    await answerPassword(page, 'not-the-password')
+    await expect(page.getByRole('alert')).toContainText('allows no more attempts')
 
     // The address is still there, and has the focus. The host is trusted by now.
     await page.keyboard.press('Enter')
+    await answerPassword(page, 'not-the-password')
+    await expect(page.getByRole('alert')).toContainText('did not accept that password')
     await answerPassword(page, server.password)
     const terminal = page.locator('.xterm-rows')
     await expect(terminal).toContainText('ready>')
@@ -34,6 +41,33 @@ test('connects with a password and runs a command, without a mouse', async () =>
     expect(logs.join('')).toMatch(/Session \w+ failed/)
     expect(logs.join('')).not.toContain('not-the-password')
     expect(logs.join('')).not.toContain(server.password)
+  } finally {
+    await app.close()
+    await server.stop()
+  }
+})
+
+test('answers the questions of a host that takes nothing else', async () => {
+  const server = await startOpenSshServer('--questions', 'yes')
+  const app = await launchThirl()
+  try {
+    const page = await readablePage(app)
+    await expect(page.getByRole('button', { name: 'Connect' })).toBeEnabled()
+    await page.keyboard.type(server.address)
+    await acceptKey(page)
+
+    await expect(page.getByRole('dialog')).toContainText('Use the code from your app.')
+    for (const [question, answer] of [
+      ['Name of your device:', 'phone'],
+      ['Code:', '246810'],
+      ['Password:', server.password]
+    ]) {
+      await expect(page.getByLabel(question)).toBeFocused()
+      await page.keyboard.type(answer)
+      await page.keyboard.press('Enter')
+    }
+
+    await expect(page.locator('.xterm-rows')).toContainText('ready>')
   } finally {
     await app.close()
     await server.stop()

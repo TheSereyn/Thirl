@@ -51,6 +51,18 @@ internal sealed class EngineApi(SessionList sessions)
         InState(() => Find(request.SessionId).AnswerPassword(request.Password));
     }
 
+    [JsonRpcMethod("session/answerQuestions", UseSingleObjectParameterDeserialization = true)]
+    public void AnswerQuestions(AnswerQuestionsRequest request)
+    {
+        // JSON can hold null where the contract does not.
+        if (request.Answers.Any(answer => answer is null || answer.Length > MaxPassword))
+        {
+            throw RefuseValue("An answer is missing or too long.");
+        }
+
+        InState(() => Find(request.SessionId).AnswerQuestions(request.Answers));
+    }
+
     [JsonRpcMethod("session/write", UseSingleObjectParameterDeserialization = true)]
     public Task WriteAsync(WriteRequest request, CancellationToken cancellationToken)
     {

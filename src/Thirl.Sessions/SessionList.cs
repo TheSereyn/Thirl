@@ -3,13 +3,16 @@ using System.Diagnostics.CodeAnalysis;
 
 namespace Thirl.Sessions;
 
+/// <summary>The ways to reach a host.</summary>
+public sealed record Transports(ISshTransport Ssh, ITelnetTransport Telnet);
+
 /// <summary>Every session of the user, by its id.</summary>
-/// <param name="transport">Reaches the hosts.</param>
+/// <param name="transports">Reach the hosts.</param>
 /// <param name="trustedHosts">The hosts that the user trusts.</param>
 /// <param name="onChange">Gets every change of every session, in the order of that session.</param>
 /// <param name="time">The clock for the waits before a session connects again.</param>
 /// <param name="passwords">Whether and how sessions keep their password for that.</param>
-public sealed class SessionList(ITransport transport, TrustedHosts trustedHosts, Action<Session, SessionStatus> onChange, TimeProvider time, PasswordKeeping passwords) : IAsyncDisposable
+public sealed class SessionList(Transports transports, TrustedHosts trustedHosts, Action<Session, SessionStatus> onChange, TimeProvider time, PasswordKeeping passwords) : IAsyncDisposable
 {
     private readonly Retries _retries = new(time);
 
@@ -28,12 +31,16 @@ public sealed class SessionList(ITransport transport, TrustedHosts trustedHosts,
         }
     }
 
-    /// <summary>Starts to connect, and returns at once. Changes tell how it goes.</summary>
+    /// <summary>Starts to connect over SSH, and returns at once. Changes tell how it goes.</summary>
     public Session Open(HostAddress address, TerminalSize size)
     {
-        var session = new Session(transport, trustedHosts, _retries, passwords, address, size, onChange);
-        _sessions[session.Id] = session;
-        return session;
+        return Open(session => new SshLink(session, transports.Ssh, trustedHosts, passwords, address), size);
+    }
+
+    /// <summary>Starts to connect over Telnet, likewise.</summary>
+    public Session Open(TelnetAddress address, TerminalSize size)
+    {
+        return Open(session => new TelnetLink(session, transports.Telnet, address), size);
     }
 
     public bool TryGet(string id, [NotNullWhen(true)] out Session? session)
@@ -51,6 +58,13 @@ public sealed class SessionList(ITransport transport, TrustedHosts trustedHosts,
 
         await session.DisposeAsync();
         return true;
+    }
+
+    private Session Open(Func<Session, ILink> link, TerminalSize size)
+    {
+        var session = new Session(link, _retries, size, onChange);
+        _sessions[session.Id] = session;
+        return session;
     }
 
     public async ValueTask DisposeAsync()

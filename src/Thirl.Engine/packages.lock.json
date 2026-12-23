@@ -94,6 +94,12 @@
           "Thirl.Sessions": "[1.0.0, )"
         }
       },
+      "thirl.telnet": {
+        "type": "Project",
+        "dependencies": {
+          "Thirl.Sessions": "[1.0.0, )"
+        }
+      },
       "SSH.NET": {
         "type": "CentralTransitive",
         "requested": "[2026.0.1, )",

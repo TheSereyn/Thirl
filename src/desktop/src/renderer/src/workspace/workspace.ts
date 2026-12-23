@@ -1,3 +1,4 @@
+import type { SessionTarget } from '../../../shared/session'
 import { isReconnecting, progressOf, showsTerminal, type SessionView } from '../session/sessionView'
 import {
   announceDrop,
@@ -74,7 +75,7 @@ export type WorkspaceAction =
   | { type: 'select'; tab: string }
   /** Goes to the next tab, or to the one before. The first follows the last. */
   | { type: 'step'; by: 1 | -1 }
-  /** Opens a pane beside or below another, or the current one. It offers the same address. */
+  /** Opens a pane beside or below another, or the current one. It offers the same target. */
   | { type: 'split'; pane?: string; direction: Direction }
   | { type: 'enter'; pane: string }
   /** Goes to the pane on one side of the current one. */
@@ -96,6 +97,8 @@ export type WorkspaceAction =
   | { type: 'attend' }
   /** Gives the focus back to the current pane. */
   | { type: 'return' }
+  /** The user did something that the page does not show. */
+  | { type: 'say'; text: string }
   /** A screen reader gets the news so far. */
   | { type: 'hear' }
   | { type: 'said'; id: number }
@@ -195,6 +198,8 @@ function change(last: Workspace, action: WorkspaceAction): Workspace {
       return attend(last)
     case 'return':
       return goTo(last, last.current)
+    case 'say':
+      return say(last, action.text)
     case 'hear':
       return gatherNews(last.news).reduce(say, {
         ...last,
@@ -207,12 +212,12 @@ function change(last: Workspace, action: WorkspaceAction): Workspace {
 }
 
 function newTab(number: number): TabState {
-  const pane = newPane(number, '')
+  const pane = newPane(number, { kind: 'ssh', address: '' })
   return { id: `tab-${number}`, panes: [pane], layout: pane.id, current: pane.id }
 }
 
-function newPane(number: number, address: string): PaneState {
-  return { id: `pane-${number}`, view: { address }, searching: 0, hasUnseenEnd: false }
+function newPane(number: number, { kind, address }: SessionTarget): PaneState {
+  return { id: `pane-${number}`, view: { kind, address }, searching: 0, hasUnseenEnd: false }
 }
 
 function isConnected(view: SessionView): boolean {
@@ -305,7 +310,7 @@ function split(last: Workspace, id: string, direction: Direction): Workspace {
   const tab = tabWith(last, id)
   if (!tab) return last
   const count = last.count + 1
-  const pane = newPane(count, paneIn(tab, id).view.address)
+  const pane = newPane(count, paneIn(tab, id).view)
   const added = { id: `split-${count}`, direction, pane: pane.id }
   const layout = splitPane(tab.layout, id, added)
   const next = changeTab({ ...last, count }, tab.id, { panes: [...tab.panes, pane], layout })
@@ -408,7 +413,7 @@ function findNews(before: SessionView, view: SessionView): PaneNews | undefined 
   if (status?.state === 'connected' && hadShell) {
     return { kind: 'connectedAgain', text: `Connected to ${address} again.` }
   }
-  if (status?.state === 'ended') return { kind: 'ended', text: describeEnd(address, status) }
+  if (status?.state === 'ended') return { kind: 'ended', text: describeEnd(view, status) }
   return progressOf(view) === 'needsUser'
     ? { kind: 'needsUser', text: `${nameOf(address)} needs you.` }
     : undefined

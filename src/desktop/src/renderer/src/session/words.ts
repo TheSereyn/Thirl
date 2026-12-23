@@ -1,5 +1,11 @@
-import type { EndReason } from '../../../shared/session'
-import { isReconnecting, progressOf, type Progress, type SessionView } from './sessionView'
+import type { EndReason, SessionKind, SessionTarget } from '../../../shared/session'
+import {
+  isOpenToRead,
+  isReconnecting,
+  progressOf,
+  type Progress,
+  type SessionView
+} from './sessionView'
 
 /** The words for what the engine and the session report. */
 
@@ -11,6 +17,8 @@ export function describeOpenFailure(failure: SessionView['openFailure']): string
       return 'That port can’t be right. Type a number from 1 to 65535 after the host, such as web-01:2222 or [2001:db8::7]:2222.'
     case 'invalidUsername':
       return 'That username can’t be right. Type only a user before the @, such as deploy@web-01.'
+    case 'unexpectedUsername':
+      return 'Telnet knows no username before it connects. Type only the host, such as console-01 or console-01:2001.'
     case 'unavailable':
       return 'Thirl could not start the session. Try again.'
     case 'missingUsername':
@@ -96,28 +104,38 @@ const progressNames: Record<Progress, string> = {
   ended: 'ended'
 }
 
+function describeProgress(view: SessionView): string {
+  const progress = progressNames[progressOf(view)]
+  return isOpenToRead(view) ? `${progress}, not encrypted` : progress
+}
+
 /** The name and state of a tab in a few words, which are those of its pane in use. */
 export function describeTab(view: SessionView, panes: number): string {
-  const name = `${nameOf(view.address)}, ${progressNames[progressOf(view)]}`
+  const name = `${nameOf(view.address)}, ${describeProgress(view)}`
   return panes > 1 ? `${name}, ${panes} panes` : name
 }
 
 /** The name and state of a pane in a few words. */
 export function describePane(view: SessionView): string {
-  return `${view.address || 'New pane'}, ${progressNames[progressOf(view)]}`
+  return `${view.address || 'New pane'}, ${describeProgress(view)}`
 }
 
+/** What a kind of session is called. */
+export const kindNames: Record<SessionKind, string> = { ssh: 'SSH', telnet: 'Telnet' }
+
 export function describeEnd(
-  address: string,
+  { kind, address }: SessionTarget,
   { reason, signInMethods }: { reason: EndReason; signInMethods: string[] }
 ): string {
   switch (reason) {
     case 'failed':
+      if (kind === 'telnet')
+        return `Could not connect to ${address}. Check the address and the port.`
       return `Could not connect to ${address}. The host closed the connection, or did not answer as an SSH server does. Check the port.`
     case 'nameNotFound':
       return `Could not find ${address}. Check the spelling, and whether you need a VPN to look it up.`
     case 'refused':
-      return `${address} refused the connection. Check the port, and that the host’s SSH server is running.`
+      return `${address} refused the connection. Check the port, and that ${kind === 'ssh' ? 'the host’s SSH server is running' : 'the host accepts Telnet there'}.`
     case 'noAnswer':
       return `${address} did not answer. Check the address, your network, and whether a firewall is in the way.`
     case 'noSharedAlgorithm':

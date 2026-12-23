@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { progressOf } from '../session/sessionView'
+import { isOpenToRead, progressOf } from '../session/sessionView'
 import { describeTab, nameOf } from '../session/words'
 import styles from './TabStrip.module.css'
 import { currentPane, nameId, type TabState, type WorkspaceAction } from './workspace'
@@ -70,6 +70,7 @@ export function TabStrip({ tabs, current, dispatch }: TabStripProps): React.JSX.
             >
               <span className={styles.mark} data-progress={progressOf(view)} aria-hidden="true" />
               <span className={styles.address}>{name}</span>
+              {isOpenToRead(view) && <span className={styles.open}>Not encrypted</span>}
               {panes.length > 1 && <span className={styles.count}>{panes.length}</span>}
             </button>
             {/* For the mouse. From the keyboard it is Delete here. */}

@@ -6,6 +6,7 @@ using StreamJsonRpc;
 using Thirl.Contracts;
 using Thirl.Sessions;
 using Thirl.Ssh;
+using Thirl.Telnet;
 
 namespace Thirl.Engine;
 
@@ -38,7 +39,8 @@ internal sealed class EngineConnection : IAsyncDisposable
         var trustedHosts = new TrustedHosts(new TrustedHostsFile(dataFolder));
         _settings = new SettingsFile(dataFolder);
         var passwords = new PasswordKeeping(new KeyGuard(), IsKeepingWantedAsync);
-        _sessions = new SessionList(new SshTransport(stepLimit, heartBeat), trustedHosts, (session, status) => _changes.Writer.TryWrite(Messages.ToChange(session.Id, status)), TimeProvider.System, passwords);
+        var transports = new Transports(new SshTransport(stepLimit, heartBeat), new TelnetTransport(stepLimit, heartBeat));
+        _sessions = new SessionList(transports, trustedHosts, (session, status) => _changes.Writer.TryWrite(Messages.ToChange(session.Id, status)), TimeProvider.System, passwords);
         _rpc = Create(output, input, new EngineApi(_sessions, _settings));
         _rpc.StartListening();
         _sending = SendChangesAsync();

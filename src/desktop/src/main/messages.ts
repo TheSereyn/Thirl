@@ -4,6 +4,7 @@ import type {
   HostQuestion,
   KeyExchange,
   OutputBatch,
+  Protection,
   SessionChange,
   SessionStatus
 } from '../shared/session'
@@ -89,7 +90,11 @@ function parseStatus(message: Record<string, unknown>): SessionStatus {
         trustedKeys: asArray(message.trustedKeys).map(parseHostKey)
       }
     case 'connected':
-      return { state: message.state, keyExchange: parseKeyExchange(message.keyExchange) }
+      return {
+        state: message.state,
+        protection: parseProtection(message.protection),
+        canBreak: asBoolean(message.canBreak)
+      }
     case 'waitingToReconnect':
       return {
         state: message.state,
@@ -111,6 +116,18 @@ function parseStatus(message: Record<string, unknown>): SessionStatus {
 function parseHostKey(value: unknown): HostKey {
   const { type, fingerprint } = asRecord(value)
   return { type: asString(type), fingerprint: asString(fingerprint) }
+}
+
+function parseProtection(value: unknown): Protection {
+  const { kind, keyExchange } = asRecord(value)
+  switch (kind) {
+    case 'encrypted':
+      return { kind, keyExchange: parseKeyExchange(keyExchange) }
+    case 'notEncrypted':
+      return { kind }
+    default:
+      throw unexpected()
+  }
 }
 
 function parseKeyExchange(value: unknown): KeyExchange {

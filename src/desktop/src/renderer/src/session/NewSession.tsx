@@ -1,21 +1,23 @@
 import { useId } from 'react'
 import type { EngineStatus } from '../../../shared/engineStatus'
+import type { SessionKind, SessionTarget } from '../../../shared/session'
 import { EngineNotice } from '../engine/EngineNotice'
 import styles from './NewSession.module.css'
 import { QuickConnect } from './QuickConnect'
 
 interface NewSessionProps {
   engine: EngineStatus
-  /** The address to start with, so that it can be corrected. */
+  /** The kind and the address to start with, so that they can be corrected. */
+  kind: SessionKind
   address: string
   /** Why the last attempt failed. */
   problem?: string
-  onConnect: (address: string) => void
+  onConnect: (target: SessionTarget) => void
 }
 
 /** What a pane shows before it has a session. */
 export function NewSession(props: NewSessionProps): React.JSX.Element {
-  const { engine, address, problem, onConnect } = props
+  const { engine, kind, address, problem, onConnect } = props
   const titleId = useId()
 
   return (
@@ -26,6 +28,7 @@ export function NewSession(props: NewSessionProps): React.JSX.Element {
         </h2>
         <QuickConnect
           ready={engine.state === 'running'}
+          kind={kind}
           address={address}
           problem={problem}
           autoFocus

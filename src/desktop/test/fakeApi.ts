@@ -102,8 +102,8 @@ export function installFakeApi(): void {
       }
     },
     sessions: {
-      open: async (address, size) => {
-        fake.calls.push(['open', address, size])
+      open: async ({ kind, address }, size) => {
+        fake.calls.push(['open', address, size, kind])
         const id = fake.refusal === undefined ? `session-${++opened}` : ''
         await fake.beforeOpened
         return fake.refusal === undefined
@@ -114,6 +114,7 @@ export function installFakeApi(): void {
       answerPassword: (id, password) => record('answerPassword', id, password),
       answerQuestions: (id, answers) => record('answerQuestions', id, answers),
       write: (id, data) => record('write', id, new TextDecoder().decode(data)),
+      sendBreak: (id) => record('sendBreak', id),
       resize: (id, size) => record('resize', id, size),
       readOutput: async (id) => {
         const output = outputOf(id)

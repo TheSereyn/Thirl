@@ -25,13 +25,26 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings)
     [JsonRpcMethod("session/open", UseSingleObjectParameterDeserialization = true)]
     public OpenSessionResponse OpenSession(OpenSessionRequest request)
     {
-        var problem = HostAddress.Parse(request.Address, out var address);
-        if (address is null)
+        var size = SizeOf(request.Columns, request.Rows);
+        AddressProblem? problem;
+        Session? session = null;
+        switch (request.Kind)
         {
-            throw Refuse(Messages.ToCode(problem ?? AddressProblem.InvalidHost), "The address is not valid.");
+            case SessionKind.Ssh:
+                problem = HostAddress.Parse(request.Address, out var host);
+                session = host is null ? null : sessions.Open(host, size);
+                break;
+            case SessionKind.Telnet:
+                problem = TelnetAddress.Parse(request.Address, out var telnetHost);
+                session = telnetHost is null ? null : sessions.Open(telnetHost, size);
+                break;
+            default:
+                throw RefuseValue("The kind of session is not known.");
         }
 
-        return new OpenSessionResponse(sessions.Open(address, SizeOf(request.Columns, request.Rows)).Id);
+        return session is null
+            ? throw Refuse(Messages.ToCode(problem ?? AddressProblem.InvalidHost), "The address is not valid.")
+            : new OpenSessionResponse(session.Id);
     }
 
     [JsonRpcMethod("session/answerHostKey", UseSingleObjectParameterDeserialization = true)]
@@ -74,6 +87,16 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings)
         return InStateAsync(async () =>
         {
             await Find(request.SessionId).WriteAsync(request.Data, cancellationToken);
+            return true;
+        });
+    }
+
+    [JsonRpcMethod("session/sendBreak", UseSingleObjectParameterDeserialization = true)]
+    public Task SendBreakAsync(SendBreakRequest request, CancellationToken cancellationToken)
+    {
+        return InStateAsync(async () =>
+        {
+            await Find(request.SessionId).SendBreakAsync(cancellationToken);
             return true;
         });
     }

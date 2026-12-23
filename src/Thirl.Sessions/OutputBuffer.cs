@@ -17,6 +17,29 @@ public sealed class OutputBuffer
     private int _held;
     private bool _completed;
 
+    /// <summary>
+    /// Completes when the buffer is not full, or when it no longer matters. After that, one writer can write
+    /// without blocking its thread.
+    /// </summary>
+    public async Task WaitForRoomAsync(CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            Task changed;
+            lock (_lock)
+            {
+                if (_held < Limit || _completed)
+                {
+                    return;
+                }
+
+                changed = _changed.Task;
+            }
+
+            await changed.WaitAsync(cancellationToken);
+        }
+    }
+
     /// <summary>Blocks the calling thread while the buffer is full. Output after the end is dropped.</summary>
     public void Write(ReadOnlySpan<byte> output)
     {
@@ -86,6 +109,7 @@ public sealed class OutputBuffer
 
         _held -= size;
         Monitor.PulseAll(_lock);
+        Signal();
         if (taken.Count == 1)
         {
             return taken[0];

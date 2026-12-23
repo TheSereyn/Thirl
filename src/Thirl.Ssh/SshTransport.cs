@@ -11,7 +11,7 @@ namespace Thirl.Ssh;
 /// <summary>Reaches hosts over SSH. The only module that knows SSH.NET.</summary>
 /// <param name="stepLimit">The time for each step of connecting: reaching the host, agreeing on keys, and each answer.</param>
 /// <param name="heartBeat">How long a session is quiet before the host is asked if it is still there, and how long it has to answer.</param>
-public sealed partial class SshTransport(TimeSpan stepLimit, TimeSpan heartBeat) : ITransport
+public sealed partial class SshTransport(TimeSpan stepLimit, TimeSpan heartBeat) : ISshTransport
 {
     private const string TerminalType = "xterm-256color";
 
@@ -99,17 +99,7 @@ public sealed partial class SshTransport(TimeSpan stepLimit, TimeSpan heartBeat)
         return error switch
         {
             TransportException { Reason: var reason } => reason,
-            SocketException { SocketErrorCode: SocketError.HostNotFound or SocketError.NoData or SocketError.TryAgain or SocketError.NoRecovery } => EndReason.NameNotFound,
-            SocketException { SocketErrorCode: SocketError.ConnectionRefused } => EndReason.Refused,
-            SocketException { SocketErrorCode: SocketError.TimedOut or SocketError.HostUnreachable or SocketError.HostDown } => EndReason.NoAnswer,
-
-            // The ways in which this computer says that nothing leads to the address.
-            SocketException
-            {
-                SocketErrorCode: SocketError.NetworkUnreachable or SocketError.NetworkDown or SocketError.AddressNotAvailable
-                    or SocketError.AddressFamilyNotSupported or SocketError.AccessDenied or SocketError.InvalidArgument
-            } => EndReason.NoAnswer,
-
+            SocketException { SocketErrorCode: var code } => NetworkError.ReasonOf(code),
             SshOperationTimeoutException or OperationCanceledException => EndReason.NoAnswer,
             SshAuthenticationException => MethodsWantedIn(error).Count > 0 ? EndReason.NoSupportedSignIn : EndReason.SignInFailed,
 

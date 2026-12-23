@@ -20,7 +20,7 @@ public sealed class InvalidMessageTests
     {
         await using var engine = new EngineClient();
 
-        var code = await engine.RefusalAsync("session/open", new { address, columns = 80, rows = 24 }, cancellationToken);
+        var code = await engine.RefusalAsync("session/open", new { kind = "ssh", address, columns = 80, rows = 24 }, cancellationToken);
 
         await Assert.That(code).IsEqualTo(expected);
     }
@@ -33,7 +33,7 @@ public sealed class InvalidMessageTests
     {
         await using var engine = new EngineClient();
 
-        var code = await engine.RefusalAsync("session/open", new { address = "deploy@web-01", columns, rows }, cancellationToken);
+        var code = await engine.RefusalAsync("session/open", new { kind = "ssh", address = "deploy@web-01", columns, rows }, cancellationToken);
 
         await Assert.That(code).IsEqualTo(InvalidParams);
     }
@@ -66,8 +66,12 @@ public sealed class InvalidMessageTests
         await using var engine = new EngineClient();
         (string Method, object Request)[] calls =
         [
-            ("session/open", new { address = "deploy@web-01" }),
-            ("session/open", new { address = (string?)null, columns = 80, rows = 24 }),
+            ("session/open", new { kind = "ssh", address = "deploy@web-01" }),
+            ("session/open", new { address = "deploy@web-01", columns = 80, rows = 24 }),
+            ("session/open", new { kind = "rlogin", address = "deploy@web-01", columns = 80, rows = 24 }),
+            ("session/open", new { kind = 1, address = "web-01", columns = 80, rows = 24 }),
+            ("session/sendBreak", new { }),
+            ("session/open", new { kind = "ssh", address = (string?)null, columns = 80, rows = 24 }),
             ("session/answerHostKey", new { sessionId = "x", answer = "yes" }),
             ("session/answerPassword", new { sessionId = "x" }),
             ("session/answerQuestions", new { sessionId = "x" }),

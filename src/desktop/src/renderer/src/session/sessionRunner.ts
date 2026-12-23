@@ -1,5 +1,5 @@
 import { errorCodes } from '../../../shared/result'
-import type { HostKeyAnswer, SessionStatus } from '../../../shared/session'
+import type { HostKeyAnswer, SessionStatus, SessionTarget } from '../../../shared/session'
 import type { Screen } from '../terminal/screen'
 import { sessionChanges } from './sessionChanges'
 import type { OpenFailure, SessionView } from './sessionView'
@@ -25,7 +25,7 @@ interface Current {
 export class SessionRunner {
   readonly #screen: Screen
   readonly #onView: (view: SessionView) => void
-  #address = ''
+  #target: SessionTarget = { kind: 'ssh', address: '' }
   #step = 0
   /** Set from the first shell until the terminal is cleared. */
   #hasOutput = false
@@ -40,30 +40,30 @@ export class SessionRunner {
   }
 
   /** Opens a session in an empty terminal. */
-  async open(address: string): Promise<void> {
-    await this.#open(address, true)
+  async open(target: SessionTarget): Promise<void> {
+    await this.#open(target, true)
   }
 
-  /** Opens a new session with the last address, below what the last one printed. */
+  /** Opens a new session with the last target, below what the last one printed. */
   async reconnect(): Promise<void> {
-    await this.#open(this.#address, false)
+    await this.#open(this.#target, false)
   }
 
-  async #open(address: string, clear: boolean): Promise<void> {
+  async #open({ kind, address }: SessionTarget, clear: boolean): Promise<void> {
     if (this.#opening || (this.#current && !this.#current.ended)) return
-    address = address.trim()
+    const target = { kind, address: address.trim() }
     // The last session can still be drawing its output.
     if (this.#current) this.#release(this.#current)
     this.#opening = true
     this.#endOnceOpen = false
-    this.#address = address
+    this.#target = target
     if (clear) {
       this.#screen.clear()
       this.#hasOutput = false
     }
     this.#show({ state: 'connecting' })
 
-    const result = await sessionChanges.open(address, this.#screen.size, (id) => {
+    const result = await sessionChanges.open(target, this.#screen.size, (id) => {
       const session: Current = {
         id,
         ended: false,
@@ -77,7 +77,7 @@ export class SessionRunner {
     this.#opening = false
     if (!result.ok) {
       const openFailure = openFailureOf(result.code)
-      this.#onView({ address, openFailure, hasOutput: this.#hasOutput, step: ++this.#step })
+      this.#onView({ ...target, openFailure, hasOutput: this.#hasOutput, step: ++this.#step })
       return
     }
     if (this.#endOnceOpen) await this.end()
@@ -85,7 +85,8 @@ export class SessionRunner {
 
   /** Opens the last address again, for a user that it did not name. */
   async openAs(username: string): Promise<void> {
-    await this.open(`${username.trim()}@${this.#address}`)
+    const address = `${username.trim()}@${this.#target.address}`
+    await this.open({ kind: 'ssh', address })
   }
 
   async answerHostKey(answer: HostKeyAnswer): Promise<void> {
@@ -98,6 +99,11 @@ export class SessionRunner {
 
   async answerQuestions(answers: string[]): Promise<void> {
     if (this.#current) await window.api.sessions.answerQuestions(this.#current.id, answers)
+  }
+
+  /** Returns whether it was sent. It is refused when the session has just dropped or ended. */
+  async sendBreak(): Promise<boolean> {
+    return !!this.#current && (await window.api.sessions.sendBreak(this.#current.id)).ok
   }
 
   // Both are refused only when the session has just moved on, and then the engine reports that.
@@ -200,7 +206,7 @@ export class SessionRunner {
 
   #show(status: SessionStatus, hadShell = false): void {
     this.#onView({
-      address: this.#address,
+      ...this.#target,
       status,
       hadShell,
       hasOutput: this.#hasOutput,
@@ -219,6 +225,8 @@ function openFailureOf(code: number): OpenFailure {
       return 'invalidUsername'
     case errorCodes.missingUsername:
       return 'missingUsername'
+    case errorCodes.unexpectedUsername:
+      return 'unexpectedUsername'
     default:
       return 'unavailable'
   }

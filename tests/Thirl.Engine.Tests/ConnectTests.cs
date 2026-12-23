@@ -26,7 +26,7 @@ public sealed class ConnectTests(OpenSshServer server)
         var session = await engine.ConnectAsync(server, cancellationToken);
 
         var connected = await engine.WaitForAsync(session, "connected", cancellationToken);
-        var keyExchange = connected.GetProperty("keyExchange");
+        var keyExchange = connected.GetProperty("protection").GetProperty("keyExchange");
         await Assert.That(keyExchange.GetProperty("name").GetString()).IsEqualTo("mlkem768x25519-sha256");
         await Assert.That(keyExchange.GetProperty("isPostQuantum").GetBoolean()).IsTrue();
     }
@@ -39,7 +39,7 @@ public sealed class ConnectTests(OpenSshServer server)
 
         var session = await engine.ConnectAsync(older, cancellationToken);
 
-        var keyExchange = (await engine.WaitForAsync(session, "connected", cancellationToken)).GetProperty("keyExchange");
+        var keyExchange = (await engine.WaitForAsync(session, "connected", cancellationToken)).GetProperty("protection").GetProperty("keyExchange");
         await Assert.That(keyExchange.GetProperty("name").GetString()).IsEqualTo("curve25519-sha256");
         await Assert.That(keyExchange.GetProperty("isPostQuantum").GetBoolean()).IsFalse();
     }

@@ -9,7 +9,7 @@ public static class ErrorCodes
     /// <summary>There is no session with this id.</summary>
     public const int UnknownSession = 1002;
 
-    /// <summary>The session cannot do this at this point of its life.</summary>
+    /// <summary>The session cannot do this at this point of its life, or no session of its kind can.</summary>
     public const int WrongState = 1003;
 
     /// <summary>The host in the address is missing or cannot be right.</summary>
@@ -26,4 +26,7 @@ public static class ErrorCodes
 
     /// <summary>The file with the settings cannot be read or written.</summary>
     public const int SettingsUnavailable = 1008;
+
+    /// <summary>The address has a username, and this kind of session knows none.</summary>
+    public const int UnexpectedUsername = 1009;
 }

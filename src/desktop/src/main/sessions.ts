@@ -4,11 +4,15 @@ import type {
   HostKeyAnswer,
   OutputBatch,
   SessionChange,
+  SessionKind,
   SessionStatus,
+  SessionTarget,
   TerminalSize
 } from '../shared/session'
 import { callsTo, invalid, nothing, type Call } from './calls'
 import { parseOutput, parseSessionId } from './messages'
+
+const kinds: SessionKind[] = ['ssh', 'telnet']
 
 const hostKeyAnswers: HostKeyAnswer[] = ['cancel', 'once', 'trust', 'replace']
 
@@ -46,8 +50,8 @@ export class Sessions {
     }))
   }
 
-  open(address: unknown, size: unknown): Promise<Result<string>> {
-    const request = { address: checkText(address, 1024), ...checkSize(size) }
+  open(target: unknown, size: unknown): Promise<Result<string>> {
+    const request = { ...checkTarget(target), ...checkSize(size) }
     return this.#call('session/open', request, (answer) => {
       const id = parseSessionId(answer)
       // The engine can stop before it announces the first change.
@@ -81,6 +85,10 @@ export class Sessions {
     return this.#call('session/write', request, nothing)
   }
 
+  sendBreak(sessionId: unknown): Promise<Result<void>> {
+    return this.#call('session/sendBreak', { sessionId: checkId(sessionId) }, nothing)
+  }
+
   resize(sessionId: unknown, size: unknown): Promise<Result<void>> {
     const request = { sessionId: checkId(sessionId), ...checkSize(size) }
     return this.#call('session/resize', request, nothing)
@@ -110,6 +118,15 @@ function checkText(value: unknown, maxLength: number): string {
 
 function checkId(value: unknown): string {
   return checkText(value, 64)
+}
+
+function checkTarget(value: unknown): SessionTarget {
+  if (typeof value !== 'object' || value === null || !('kind' in value) || !('address' in value)) {
+    throw invalid()
+  }
+  const kind = kinds.find((known) => known === value.kind)
+  if (!kind) throw invalid()
+  return { kind, address: checkText(value.address, 1024) }
 }
 
 function checkSize(value: unknown): TerminalSize {

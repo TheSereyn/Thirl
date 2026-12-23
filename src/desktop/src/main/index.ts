@@ -61,11 +61,12 @@ function start(): void {
   nativeTheme.themeSource = 'dark'
 
   handle('engine:status', () => engine.status)
-  handle('session:open', (address, size) => sessions.open(address, size))
+  handle('session:open', (target, size) => sessions.open(target, size))
   handle('session:answerHostKey', (id, answer) => sessions.answerHostKey(id, answer))
   handle('session:answerPassword', (id, password) => sessions.answerPassword(id, password))
   handle('session:answerQuestions', (id, answers) => sessions.answerQuestions(id, answers))
   handle('session:write', (id, data) => sessions.write(id, data))
+  handle('session:sendBreak', (id) => sessions.sendBreak(id))
   handle('session:resize', (id, size) => sessions.resize(id, size))
   handle('session:readOutput', (id) => sessions.readOutput(id))
   handle('session:reconnectNow', (id) => sessions.reconnectNow(id))

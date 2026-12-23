@@ -180,7 +180,8 @@
           "StreamJsonRpc": "[2.26.154, )",
           "Thirl.Contracts": "[1.0.0, )",
           "Thirl.Sessions": "[1.0.0, )",
-          "Thirl.Ssh": "[1.0.0, )"
+          "Thirl.Ssh": "[1.0.0, )",
+          "Thirl.Telnet": "[1.0.0, )"
         }
       },
       "thirl.sessions": {
@@ -190,6 +191,12 @@
         "type": "Project",
         "dependencies": {
           "SSH.NET": "[2026.0.1, )",
+          "Thirl.Sessions": "[1.0.0, )"
+        }
+      },
+      "thirl.telnet": {
+        "type": "Project",
+        "dependencies": {
           "Thirl.Sessions": "[1.0.0, )"
         }
       },

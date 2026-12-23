@@ -6,7 +6,7 @@ import {
   change,
   connect,
   expectFocus,
-  keyExchange,
+  connected,
   openAnother,
   openConnected,
   openReady,
@@ -56,7 +56,11 @@ test.each([
   const page = await openReady()
   await connect(page)
 
-  await change(page, { state: 'connected', keyExchange })
+  await change(page, {
+    state: 'connected',
+    protection: { kind: 'encrypted', keyExchange },
+    canBreak: false
+  })
 
   await page.getByText(`${kind} ${keyExchange.name}`).waitFor()
 })
@@ -136,7 +140,7 @@ test('the colours that one host chose do not stay for the next', async () => {
   await change(page, { state: 'ended', reason: 'shellEnded' } as SessionStatus)
   await page.getByRole('button', { name: 'Reconnect' }).click()
   await change(page, { state: 'connecting' })
-  await change(page, { state: 'connected', keyExchange })
+  await change(page, connected)
 
   await expect.poll(background).toBe(own)
 })
@@ -382,7 +386,7 @@ async function openWithWebgl(): Promise<Page> {
   await page.goto(inject('pageUrl'))
   await page.getByText('Ready to connect').waitFor()
   await connect(page)
-  await change(page, { state: 'connected', keyExchange })
+  await change(page, connected)
   return page
 }
 
@@ -523,7 +527,7 @@ test('of many panes that show, some are drawn with WebGL and the others all the 
       .click()
     await expectFocus(page, 'Address')
     await page.keyboard.press('Enter')
-    await change(page, { state: 'connected', keyExchange }, `session-${count + 1}`)
+    await change(page, connected, `session-${count + 1}`)
     await expectFocus(page, TERMINAL)
   }
 

@@ -4,7 +4,7 @@ import {
   calls,
   change,
   expectFocus,
-  keyExchange,
+  connected,
   openAnother,
   openConnected,
   openReady,
@@ -53,7 +53,7 @@ async function split(page: Page, key: 'D' | 'E'): Promise<void> {
   await page.keyboard.press(`Control+Shift+${key}`)
   await expectFocus(page, 'Address')
   await page.keyboard.press('Enter')
-  await change(page, { state: 'connected', keyExchange })
+  await change(page, connected)
   await expectFocus(page, TERMINAL)
 }
 
@@ -71,7 +71,7 @@ test('Ctrl+Shift+D splits to the right, and one key press opens a second session
   await page.keyboard.press('Control+Shift+D')
   await expectFocus(page, 'Address')
   await page.keyboard.press('Enter')
-  await change(page, { state: 'connected', keyExchange }, 'session-2')
+  await change(page, connected, 'session-2')
   await expect.poll(() => focusedPane(page)).toBe(1)
 
   expect((await calls(page, 'open')).map((call) => call[1])).toEqual([

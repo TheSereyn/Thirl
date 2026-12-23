@@ -3,7 +3,7 @@ using System.Threading.Channels;
 namespace Thirl.Sessions.Tests;
 
 /// <summary>A host that does what the test says, for each attempt to connect.</summary>
-internal sealed class TestHost : ITransport
+internal sealed class TestHost : ISshTransport
 {
     private readonly Channel<Attempt> _attempts = Channel.CreateUnbounded<Attempt>();
 
@@ -76,7 +76,9 @@ internal sealed class TestShell : IShell
     private readonly OutputBuffer _output = new();
     private readonly TaskCompletionSource<EndReason> _ended = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    public KeyExchange KeyExchange { get; } = new("test", IsPostQuantum: true);
+    public Protection Protection { get; } = new Protection.Encrypted(new KeyExchange("test", IsPostQuantum: true));
+
+    public bool CanBreak => false;
 
     public Task<EndReason> Ended => _ended.Task;
 
@@ -101,6 +103,11 @@ internal sealed class TestShell : IShell
         return Task.CompletedTask;
     }
 
+    public Task SendBreakAsync(CancellationToken cancellationToken)
+    {
+        return Task.CompletedTask;
+    }
+
     public void Resize(TerminalSize size)
     {
     }
@@ -109,5 +116,30 @@ internal sealed class TestShell : IShell
     {
         _output.Complete();
         return ValueTask.CompletedTask;
+    }
+}
+
+/// <summary>A host for Telnet that does what the test says, for each attempt to connect.</summary>
+internal sealed class TestTelnetHost : ITelnetTransport
+{
+    private readonly Channel<TaskCompletionSource<IShell>> _attempts = Channel.CreateUnbounded<TaskCompletionSource<IShell>>();
+
+    public Task<IShell> OpenAsync(TelnetAddress address, TerminalSize size, CancellationToken cancellationToken)
+    {
+        var attempt = new TaskCompletionSource<IShell>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _attempts.Writer.TryWrite(attempt);
+        return attempt.Task.WaitAsync(cancellationToken);
+    }
+
+    public async Task<TestShell> AcceptAsync(CancellationToken cancellationToken)
+    {
+        var shell = new TestShell();
+        (await _attempts.Reader.ReadAsync(cancellationToken)).TrySetResult(shell);
+        return shell;
+    }
+
+    public async Task FailAsync(EndReason reason, CancellationToken cancellationToken)
+    {
+        (await _attempts.Reader.ReadAsync(cancellationToken)).TrySetException(new TransportException { Reason = reason });
     }
 }

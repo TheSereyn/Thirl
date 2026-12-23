@@ -27,6 +27,7 @@ h2 {
 }
 
 input,
+select,
 button {
     padding: var(--space-2xs) var(--space-sm);
     border: var(--border-width) solid var(--color-control);

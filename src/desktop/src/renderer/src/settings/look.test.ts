@@ -4,6 +4,7 @@ import { openInterface } from '../../../../test/interface'
 import {
   calls,
   change,
+  connected,
   expectFocus,
   openAnother,
   openConnected,
@@ -68,7 +69,7 @@ test('starts with the look as it was left', async () => {
   })
   await page.keyboard.type('deploy@web-01')
   await page.keyboard.press('Enter')
-  await change(page, { state: 'connected', keyExchange: { name: 'x', isPostQuantum: true } })
+  await change(page, connected)
   await print(page, 'hello')
 
   await expect.poll(() => screen(page)).toBe('hello')

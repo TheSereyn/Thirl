@@ -37,9 +37,9 @@ internal sealed class EngineClient : IAsyncDisposable
     }
 
     /// <summary>Asks for a session, and returns its id.</summary>
-    public async Task<string> OpenAsync(string address, CancellationToken cancellationToken, int columns = 80, int rows = 24)
+    public async Task<string> OpenAsync(string address, CancellationToken cancellationToken, int columns = 80, int rows = 24, string kind = "ssh")
     {
-        var answer = await CallAsync("session/open", new { address, columns, rows }, cancellationToken);
+        var answer = await CallAsync("session/open", new { kind, address, columns, rows }, cancellationToken);
         return answer.GetProperty("sessionId").GetString() ?? "";
     }
 
@@ -178,11 +178,11 @@ internal sealed class EngineClient : IAsyncDisposable
         return new JsonRpc(new HeaderDelimitedMessageHandler(stream, stream, formatter));
     }
 
-    private void OnSessionChanged(string sessionId, string state, JsonElement? hostKey, JsonElement? trustedKeys, JsonElement? keyExchange, string? reason, JsonElement? signInMethods, bool? again, string? instruction, JsonElement? questions, int? attempt, int? delayMilliseconds)
+    private void OnSessionChanged(string sessionId, string state, JsonElement? hostKey, JsonElement? trustedKeys, JsonElement? protection, bool? canBreak, string? reason, JsonElement? signInMethods, bool? again, string? instruction, JsonElement? questions, int? attempt, int? delayMilliseconds)
     {
         lock (_changes)
         {
-            _changes.Add(JsonSerializer.SerializeToElement(new { sessionId, state, hostKey, trustedKeys, keyExchange, reason, signInMethods, again, instruction, questions, attempt, delayMilliseconds }));
+            _changes.Add(JsonSerializer.SerializeToElement(new { sessionId, state, hostKey, trustedKeys, protection, canBreak, reason, signInMethods, again, instruction, questions, attempt, delayMilliseconds }));
             _changed.TrySetResult();
             _changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
         }

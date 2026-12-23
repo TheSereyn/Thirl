@@ -8,6 +8,9 @@
   -->
   <PropertyGroup>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <!-- Each project's packages.lock.json also pins what its packages bring along, with a hash of
+         each. A restore updates it, except in CI, where a stale one fails. -->
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
   </PropertyGroup>
 
   <ItemGroup>

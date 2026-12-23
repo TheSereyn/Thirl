@@ -73,7 +73,7 @@ Set it in `src/renderer/index.html`. Scripts come from the app only, never `'uns
       content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'" />
 ```
 
-`'unsafe-inline'` for styles is there for Vite's development server. A packaged app can do without it (see `react.md` in `css-design-system`). Do not add web addresses: data from a server comes through the host.
+`'unsafe-inline'` for styles is there for Vite's development server. Most packaged apps can do without it (see `react.md` in `css-design-system`), but Thirl keeps it, because xterm.js writes its own `<style>` elements. The owner accepted this: do not report it as a finding. Do not add web addresses: data from a server comes through the host.
 
 Never pass content the app did not create to `dangerouslySetInnerHTML`. If the app must show such HTML, sanitise it first with a maintained library.
 

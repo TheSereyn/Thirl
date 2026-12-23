@@ -3,6 +3,7 @@ import type {
   Destination,
   EndReason,
   LineSettings,
+  PortGroup,
   SessionKind
 } from '../../../shared/session'
 import {
@@ -165,7 +166,11 @@ export function describeLine(line: LineSettings): string {
 
 export function describeEnd(
   { kind, address }: Destination,
-  { reason, signInMethods }: { reason: EndReason; signInMethods: string[] }
+  {
+    reason,
+    signInMethods,
+    portGroup
+  }: { reason: EndReason; signInMethods: string[]; portGroup?: PortGroup }
 ): string {
   switch (reason) {
     case 'failed':
@@ -204,7 +209,7 @@ export function describeEnd(
     case 'portInUse':
       return `Could not open ${address}. Another program or another session in Thirl may have it open.`
     case 'noPermission':
-      return `You have no permission to use ${address}.`
+      return `You have no permission to use ${address}. ${portGroup ? 'See below how to get it.' : 'Ask whoever manages this computer.'}`
     case 'settingsRefused':
       return `${address} does not take these settings. Check the baud rate and the other line settings.`
     case 'deviceRemoved':

@@ -19,12 +19,12 @@ internal sealed class SerialShell : ISerialShell
     private bool _disposed;
 
     /// <param name="port">The open port, which the shell disposes.</param>
-    /// <param name="line">How it was opened.</param>
-    public SerialShell(SerialPort port, LineSettings line)
+    /// <param name="flowControl">What it was opened with.</param>
+    public SerialShell(SerialPort port, FlowControl flowControl)
     {
         _port = port;
         _stream = port.BaseStream;
-        ControlLines = HasControlLines(port) ? new ControlLines(line.Dtr, line.FlowControl == FlowControl.RtsCts ? null : line.Rts) : null;
+        ControlLines = ControlLinesOf(port, flowControl);
         _receiving = Task.Run(ReceiveAsync);
     }
 
@@ -203,16 +203,16 @@ internal sealed class SerialShell : ISerialShell
         }
     }
 
-    private static bool HasControlLines(SerialPort port)
+    /// <summary>How the lines are now. Null for a virtual port, which has none.</summary>
+    private static ControlLines? ControlLinesOf(SerialPort port, FlowControl flowControl)
     {
         try
         {
-            _ = port.DtrEnable;
-            return true;
+            return new ControlLines(port.DtrEnable, flowControl == FlowControl.RtsCts ? null : port.RtsEnable);
         }
-        catch (IOException)
+        catch (Exception error) when (IsEnd(error))
         {
-            return false;
+            return null;
         }
     }
 

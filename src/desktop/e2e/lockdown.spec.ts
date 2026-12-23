@@ -34,7 +34,7 @@ test('gives the page no way out, and opens no network port', async () => {
   expect(found).toEqual({
     origin: 'app://ui',
     node: 'undefinedundefined',
-    api: ['engine', 'sessions', 'settings'],
+    api: ['engine', 'sessions', 'serial', 'settings'],
     opened: false,
     notifications: 'denied',
     outside: 'blocked'

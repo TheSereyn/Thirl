@@ -1,16 +1,3 @@
-.choice {
-    display: grid;
-    gap: var(--space-2xs);
-    /* Holds the name that only a screen reader gets. */
-    position: relative;
-    min-inline-size: 0;
-}
-
-.choice select {
-    min-inline-size: 0;
-    font-weight: var(--font-weight-body);
-}
-
 .other {
     flex: 1 1 var(--field-width);
     min-inline-size: 0;

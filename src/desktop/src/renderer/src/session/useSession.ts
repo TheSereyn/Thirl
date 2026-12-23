@@ -19,8 +19,8 @@ interface SessionControl {
   answerQuestions: (answers: string[]) => void
   /** Interrupts a device. Calls back once the break was sent. */
   sendBreak: (onSent: () => void) => void
-  /** Switches a control line of a serial port. The view then shows it. Calls back when it was refused. */
-  setControlLine: (line: ControlLine, isOn: boolean, onRefused: () => void) => void
+  /** Switches a control line of a serial port. The view then shows it. Tells whether the port took it. */
+  setControlLine: (line: ControlLine, isOn: boolean, onDone: (ok: boolean) => void) => void
   /** Connects a session that dropped, without waiting any longer. */
   reconnectNow: () => void
   stopRetrying: () => void
@@ -65,9 +65,11 @@ export function useSession(
       run(async (current) => {
         if (await current.sendBreak()) onSent()
       }),
-    setControlLine: (line, isOn, onRefused) =>
+    setControlLine: (line, isOn, onDone) =>
       run(async (current) => {
-        if (!(await current.setControlLine(line, isOn))) return onRefused()
+        const isDone = await current.setControlLine(line, isOn)
+        onDone(isDone)
+        if (!isDone) return
         onView((last) => {
           const { status } = last
           if (status?.state !== 'connected' || !status.controlLines) return last

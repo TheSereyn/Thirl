@@ -1,14 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 import { expect, test } from 'vitest'
-import {
-  calls,
-  change,
-  expectFocus,
-  openReady,
-  said,
-  tabs,
-  TERMINAL
-} from '../../../../test/session'
+import { calls, change, expectFocus, openReady, tabs, TERMINAL } from '../../../../test/session'
 import type { ControlLines, EndReason, PortGroup } from '../../../shared/session'
 
 const kind = 'Kind of session'
@@ -133,6 +125,20 @@ test('refreshing keeps the port that the user chose', async () => {
   expect(await choice(page, 'Port').inputValue()).toBe('COM4')
 })
 
+test('a port that is not there is corrected right away', async () => {
+  const page = await chooseSerial('COM3')
+  await choice(page, 'Port').selectOption('Other…')
+  await page.getByLabel('Name of the port').fill('COM33')
+  await page.keyboard.press('Enter')
+
+  await endWith(page, 'portNotFound')
+
+  await expect.poll(() => hasFocus(page.getByLabel('Name of the port'))).toBe(true)
+  await page.keyboard.type('COM4')
+  await page.keyboard.press('Enter')
+  await expect.poll(async () => (await opened(page))[1]?.[1]).toBe('COM4')
+})
+
 test('says when Thirl cannot look for ports, and a name can still be typed', async () => {
   const page = await openReady((fake) => (fake.ports = undefined))
   await page.getByLabel(kind).selectOption('Serial')
@@ -250,7 +256,7 @@ test('a control line that the port does not switch stays as it was, and that is 
 
   await page.getByRole('button', { name: 'DTR' }).click()
 
-  await expect.poll(async () => (await said(page)).at(-1)).toBe('Could not switch DTR.')
+  await page.getByText('Could not switch DTR.').waitFor()
   const pressed = await page.getByRole('button', { name: 'DTR' }).getAttribute('aria-pressed')
   expect(pressed).toBe('true')
 })

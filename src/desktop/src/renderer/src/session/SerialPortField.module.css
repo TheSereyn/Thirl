@@ -3,8 +3,3 @@
     order: 1;
     color: var(--color-text-muted);
 }
-
-/* Takes no line of the form while there is nothing to say, but a screen reader still knows it. */
-.status:empty {
-    position: absolute;
-}

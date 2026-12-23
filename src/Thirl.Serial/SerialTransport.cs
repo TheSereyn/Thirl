@@ -63,17 +63,17 @@ public sealed class SerialTransport : ISerialTransport
         {
             try
             {
-                return new SerialShell(OpenPort(name, line, line.Dtr, line.Rts), line);
+                return new SerialShell(OpenPort(name, line, line.Dtr, line.Rts), line.FlowControl);
             }
             catch (UnauthorizedAccessException error) when (OperatingSystem.IsLinux() && ReasonOf(error) == EndReason.Failed)
             {
                 // The first time that a port refuses to open, .NET can lose the reason.
-                return new SerialShell(OpenPort(name, line, line.Dtr, line.Rts), line);
+                return new SerialShell(OpenPort(name, line, line.Dtr, line.Rts), line.FlowControl);
             }
             catch (IOException) when (!OperatingSystem.IsWindows())
             {
                 // A virtual port has no control lines. .NET overlooks that only when they are to be off.
-                return new SerialShell(OpenPort(name, line, dtr: false, rts: false), line);
+                return new SerialShell(OpenPort(name, line, dtr: false, rts: false), line.FlowControl);
             }
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
@@ -144,6 +144,9 @@ public sealed class SerialTransport : ISerialTransport
             // A name that is not of the form COM3.
             ArgumentException { ParamName: "portName" } => EndReason.PortNotFound,
             ArgumentException => EndReason.SettingsRefused,
+
+            // Linux refuses to open a port in other ways, and overlooks the control lines the second time.
+            IOException when !OperatingSystem.IsWindows() => EndReason.SettingsRefused,
             _ => EndReason.Failed,
         };
     }

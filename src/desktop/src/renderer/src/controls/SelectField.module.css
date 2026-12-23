@@ -1,0 +1,12 @@
+.field {
+    display: grid;
+    gap: var(--space-2xs);
+    /* Holds the label that only a screen reader gets. */
+    position: relative;
+    min-inline-size: 0;
+}
+
+.select {
+    min-inline-size: 0;
+    font-weight: var(--font-weight-body);
+}

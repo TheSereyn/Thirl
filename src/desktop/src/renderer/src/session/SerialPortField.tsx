@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type RefCallback } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type RefCallback } from 'react'
 import { ChoiceField } from '../controls/ChoiceField'
 import styles from './SerialPortField.module.css'
 
@@ -32,6 +32,7 @@ export function SerialPortField(props: SerialPortFieldProps): React.JSX.Element 
       <ChoiceField
         ref={field}
         label="Port"
+        hidesLabel
         choices={choices}
         value={port ?? ''}
         placeholder={ports ? 'Choose a port' : 'Looking for ports…'}
@@ -45,7 +46,7 @@ export function SerialPortField(props: SerialPortFieldProps): React.JSX.Element 
       <button type="button" aria-label="Refresh the ports" onClick={refresh}>
         Refresh
       </button>
-      <p id={statusId} className={styles.status} role="status">
+      <p id={statusId} className={status ? styles.status : 'visually-hidden'} role="status">
         {status}
       </p>
     </>
@@ -61,20 +62,25 @@ interface Ports {
 
 function usePorts(ready: boolean): Ports & { refresh: () => void } {
   const [found, setFound] = useState<Ports>({})
+  /** Counts the searches, because an older one can end later. */
+  const last = useRef(0)
+
+  const find = useCallback(async (asked: boolean): Promise<void> => {
+    const search = ++last.current
+    const { ports, status } = await findPorts()
+    // The list itself says it when the user did not ask.
+    if (search === last.current) setFound({ ports, status: asked || !ports.length ? status : '' })
+  }, [])
 
   useEffect(() => {
-    if (!ready) return
-    let isStale = false
-    void findPorts().then(({ ports, status }) => {
-      // The user did not ask, and the list says the rest.
-      if (!isStale) setFound({ ports, status: ports.length === 0 ? status : undefined })
-    })
-    return () => {
-      isStale = true
-    }
-  }, [ready])
+    if (ready) void find(false)
+  }, [ready, find])
 
-  return { ...found, refresh: () => void findPorts().then(setFound) }
+  const refresh = (): void => {
+    setFound(({ ports }) => ({ ports, status: 'Looking for ports…' }))
+    void find(true)
+  }
+  return { ...found, refresh }
 }
 
 async function findPorts(): Promise<Required<Ports>> {

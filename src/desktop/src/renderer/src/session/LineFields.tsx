@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { flowControls, parities, type LineSettings } from '../../../shared/session'
 import { ChoiceField } from '../controls/ChoiceField'
+import { SelectField } from '../controls/SelectField'
 import styles from './LineFields.module.css'
 import { describeLine, flowControlNames, parityNames } from './words'
 
@@ -30,7 +31,6 @@ export function LineFields({ line, onChange }: LineFieldsProps): React.JSX.Eleme
       <div className={styles.fields}>
         <ChoiceField
           label="Baud rate"
-          showLabel
           choices={baudRates.map(String)}
           value={line.baudRate ? String(line.baudRate) : ''}
           mustType
@@ -82,16 +82,13 @@ interface ChoiceProps {
 
 function Choice({ label, names, value, onChange }: ChoiceProps): React.JSX.Element {
   return (
-    <label className={styles.choice}>
-      {label}
-      <select value={value} onChange={(event) => onChange(event.target.value)}>
-        {Object.entries(names).map(([value, name]) => (
-          <option key={value} value={value}>
-            {name}
-          </option>
-        ))}
-      </select>
-    </label>
+    <SelectField label={label} value={value} onChange={(event) => onChange(event.target.value)}>
+      {Object.entries(names).map(([value, name]) => (
+        <option key={value} value={value}>
+          {name}
+        </option>
+      ))}
+    </SelectField>
   )
 }
 

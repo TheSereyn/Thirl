@@ -1,7 +1,7 @@
 import { memo, useCallback, useRef, type CSSProperties } from 'react'
 import type { EngineStatus } from '../../../shared/engineStatus'
-import { controlLines, type ControlLine, type ControlLines } from '../../../shared/session'
 import { ChangedKeyPrompt } from '../session/ChangedKeyPrompt'
+import { ControlLineButtons } from '../session/ControlLineButtons'
 import { EndedNotice } from '../session/EndedNotice'
 import { HostKeyPrompt } from '../session/HostKeyPrompt'
 import { ProtectionBadge } from '../session/ProtectionBadge'
@@ -19,13 +19,7 @@ import {
 } from '../session/sessionView'
 import { UsernamePrompt } from '../session/UsernamePrompt'
 import { useSession } from '../session/useSession'
-import {
-  controlLineNames,
-  describeEnd,
-  describeOpenFailure,
-  describePane,
-  describeState
-} from '../session/words'
+import { describeEnd, describeOpenFailure, describePane, describeState } from '../session/words'
 import { isBreakKey } from '../terminal/keys'
 import { TerminalView } from '../terminal/TerminalView'
 import type { Place } from '../workspace/layout'
@@ -103,11 +97,6 @@ export const Pane = memo(function Pane(props: PaneProps): React.JSX.Element {
     dispatch({ type: 'enter', pane: id })
   }
 
-  const setControlLine = (line: ControlLine, isOn: boolean): void =>
-    session.setControlLine(line, isOn, () =>
-      dispatch({ type: 'say', text: `Could not switch ${controlLineNames[line]}.` })
-    )
-
   return (
     <PaneTurn value={turn}>
       <PaneHasFocus value={hasFocus}>
@@ -151,7 +140,10 @@ export const Pane = memo(function Pane(props: PaneProps): React.JSX.Element {
                   </button>
                 )}
                 {connected && status.controlLines && (
-                  <ControlLineButtons lines={status.controlLines} onSwitch={setControlLine} />
+                  <ControlLineButtons
+                    lines={status.controlLines}
+                    onSwitch={session.setControlLine}
+                  />
                 )}
                 {!reconnecting && (
                   <button onClick={end}>{connected ? 'End session' : 'Cancel'}</button>
@@ -273,28 +265,6 @@ export const Pane = memo(function Pane(props: PaneProps): React.JSX.Element {
     </PaneTurn>
   )
 })
-
-interface ControlLineButtonsProps {
-  lines: ControlLines
-  onSwitch: (line: ControlLine, isOn: boolean) => void
-}
-
-function ControlLineButtons({ lines, onSwitch }: ControlLineButtonsProps): React.JSX.Element {
-  return (
-    <>
-      {controlLines.map((line) => {
-        const isOn = lines[line]
-        return (
-          isOn !== undefined && (
-            <button key={line} aria-pressed={isOn} onClick={() => onSwitch(line, !isOn)}>
-              {controlLineNames[line]}
-            </button>
-          )
-        )
-      })}
-    </>
-  )
-}
 
 /** Holds the focus while there is nothing to type, so that it does not go back to the start of the window. */
 function Connecting(): React.JSX.Element {

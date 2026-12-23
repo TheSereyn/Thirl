@@ -230,7 +230,7 @@ test.each([
   await print(page, `${text}\x1b[6n`)
 
   await expect.poll(() => sent(page)).toBe(`\x1b[1;${columns + 1}R`)
-  expect(await rows(page)).toEqual([text])
+  await expect.poll(() => rows(page)).toEqual([text])
 })
 
 test('nothing that a host prints reaches outside the terminal', async () => {

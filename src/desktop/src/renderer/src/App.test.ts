@@ -18,7 +18,8 @@ test.each<[EngineFailure, string]>([
   ['missing', 'Part of Thirl is missing'],
   ['no-answer', 'did not answer'],
   ['version-mismatch', 'parts do not match'],
-  ['stopped', 'engine stopped']
+  ['stopped', 'engine stopped'],
+  ['keeps-stopping', 'engine keeps stopping']
 ])('announces the failure %s in plain words', async (reason, words) => {
   const page = await openInterface()
   await page.getByRole('status').getByText('Ready').waitFor()

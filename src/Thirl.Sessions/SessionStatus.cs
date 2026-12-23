@@ -61,10 +61,14 @@ public enum EndReason
     /// <summary>The trusted hosts could not be read or saved, so the host was not contacted, or not again.</summary>
     TrustedHostsUnavailable,
 
+    /// <summary>The shell came to its end, for example because the user left it.</summary>
+    ShellEnded,
+
+    /// <summary>The host closed the connection.</summary>
     ClosedByHost,
 
     ClosedByUser,
 
-    /// <summary>The connection broke after it was made.</summary>
+    /// <summary>The connection broke after it was made, or the host has silently gone.</summary>
     ConnectionLost,
 }

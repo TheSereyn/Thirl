@@ -1,7 +1,7 @@
 .app {
     block-size: 100%;
-    display: grid;
-    grid-template-rows: auto minmax(0, 1fr);
+    display: flex;
+    flex-direction: column;
 }
 
 .bar {
@@ -21,6 +21,8 @@
 
 /* The terminal and what covers it share one cell, so the terminal always has its real size. */
 .content {
+    flex: 1;
+    min-block-size: 0;
     display: grid;
     grid-template: minmax(0, 1fr) / minmax(0, 1fr);
 }

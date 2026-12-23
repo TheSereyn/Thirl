@@ -1,0 +1,15 @@
+.notice {
+    padding: var(--space-xs) var(--space-sm);
+    border-block-end: var(--border-width) solid var(--color-border);
+    background-color: var(--color-surface-raised);
+}
+
+/* Inside, because the notice touches the edges of the window. */
+.notice:focus-visible {
+    outline-offset: calc(-1 * var(--focus-width));
+}
+
+.reason {
+    flex: 1 1 var(--field-width);
+    max-inline-size: var(--measure);
+}

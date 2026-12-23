@@ -23,16 +23,19 @@ internal sealed class EngineConnection : IAsyncDisposable
     /// <summary>Longer than a slow link needs, and short enough to wait for.</summary>
     private static readonly TimeSpan _defaultStepLimit = TimeSpan.FromSeconds(20);
 
+    /// <summary>A host that has gone is noticed after two to three times this.</summary>
+    private static readonly TimeSpan _defaultHeartBeat = TimeSpan.FromSeconds(15);
+
     /// <summary>Changes wait here for their turn, so that they are sent in the order they happened.</summary>
     private readonly Channel<SessionChanged> _changes = Channel.CreateUnbounded<SessionChanged>();
     private readonly SessionList _sessions;
     private readonly JsonRpc _rpc;
     private readonly Task _sending;
 
-    private EngineConnection(Stream output, Stream input, string dataFolder, TimeSpan stepLimit)
+    private EngineConnection(Stream output, Stream input, string dataFolder, TimeSpan stepLimit, TimeSpan heartBeat)
     {
         var trustedHosts = new TrustedHosts(new TrustedHostsFile(dataFolder));
-        _sessions = new SessionList(new SshTransport(stepLimit), trustedHosts, (session, status) => _changes.Writer.TryWrite(Messages.ToChange(session.Id, status)));
+        _sessions = new SessionList(new SshTransport(stepLimit, heartBeat), trustedHosts, (session, status) => _changes.Writer.TryWrite(Messages.ToChange(session.Id, status)));
         _rpc = Create(output, input, new EngineApi(_sessions));
         _rpc.StartListening();
         _sending = SendChangesAsync();
@@ -45,9 +48,10 @@ internal sealed class EngineConnection : IAsyncDisposable
     /// <param name="input">Where messages from the interface come from.</param>
     /// <param name="dataFolder">The folder for what Thirl remembers.</param>
     /// <param name="stepLimit">The time for each step of connecting.</param>
-    public static EngineConnection Open(Stream output, Stream input, string dataFolder, TimeSpan? stepLimit = null)
+    /// <param name="heartBeat">How long a session is quiet before the host is asked if it is still there.</param>
+    public static EngineConnection Open(Stream output, Stream input, string dataFolder, TimeSpan? stepLimit = null, TimeSpan? heartBeat = null)
     {
-        return new EngineConnection(output, input, dataFolder, stepLimit ?? _defaultStepLimit);
+        return new EngineConnection(output, input, dataFolder, stepLimit ?? _defaultStepLimit, heartBeat ?? _defaultHeartBeat);
     }
 
     public async ValueTask DisposeAsync()

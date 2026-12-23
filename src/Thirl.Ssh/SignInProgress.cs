@@ -14,7 +14,7 @@ internal sealed class SignInProgress : IDisposable
 {
     private readonly TimeSpan _stepLimit;
     private readonly CancellationToken _cancellationToken;
-    private readonly CancellationTokenSource _lost;
+    private readonly ConnectionEnd _end;
     private readonly Timer _limit;
     private readonly Lock _lock = new();
     private Session? _session;
@@ -24,12 +24,12 @@ internal sealed class SignInProgress : IDisposable
     private bool _timedOut;
 
     /// <param name="stepLimit">The time that the host has for each verdict.</param>
-    /// <param name="lost">Cancelled when the connection is lost.</param>
+    /// <param name="end">Tells when the connection has ended.</param>
     /// <param name="cancellationToken">Cancelled when the user gives up.</param>
-    public SignInProgress(TimeSpan stepLimit, CancellationTokenSource lost, CancellationToken cancellationToken)
+    public SignInProgress(TimeSpan stepLimit, ConnectionEnd end, CancellationToken cancellationToken)
     {
         _stepLimit = stepLimit;
-        _lost = lost;
+        _end = end;
         _cancellationToken = cancellationToken;
         _limit = new Timer(_ => GiveUp());
     }
@@ -41,7 +41,7 @@ internal sealed class SignInProgress : IDisposable
         Host,
     }
 
-    /// <summary>Starts to follow a session. Only the session tells that the host said goodbye.</summary>
+    /// <summary>Starts to follow a session.</summary>
     public void Follow(Session session)
     {
         lock (_lock)
@@ -54,7 +54,7 @@ internal sealed class SignInProgress : IDisposable
             _session = session;
         }
 
-        session.Disconnected += (_, _) => _lost.Cancel();
+        _end.Follow(session);
     }
 
     /// <summary>
@@ -63,7 +63,7 @@ internal sealed class SignInProgress : IDisposable
     /// </summary>
     public T Ask<T>(Func<CancellationToken, Task<T>> ask)
     {
-        using var asking = CancellationTokenSource.CreateLinkedTokenSource(_cancellationToken, _lost.Token);
+        using var asking = CancellationTokenSource.CreateLinkedTokenSource(_cancellationToken, _end.Token);
         lock (_lock)
         {
             if (_stopAsking is not null)
@@ -133,12 +133,11 @@ internal sealed class SignInProgress : IDisposable
             return (_turn, error) switch
             {
                 _ when _timedOut => EndReason.NoAnswer,
-                (Turn.User, SshConnectionException) => EndReason.ConnectionLost,
-                (Turn.User, _) when _lost.IsCancellationRequested => EndReason.ConnectionLost,
+                (Turn.User, not SshConnectionException) => _end.Reason,
 
                 // A host that allows no more attempts says goodbye, instead of saying that the answer is wrong.
                 (Turn.Host, SshConnectionException { DisconnectReason: not (DisconnectReason.None or DisconnectReason.ConnectionLost) }) => EndReason.SignInFailed,
-                (Turn.Host, SshConnectionException) => EndReason.ConnectionLost,
+                (Turn.User or Turn.Host, SshConnectionException) => _end.ReasonOf(error),
                 _ => null,
             };
         }

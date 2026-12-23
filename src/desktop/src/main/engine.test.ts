@@ -1,3 +1,6 @@
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, expect, test } from 'vitest'
 import type { EngineStatus } from '../shared/engineStatus'
 import { Engine, type EngineOptions } from './engine'
@@ -29,7 +32,7 @@ function create(options: Omit<EngineOptions, 'onStatus'>): {
   return { engine, statuses }
 }
 
-const answer = `send({ result: { protocolVersion: 2, engineVersion: '1.2.3' } })`
+const answer = `send({ result: { protocolVersion: 3, engineVersion: '1.2.3' } })`
 
 test('an engine that answers is running', async () => {
   const { engine, statuses } = create(standIn(answer))
@@ -44,7 +47,7 @@ test('an engine that answers is running', async () => {
 test.each([
   ['refuses the version', `send({ error: { code: 1001, message: 'no' } })`],
   ['does not know the call', `send({ error: { code: -32601, message: 'no' } })`],
-  ['answers with another version', `send({ result: { protocolVersion: 3, engineVersion: '9' } })`],
+  ['answers with another version', `send({ result: { protocolVersion: 4, engineVersion: '9' } })`],
   ['answers with something else', `send({ result: 'hello' })`]
 ])('an engine that %s does not match', async (_, onMessage) => {
   const { engine } = create(standIn(onMessage))
@@ -92,13 +95,43 @@ test.skipIf(process.platform === 'win32')(
   }
 )
 
-test('an engine that exits later is reported as stopped', async () => {
-  const { engine } = create(standIn(`${answer}; setTimeout(() => process.exit(1), 100)`))
+test('an engine that stops by itself is started again, until it keeps stopping', async () => {
+  let crashes = 0
+  const { engine, statuses } = create({
+    ...standIn(`${answer}; setTimeout(() => process.exit(1), 100)`),
+    onCrash: () => crashes++
+  })
 
   await engine.start()
 
-  await expect.poll(() => engine.status).toEqual({ state: 'failed', reason: 'stopped' })
-})
+  await expect
+    .poll(() => engine.status, { timeout: 5_000 })
+    .toEqual({ state: 'failed', reason: 'keeps-stopping' })
+  const running = { state: 'running', version: '1.2.3' }
+  const starting = { state: 'starting' }
+  expect(statuses.slice(0, -1)).toEqual([
+    ...[running, starting, running, starting, running, starting, running]
+  ])
+  expect(crashes).toBe(4)
+}, 10_000)
+
+test('an engine that does not start again is tried a limited number of times', async () => {
+  // It works once, and never again.
+  const flag = join(mkdtempSync(join(tmpdir(), 'thirl-')), 'started')
+  const once = standIn(`${answer}; setTimeout(() => process.exit(1), 100)`)
+  const script = `const fs = require('fs')
+    if (fs.existsSync('${flag.replaceAll('\\', '/')}')) process.exit(3)
+    fs.writeFileSync('${flag.replaceAll('\\', '/')}', '')
+    ${once.args?.[1]}`
+  const { engine, statuses } = create({ path: process.execPath, args: ['-e', script] })
+
+  await engine.start()
+
+  await expect
+    .poll(() => engine.status, { timeout: 5_000 })
+    .toEqual({ state: 'failed', reason: 'keeps-stopping' })
+  expect(statuses.filter(({ state }) => state === 'starting')).toHaveLength(3)
+}, 10_000)
 
 test('stopping an engine is not reported as a failure', async () => {
   const { engine, statuses } = create(standIn(answer))

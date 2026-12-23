@@ -1,5 +1,6 @@
 /** Why the engine is not available. The interface turns each reason into words. */
-export type EngineFailure = 'missing' | 'no-answer' | 'version-mismatch' | 'stopped'
+export type EngineFailure =
+  'missing' | 'no-answer' | 'version-mismatch' | 'stopped' | 'keeps-stopping'
 
 export type EngineStatus =
   | { state: 'starting' }

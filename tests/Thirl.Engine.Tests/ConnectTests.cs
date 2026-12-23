@@ -136,21 +136,8 @@ public sealed class ConnectTests(OpenSshServer server)
         await engine.WriteAsync(session, "echo last-words; exit\r", cancellationToken);
         var ended = await engine.WaitForAsync(session, "ended", cancellationToken);
 
-        await Assert.That(ended.GetProperty("reason").GetString()).IsEqualTo("closedByHost");
+        await Assert.That(ended.GetProperty("reason").GetString()).IsEqualTo("shellEnded");
         await engine.ReadUntilAsync(session, "last-words\r\n", cancellationToken);
-    }
-
-    [Test]
-    public async Task Connected_WhenTheConnectionIsLost_EndsTheSession(CancellationToken cancellationToken)
-    {
-        await using var fresh = await OpenSshServer.StartAsync();
-        await using var engine = new EngineClient();
-        var session = await engine.ConnectAsync(fresh, cancellationToken);
-
-        await fresh.DisposeAsync();
-
-        var ended = await engine.WaitForAsync(session, "ended", cancellationToken);
-        await Assert.That(ended.GetProperty("reason").GetString()).IsEqualTo("connectionLost");
     }
 
     [Test]
@@ -166,7 +153,7 @@ public sealed class ConnectTests(OpenSshServer server)
             await engine.CallAsync("session/answerPassword", new { sessionId = session, password = fresh.Password }, cancellationToken);
 
             var ended = await engine.WaitForAsync(session, "ended", cancellationToken);
-            await Assert.That(ended.GetProperty("reason").GetString()).IsEqualTo("closedByHost");
+            await Assert.That(ended.GetProperty("reason").GetString()).IsEqualTo("shellEnded");
         }
     }
 

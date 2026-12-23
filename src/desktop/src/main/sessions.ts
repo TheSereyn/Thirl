@@ -4,6 +4,8 @@ import {
   type HostKeyAnswer,
   type OutputBatch,
   type Result,
+  type SessionChange,
+  type SessionStatus,
   type TerminalSize
 } from '../shared/session'
 import { parseOutput, parseSessionId } from './messages'
@@ -16,14 +18,42 @@ const hostKeyAnswers: HostKeyAnswer[] = ['cancel', 'once', 'trust', 'replace']
  */
 export class Sessions {
   readonly #connection: () => MessageConnection
+  /** The sessions that have not ended. */
+  readonly #live = new Map<string, SessionStatus['state']>()
 
   constructor(connection: () => MessageConnection) {
     this.#connection = connection
   }
 
+  /** Whether closing Thirl would end a shell. */
+  get hasShell(): boolean {
+    return [...this.#live.values()].includes('connected')
+  }
+
+  /** Remembers a change that the engine announced. */
+  follow({ sessionId, status }: SessionChange): void {
+    if (status.state === 'ended') this.#live.delete(sessionId)
+    else this.#live.set(sessionId, status.state)
+  }
+
+  /** Forgets every session, because the engine stopped. Returns the changes that it can no longer announce. */
+  endAll(): SessionChange[] {
+    const ids = [...this.#live.keys()]
+    this.#live.clear()
+    return ids.map((sessionId) => ({
+      sessionId,
+      status: { state: 'ended', reason: 'engineStopped', signInMethods: [] }
+    }))
+  }
+
   open(address: unknown, size: unknown): Promise<Result<string>> {
     const request = { address: checkText(address, 1024), ...checkSize(size) }
-    return this.#call('session/open', request, parseSessionId)
+    return this.#call('session/open', request, (answer) => {
+      const id = parseSessionId(answer)
+      // The engine can stop before it announces the first change.
+      if (!this.#live.has(id)) this.#live.set(id, 'connecting')
+      return id
+    })
   }
 
   answerHostKey(sessionId: unknown, answer: unknown): Promise<Result<void>> {

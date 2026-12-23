@@ -2,6 +2,7 @@ import styles from './App.module.css'
 import { EngineNotice } from './engine/EngineNotice'
 import { useEngineStatus } from './engine/useEngineStatus'
 import { ChangedKeyPrompt } from './session/ChangedKeyPrompt'
+import { EndedNotice } from './session/EndedNotice'
 import { HostKeyPrompt } from './session/HostKeyPrompt'
 import { PasswordPrompt } from './session/PasswordPrompt'
 import { QuestionsPrompt } from './session/QuestionsPrompt'
@@ -20,7 +21,9 @@ export function App(): React.JSX.Element {
   const problem =
     status?.state === 'ended' ? describeEnd(address, status) : describeOpenFailure(openFailure)
   const noUsername = openFailure === 'missingUsername'
-  const showTerminal = status?.state === 'connected' || status?.state === 'ended'
+  // The output of a session that ended stays readable until the next one starts elsewhere.
+  const isOver = !live && !noUsername && session.hasOutput
+  const showTerminal = status?.state === 'connected' || isOver
 
   return (
     <div className={styles.app}>
@@ -37,7 +40,8 @@ export function App(): React.JSX.Element {
           <QuickConnect
             ready={engine.state === 'running'}
             address={address}
-            problem={problem}
+            problem={isOver ? undefined : problem}
+            autoFocus={!isOver}
             onConnect={open}
           />
         )}
@@ -45,6 +49,14 @@ export function App(): React.JSX.Element {
           {live && describeState(address, status)}
         </span>
       </header>
+      {isOver && (
+        <EndedNotice
+          key={session.step}
+          reason={problem ?? ''}
+          engine={engine}
+          onReconnect={session.reconnect}
+        />
+      )}
       <main className={styles.content}>
         <TerminalView
           hidden={!showTerminal}
@@ -58,7 +70,7 @@ export function App(): React.JSX.Element {
             onCancel={session.backToAddress}
           />
         )}
-        {!status && !noUsername && <EngineNotice status={engine} />}
+        {!live && !isOver && !noUsername && <EngineNotice status={engine} />}
         {status?.state === 'awaitingHostKey' && (
           <HostKeyPrompt address={address} hostKey={status.hostKey} onAnswer={answerHostKey} />
         )}

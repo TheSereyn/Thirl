@@ -30,9 +30,12 @@ export type EndReason =
   | 'noSupportedSignIn'
   | 'hostKeyChanged'
   | 'trustedHostsUnavailable'
+  | 'shellEnded'
   | 'closedByHost'
   | 'closedByUser'
   | 'connectionLost'
+  /** Reported by the main process, because the engine cannot. */
+  | 'engineStopped'
 
 /** Where a session is in its life. */
 export type SessionStatus =

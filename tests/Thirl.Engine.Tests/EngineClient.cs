@@ -18,12 +18,13 @@ internal sealed class EngineClient : IAsyncDisposable
 
     /// <param name="dataFolder">The folder for what Thirl remembers. Without one, the client has a new one of its own.</param>
     /// <param name="stepLimit">The time for each step of connecting, when the usual one is too long for a test.</param>
-    public EngineClient(string? dataFolder = null, TimeSpan? stepLimit = null)
+    /// <param name="heartBeat">How long a session is quiet before the host is asked if it is still there, likewise.</param>
+    public EngineClient(string? dataFolder = null, TimeSpan? stepLimit = null, TimeSpan? heartBeat = null)
     {
         _ownsDataFolder = dataFolder is null;
         _dataFolder = dataFolder ?? Directory.CreateTempSubdirectory("thirl-").FullName;
         var (engineSide, clientSide) = FullDuplexStream.CreatePair();
-        _engine = EngineConnection.Open(engineSide, engineSide, _dataFolder, stepLimit);
+        _engine = EngineConnection.Open(engineSide, engineSide, _dataFolder, stepLimit, heartBeat);
         _client = CreateClient(clientSide);
         _client.AddLocalRpcMethod("session/changed", OnSessionChanged);
         _client.StartListening();
@@ -42,18 +43,18 @@ internal sealed class EngineClient : IAsyncDisposable
     }
 
     /// <summary>Signs in to a server, whatever its key is, and returns the id of the session.</summary>
-    public async Task<string> ConnectAsync(OpenSshServer server, CancellationToken cancellationToken, int columns = 80, int rows = 24)
+    public async Task<string> ConnectAsync(OpenSshServer server, CancellationToken cancellationToken, int columns = 80, int rows = 24, int? port = null)
     {
-        var sessionId = await OpenToPasswordAsync(server, cancellationToken, columns, rows);
+        var sessionId = await OpenToPasswordAsync(server, cancellationToken, columns, rows, port);
         await CallAsync("session/answerPassword", new { sessionId, password = server.Password }, cancellationToken);
         await WaitForAsync(sessionId, "connected", cancellationToken);
         return sessionId;
     }
 
     /// <summary>Connects to a server, whatever its key is, until it asks for the password.</summary>
-    public async Task<string> OpenToPasswordAsync(OpenSshServer server, CancellationToken cancellationToken, int columns = 80, int rows = 24)
+    public async Task<string> OpenToPasswordAsync(OpenSshServer server, CancellationToken cancellationToken, int columns = 80, int rows = 24, int? port = null)
     {
-        var sessionId = await OpenAsync(server.Address, cancellationToken, columns, rows);
+        var sessionId = await OpenAsync($"{server.User}@127.0.0.1:{port ?? server.Port}", cancellationToken, columns, rows);
         await WaitForAsync(sessionId, "awaitingHostKey", cancellationToken);
         await CallAsync("session/answerHostKey", new { sessionId, answer = "once" }, cancellationToken);
         await WaitForAsync(sessionId, "awaitingPassword", cancellationToken);

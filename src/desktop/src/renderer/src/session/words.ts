@@ -63,12 +63,16 @@ export function describeEnd(
       return `${address} stays blocked, because its key is not the one you accepted. Nothing was sent, including your password.`
     case 'trustedHostsUnavailable':
       return `Did not connect to ${address}, because Thirl cannot read or save the hosts you trust. Check the file known_hosts in ~/.config/Thirl, or in %APPDATA%\\Thirl on Windows.`
+    case 'shellEnded':
+      return `The shell on ${address} has ended.`
     case 'closedByHost':
-      return `The session with ${address} has ended.`
+      return `${address} closed the connection.`
     case 'closedByUser':
       return `You ended the session with ${address}.`
     case 'connectionLost':
-      return `The connection to ${address} was lost.`
+      return `The connection to ${address} was lost. Check your network, then reconnect.`
+    case 'engineStopped':
+      return `Part of Thirl, its engine, stopped unexpectedly. The session with ${address} ended with it.`
   }
 }
 

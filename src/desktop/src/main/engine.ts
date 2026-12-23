@@ -10,9 +10,13 @@ import {
 import type { EngineFailure, EngineStatus } from '../shared/engineStatus'
 
 /** Matches Protocol.Version in Thirl.Contracts. */
-const PROTOCOL_VERSION = 2
+const PROTOCOL_VERSION = 3
 const START_TIMEOUT = 10_000
 const STOP_TIMEOUT = 3_000
+
+/** An engine that stops more often than this will stop again, so restarting it helps nobody. */
+const MAX_RESTARTS = 3
+const RESTART_WINDOW = 10 * 60_000
 
 /** Errors that vscode-jsonrpc makes itself, when the engine has gone. */
 const connectionErrors: number[] = [
@@ -27,6 +31,8 @@ export interface EngineOptions {
   startTimeout?: number
   stopTimeout?: number
   onStatus: (status: EngineStatus) => void
+  /** The engine stopped by itself, and took every session with it. */
+  onCrash?: () => void
   /** Gets every message that the engine sends by itself. */
   onNotification?: (method: string, params: unknown) => void
 }
@@ -47,6 +53,8 @@ export class Engine {
   #child?: ChildProcessWithoutNullStreams
   #connection?: MessageConnection
   #stopping = false
+  /** When it was restarted, in the last while. */
+  #restarts: number[] = []
 
   constructor(options: EngineOptions) {
     this.#options = options
@@ -64,6 +72,12 @@ export class Engine {
 
   /** Never rejects: a failure to start is a status. */
   async start(): Promise<void> {
+    const reason = await this.#launch()
+    if (reason) this.#setStatus({ state: 'failed', reason })
+  }
+
+  /** Returns why it did not start. */
+  async #launch(): Promise<EngineFailure | undefined> {
     const { path, args = [] } = this.#options
     const child = spawn(path, args, { stdio: 'pipe', shell: false, windowsHide: true })
     this.#child = child
@@ -83,16 +97,17 @@ export class Engine {
       child.once('exit', () => {
         this.#connection = undefined
         connection.dispose()
-        this.#setStatus({ state: 'failed', reason: 'stopped' })
+        this.#options.onCrash?.()
+        void this.#recover()
       })
       this.#setStatus({ state: 'running', version })
     } catch (error) {
       connection.dispose()
       child.kill('SIGKILL')
       console.error('The engine did not start:', error instanceof Error ? error.message : error)
-      const reason = error instanceof StartError ? error.reason : 'no-answer'
-      this.#setStatus({ state: 'failed', reason })
+      return error instanceof StartError ? error.reason : 'no-answer'
     }
+    return undefined
   }
 
   /** Closes the engine's stdin, which ends it, and kills it if it does not exit in time. */
@@ -105,6 +120,20 @@ export class Engine {
     const timer = setTimeout(() => child.kill('SIGKILL'), this.#options.stopTimeout ?? STOP_TIMEOUT)
     await exited
     clearTimeout(timer)
+  }
+
+  /** Starts the engine again after it stopped by itself, a limited number of times. */
+  async #recover(): Promise<void> {
+    if (this.#stopping) return
+    const now = Date.now()
+    this.#restarts = this.#restarts.filter((time) => now - time < RESTART_WINDOW)
+    if (this.#restarts.length >= MAX_RESTARTS) {
+      this.#setStatus({ state: 'failed', reason: 'keeps-stopping' })
+      return
+    }
+    this.#restarts.push(now)
+    this.#setStatus({ state: 'starting' })
+    if (await this.#launch()) await this.#recover()
   }
 
   /** Compares protocol versions, and returns the engine's own version. */

@@ -17,6 +17,11 @@ const failures: Record<EngineFailure, { title: string; advice: string }> = {
   stopped: {
     title: 'Thirl’s engine stopped',
     advice: 'The engine makes the connections. Close Thirl and open it again.'
+  },
+  'keeps-stopping': {
+    title: 'Thirl’s engine keeps stopping',
+    advice:
+      'The engine makes the connections. It was restarted several times, so Thirl has given up. Close Thirl and open it again.'
   }
 }
 

@@ -79,6 +79,7 @@ export function openScreen(container: HTMLElement, onLeave: () => void): Screen 
   terminal.open(container)
   const drawing = drawLess(terminal)
   let isShown = false
+  let search: Search | undefined
   let stopWebgl: (() => void) | undefined
   fitWithoutLoss(terminal, fit)
 
@@ -132,6 +133,7 @@ export function openScreen(container: HTMLElement, onLeave: () => void): Screen 
       isShown = shown
       if (shown) {
         stopWebgl ??= drawWithWebgl(terminal)
+        search?.catchUp()
       } else {
         stopWebgl?.()
         stopWebgl = undefined
@@ -140,7 +142,7 @@ export function openScreen(container: HTMLElement, onLeave: () => void): Screen 
       // one that shows, on every frame.
       for (const style of container.querySelectorAll('style')) style.media = shown ? '' : 'not all'
     },
-    search: (onMatches) => searchIn(terminal, onMatches),
+    search: (onMatches) => (search = searchIn(terminal, thirlScheme, () => isShown, onMatches)),
     focus: () => terminal.focus(),
     clear: () => {
       terminal.reset()

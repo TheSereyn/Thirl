@@ -16,13 +16,13 @@
 }
 
 .field {
-    flex: 1 1 var(--field-width);
+    flex: 1 1 calc(var(--field-width) * 0.75);
     min-inline-size: 0;
 }
 
 .count {
     padding-inline: var(--space-2xs);
     margin-inline-end: auto;
-    min-inline-size: 12ch;
+    min-inline-size: var(--count-width);
     color: var(--color-text-muted);
 }

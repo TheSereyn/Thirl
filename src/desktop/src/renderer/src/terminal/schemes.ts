@@ -5,6 +5,9 @@ export interface Scheme {
   cursor: string
   selectionBackground: string
   selectionForeground: string
+  /** What a search found. */
+  matchBackground: string
+  currentMatchBorder: string
   black: string
   red: string
   green: string
@@ -30,6 +33,8 @@ export const thirlScheme: Scheme = {
   cursor: '#3FC1B0',
   selectionBackground: '#314A6E',
   selectionForeground: '#F6DAC8',
+  matchBackground: '#76602A',
+  currentMatchBorder: '#FFD285',
   black: '#19263B',
   red: '#F0716B',
   green: '#7FC77A',

@@ -219,7 +219,7 @@ function enter(last: Workspace, id: string): Workspace {
 
 function search(last: Workspace, id: string): Workspace {
   const pane = paneIn(tabInUse(last), id)
-  if (!pane || !showsTerminal(pane.view)) return last
+  if (!showsTerminal(pane.view)) return last
   const next = changePane(last, id, { searching: pane.searching + 1 })
   return id === tabInUse(last).current ? next : enter(next, id)
 }

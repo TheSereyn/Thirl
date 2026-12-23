@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import type { EngineStatus } from '../../../shared/engineStatus'
 import { PrimaryButton } from '../controls/PrimaryButton'
 import { EngineNotice } from '../engine/EngineNotice'
@@ -8,6 +8,8 @@ import styles from './EndedNotice.module.css'
 interface EndedNoticeProps {
   reason: string
   engine: EngineStatus
+  /** Takes the focus when it appears. Not while the user searches the output. */
+  takesFocus: boolean
   onReconnect: () => void
 }
 
@@ -16,10 +18,12 @@ interface EndedNoticeProps {
  * its button, so that what the user was still typing does not press it.
  */
 export function EndedNotice(props: EndedNoticeProps): React.JSX.Element {
-  const { reason, engine, onReconnect } = props
+  const { reason, engine, takesFocus, onReconnect } = props
   const notice = useRef<HTMLFormElement>(null)
 
-  usePaneFocus(notice)
+  // The end of a search gives the focus to the terminal, so a later change does not count.
+  const [tookFocus] = useState(takesFocus)
+  usePaneFocus(notice, undefined, tookFocus)
 
   return (
     <form

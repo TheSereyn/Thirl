@@ -185,3 +185,88 @@ test('Ctrl+Shift+F goes back to a search that is open', async () => {
 
   await expect.poll(() => count(page)).toBe('No matches')
 })
+
+test('leaves Ctrl+C and the selection to the user while the search is open', async () => {
+  const page = await openConnected()
+  await print(page, 'match one\r\n')
+  await search(page, 'match')
+  await expect.poll(() => count(page)).toBe('1 of 1')
+  await page.locator('.xterm').click({ position: { x: 20, y: 200 } })
+  await expectFocus(page, TERMINAL)
+
+  await print(page, 'match two\r\n')
+  await expect.poll(() => count(page)).toBe('1 of 2')
+  await page.keyboard.press('Control+C')
+  await expect.poll(() => calls(page, 'write')).toEqual([['write', 'session-1', '\x03']])
+
+  const word = (await page.getByText('two').boundingBox())!
+  await page.mouse.dblclick(word.x + word.width - 4, word.y + 4)
+  const selected = page.locator('.xterm-selection > div').first()
+  await expect.poll(() => selected.count()).toBe(1)
+  const place = await selected.boundingBox()
+  await print(page, 'match three\r\n')
+  await expect.poll(() => count(page)).toMatch(/of 3$/)
+  expect(await selected.boundingBox()).toEqual(place)
+})
+
+test('keeps the focus in the search when the session ends', async () => {
+  const page = await openConnected()
+  await printLines(page)
+  await search(page, 'Error 1')
+
+  await change(page, { state: 'ended', reason: 'closedByHost', signInMethods: [] })
+  await page.getByRole('alert').waitFor()
+  await page.keyboard.type('5')
+
+  await expect.poll(() => count(page)).toBe('1 of 1')
+})
+
+test('closes the search when the user reconnects', async () => {
+  const page = await openConnected()
+  await print(page, 'match')
+  await change(page, { state: 'ended', reason: 'closedByHost', signInMethods: [] })
+  await page.getByRole('alert').waitFor()
+  await search(page, 'match')
+
+  await page.getByRole('button', { name: 'Reconnect' }).click()
+  await change(page, { state: 'awaitingPassword', again: false })
+
+  await expectFocus(page, 'Password for deploy@web-01')
+  expect(await page.getByRole('search').count()).toBe(0)
+})
+
+test('searches the screen of a full-screen program', async () => {
+  const page = await openConnected()
+  await print(page, 'match\r\n'.repeat(3))
+  await print(page, '\x1b[?1049h\x1b[2J\x1b[10;1Hmatch in a program')
+
+  await search(page, 'match')
+  await expect.poll(() => count(page)).toBe('1 of 1')
+
+  await print(page, '\x1b[?1049l')
+  await expect.poll(() => count(page)).toMatch(/of 3$/)
+})
+
+test('finds what was printed while another tab showed', async () => {
+  const page = await openConnected()
+  await print(page, 'match\r\n', 'session-1')
+  await search(page, 'match')
+  await expect.poll(() => count(page)).toBe('1 of 1')
+  await openAnother(page, 'deploy@web-02')
+  await print(page, 'match\r\n', 'session-1')
+
+  await page.keyboard.press('Control+Tab')
+
+  await expect.poll(() => count(page)).toMatch(/of 2$/)
+})
+
+test('searches a very long line without holding up the page', async () => {
+  const page = await openConnected()
+  await print(page, `start${'abcdefghij'.repeat(30_000)}end`)
+  await page.keyboard.press('Control+Shift+F')
+  await page.getByLabel('Search for').fill('missing')
+  await expect.poll(() => count(page)).toBe('No matches')
+
+  await page.getByLabel('Search for').fill('start')
+  await expect.poll(() => count(page)).toBe('1 of 1')
+})

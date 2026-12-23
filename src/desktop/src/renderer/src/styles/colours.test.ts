@@ -65,8 +65,17 @@ test('the Thirl scheme goes with the app', () => {
   expect(thirlScheme.selectionBackground).toBe(token('selection'))
 })
 
-const { black, background, foreground, cursor, selectionForeground, selectionBackground, ...rest } =
-  thirlScheme
+const {
+  black,
+  background,
+  foreground,
+  cursor,
+  selectionForeground,
+  selectionBackground,
+  matchBackground,
+  currentMatchBorder,
+  ...rest
+} = thirlScheme
 
 test.each(Object.entries({ foreground, cursor, ...rest }))(
   '%s of the Thirl scheme can be read on its background',
@@ -83,4 +92,10 @@ test('black of the Thirl scheme can be read on its other colours', () => {
   for (const colour of Object.values(rest)) {
     expect(contrast(black, colour)).toBeGreaterThanOrEqual(4.8)
   }
+})
+
+test('what a search found stands out in the Thirl scheme, and can be read', () => {
+  expect(contrast(matchBackground, background)).toBeGreaterThanOrEqual(3)
+  expect(contrast(currentMatchBorder, background)).toBeGreaterThanOrEqual(3)
+  expect(contrast(foreground, matchBackground)).toBeGreaterThanOrEqual(4.5)
 })

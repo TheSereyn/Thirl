@@ -34,17 +34,15 @@ const api = {
       ipcRenderer.invoke('session:write', sessionId, data),
     resize: (sessionId: string, size: TerminalSize): Promise<Result<void>> =>
       ipcRenderer.invoke('session:resize', sessionId, size),
-    /** Waits for the next output. Ask again once it is on screen, so that the host cannot run ahead. */
-    readOutput: (sessionId: string): Promise<Result<OutputBatch>> => {
-      const reading: Promise<Result<OutputBatch>> = ipcRenderer.invoke(
-        'session:readOutput',
-        sessionId
-      )
-      void reading.then((batch) => {
-        // The page gets a copy, a moment from now.
-        if (batch.ok) setTimeout(() => freeMemoryOf(batch.value.data))
-      })
-      return reading
+    /**
+     * Waits for the next output. Ask again once the terminal has started on the last, so that the host
+     * cannot run ahead.
+     */
+    readOutput: async (sessionId: string): Promise<Result<OutputBatch>> => {
+      const batch: Result<OutputBatch> = await ipcRenderer.invoke('session:readOutput', sessionId)
+      // The page gets a copy as soon as this returns. A timer runs after that.
+      if (batch.ok) setTimeout(() => freeMemoryOf(batch.value.data))
+      return batch
     },
     close: (sessionId: string): Promise<Result<void>> =>
       ipcRenderer.invoke('session:close', sessionId),

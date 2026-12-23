@@ -1,10 +1,8 @@
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
-import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { startOpenSshServer, type OpenSshServer } from '../e2e/opensshServer'
-import { launchThirl, signIn } from '../e2e/thirl'
-import { installProbe } from './probe'
+import type { OpenSshServer } from '../e2e/opensshServer'
+import { withSession } from './host'
 import { percentile, report } from './results'
 import { inMegabytes, line, linesOf, measureEcho, measureOutput, run } from './session'
 
@@ -14,24 +12,8 @@ const columns = 120
 const printedLines = 10_200
 
 test('100 sessions leave Thirl quick and within its memory', async () => {
-  const folder = mkdtempSync(join(tmpdir(), 'thirl-measure-'))
-  // The account on the host writes here.
-  chmodSync(folder, 0o777)
-  const server = await startOpenSshServer(
-    ...['--option', 'SetEnv LANG=C.UTF-8'],
-    // Many sessions wait for their password at once.
-    ...['--option', 'LoginGraceTime 0']
-  )
-  const app = await launchThirl()
-  try {
-    const page = await app.firstWindow()
-    await page.addInitScript(installProbe)
-    await page.reload()
-    await expect(page.getByRole('button', { name: 'Connect' })).toBeEnabled()
-
-    await page.keyboard.type(server.address)
-    await signIn(page, server.password)
-    await expect(page.getByRole('button', { name: 'End session' })).toBeVisible()
+  // Many sessions wait for their password at once.
+  await withSession(['LoginGraceTime 0'], async ({ app, page, server, folder }) => {
     await setColumns(app, page, folder)
     await openOthers(page, server)
     await fillAll(page, folder)
@@ -48,10 +30,13 @@ test('100 sessions leave Thirl quick and within its memory', async () => {
     memory.push(memoryOfApp(app))
     await page.keyboard.press('Control+Shift+Tab')
     await page.waitForTimeout(500)
+    expect(await isDrawing(page), 'The flood has to go on until here').toBe(true)
     await page.keyboard.press('Control+c')
     await page.waitForTimeout(2000)
 
-    const rate = await measureOutput(page, folder)
+    // Not often, because reading it holds the app up a little.
+    const sampling = setInterval(() => memory.push(memoryOfApp(app)), 10_000)
+    const rate = await measureOutput(page, folder).finally(() => clearInterval(sampling))
     memory.push(memoryOfApp(app))
 
     await report(page, [
@@ -74,21 +59,17 @@ test('100 sessions leave Thirl quick and within its memory', async () => {
         value: percentile(switches, 100),
         atMost: 100,
         unit: 'ms',
-        detail: `median ${percentile(switches, 50).toFixed(1)}, ${switches.length} times`
+        detail: `median ${percentile(switches, 50).toFixed(1)}, 95% within ${percentile(switches, 95).toFixed(1)}, ${switches.length} times`
       },
       {
-        name: `Memory of the whole app, each session with a full scrollback at ${columns} columns, highest`,
+        name: `Memory of the whole app, each session with a full scrollback at ${columns} columns, highest of ${memory.length} samples`,
         value: Math.max(...memory),
         atMost: 3000,
         unit: 'MB',
-        detail: `${memory.map((value) => value.toFixed(0)).join(', ')} during the run`
+        detail: `${memory[0].toFixed(0)} once all were full, and up to that during floods`
       }
     ])
-  } finally {
-    await app.close()
-    await server.stop()
-    rmSync(folder, { recursive: true })
-  }
+  })
 })
 
 /** Makes the window as wide as the terminal needs for the columns. */
@@ -138,6 +119,14 @@ async function fillAll(page: Page, folder: string): Promise<void> {
   await expect.poll(() => linesOf(full).length, { timeout: 60_000 }).toBe(sessionCount)
 }
 
+/** Whether the terminal that shows changes, while nobody types in it. */
+async function isDrawing(page: Page): Promise<boolean> {
+  const count = (): Promise<number> => page.evaluate(() => window.probe.drawings)
+  const before = await count()
+  await page.waitForTimeout(500)
+  return (await count()) > before
+}
+
 /** Goes once through every tab, so that each one is shown again after others were. */
 async function measureSwitches(page: Page): Promise<number[]> {
   await page.evaluate(() => (window.probe.switches = []))
@@ -145,7 +134,7 @@ async function measureSwitches(page: Page): Promise<number[]> {
     await page.keyboard.press('Control+Tab')
     await page.waitForTimeout(150 + ((i * 7) % 17))
   }
-  const switches = await page.evaluate(() => window.probe.switches)
+  const switches = await page.evaluate(() => window.probe.switches.splice(0))
   expect(switches.length).toBe(sessionCount)
   return switches
 }
@@ -157,18 +146,23 @@ async function measureSwitches(page: Page): Promise<number[]> {
 function memoryOfApp(app: ElectronApplication): number {
   const parents = new Map<number, number>()
   for (const name of readdirSync('/proc').filter((name) => /^\d+$/.test(name))) {
-    try {
-      const [, parent] = readFileSync(`/proc/${name}/status`, 'utf8').match(/^PPid:\t(\d+)/m) ?? []
-      parents.set(Number(name), Number(parent))
-    } catch {
-      // It ended while we looked.
-    }
+    const [, parent] = readProcess(Number(name), 'status').match(/^PPid:\t(\d+)/m) ?? []
+    parents.set(Number(name), Number(parent))
   }
   const root = app.process().pid
   const isOurs = (pid: number | undefined): boolean =>
     pid !== undefined && (pid === root || isOurs(parents.get(pid)))
   return [...parents.keys()]
     .filter(isOurs)
-    .map((pid) => inMegabytes(readFileSync(`/proc/${pid}/smaps_rollup`, 'utf8'), 'Pss'))
+    .map((pid) => inMegabytes(readProcess(pid, 'smaps_rollup'), 'Pss') || 0)
     .reduce((sum, value) => sum + value, 0)
+}
+
+/** Empty for a process that ended while we looked. */
+function readProcess(pid: number, file: string): string {
+  try {
+    return readFileSync(`/proc/${pid}/${file}`, 'utf8')
+  } catch {
+    return ''
+  }
 }

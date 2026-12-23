@@ -13,7 +13,7 @@ export interface Result {
 
 /** Prints the results and the machine they came from. Fails when a target is missed. */
 export async function report(page: Page, results: Result[]): Promise<void> {
-  const drawnBy = (await page.locator('.xterm-rows').count())
+  const drawnBy = (await page.locator('.xterm-rows').filter({ visible: true }).count())
     ? 'elements, because there is no graphics card'
     : 'WebGL'
   console.log(tableOf(results))

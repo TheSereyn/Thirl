@@ -5,10 +5,15 @@ interface Probe {
   delays: number[]
   /** When Ctrl+C was pressed, in milliseconds since 1970. */
   interrupts: number[]
-  /** When Ctrl+Tab was pressed, until the tab that it shows is drawn. */
-  switchedAt: number | undefined
-  /** From each Ctrl+Tab to the frame with the terminal of the other tab, in milliseconds. */
+  /** When Ctrl+Tab was last pressed. */
+  switchedAt: number
+  /**
+   * From each Ctrl+Tab to the last frame that changed the terminal of the other tab, in milliseconds. The
+   * first such frame can hold no more than its cursor.
+   */
   switches: number[]
+  /** How often a terminal that shows was drawn. */
+  drawings: number
 }
 declare global {
   interface Window {
@@ -22,8 +27,9 @@ export function installProbe(): void {
     pressedAt: undefined,
     delays: [],
     interrupts: [],
-    switchedAt: undefined,
-    switches: []
+    switchedAt: 0,
+    switches: [],
+    drawings: 0
   }
   window.probe = probe
   addEventListener(
@@ -31,6 +37,7 @@ export function installProbe(): void {
     (event) => {
       if (event.ctrlKey && event.key === 'Tab') {
         probe.switchedAt = event.timeStamp
+        probe.switches.push(Infinity)
       } else if (event.ctrlKey && event.key === 'c') {
         probe.interrupts.push(performance.timeOrigin + event.timeStamp)
       } else if (event.key.length === 1) {
@@ -44,16 +51,19 @@ export function installProbe(): void {
       probe.delays.push(performance.now() - probe.pressedAt)
       probe.pressedAt = undefined
     }
-    if (probe.switchedAt !== undefined) {
-      const { switchedAt } = probe
-      probe.switchedAt = undefined
-      // A message that is sent while a frame is made arrives once that frame is done.
-      requestAnimationFrame(() => {
-        const { port1, port2 } = new MessageChannel()
-        port1.onmessage = () => probe.switches.push(performance.now() - switchedAt)
-        port2.postMessage(null)
-      })
-    }
+    probe.drawings++
+    if (probe.switches.length === 0) return
+    const { switchedAt } = probe
+    // A message that is sent while a frame is made arrives once that frame is done.
+    requestAnimationFrame(() => {
+      const { port1, port2 } = new MessageChannel()
+      port1.onmessage = () => {
+        if (switchedAt === probe.switchedAt) {
+          probe.switches[probe.switches.length - 1] = performance.now() - switchedAt
+        }
+      }
+      port2.postMessage(null)
+    })
   }
   // With a graphics card.
   const draw = WebGL2RenderingContext.prototype.drawElementsInstanced

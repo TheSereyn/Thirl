@@ -1,30 +1,15 @@
 import { expect, test, type Page } from '@playwright/test'
-import { chmodSync, mkdtempSync, readlinkSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readlinkSync } from 'node:fs'
 import { join } from 'node:path'
-import { startOpenSshServer } from '../e2e/opensshServer'
-import { enginesOf, launchThirl, signIn } from '../e2e/thirl'
-import { installProbe } from './probe'
+import { enginesOf } from '../e2e/thirl'
+import { withSession } from './host'
 import { percentile, report } from './results'
 import { line, linesOf, measureEcho, measureOutput, memoryOf, run } from './session'
 
 test('a flood of output leaves the terminal responsive and the engine small', async () => {
-  const folder = mkdtempSync(join(tmpdir(), 'thirl-measure-'))
-  // The account on the host writes its times here.
-  chmodSync(folder, 0o777)
-  const server = await startOpenSshServer('--option', 'SetEnv LANG=C.UTF-8')
-  const app = await launchThirl()
-  try {
-    const page = await app.firstWindow()
-    await page.addInitScript(installProbe)
-    await page.reload()
-    await expect(page.getByRole('button', { name: 'Connect' })).toBeEnabled()
+  await withSession([], async ({ app, page, folder }) => {
     const [engine] = enginesOf(app)
     expect(readlinkSync(`/proc/${engine}/exe`)).toContain('/Release/')
-
-    await page.keyboard.type(server.address)
-    await signIn(page, server.password)
-    await expect(page.getByRole('button', { name: 'End session' })).toBeVisible()
 
     // The flood comes first, so that its memory is compared with an engine that has done nothing yet.
     const before = memoryOf(engine, 'VmRSS')
@@ -63,11 +48,7 @@ test('a flood of output leaves the terminal responsive and the engine small', as
         detail: `from ${before.toFixed(0)} MB when idle`
       }
     ])
-  } finally {
-    await app.close()
-    await server.stop()
-    rmSync(folder, { recursive: true })
-  }
+  })
 })
 
 /** Presses Ctrl+C during a flood. The host notes when each one arrives, on the same clock. */

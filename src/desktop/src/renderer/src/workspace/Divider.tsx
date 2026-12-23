@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react'
 import styles from './Divider.module.css'
 import { minRatio, type Place, type Split } from './layout'
 import type { WorkspaceAction } from './workspace'
@@ -36,6 +37,8 @@ export function Divider({ split, place, dispatch }: DividerProps): React.JSX.Ele
     const tab = event.currentTarget.parentElement?.parentElement
     if (!tab || !event.currentTarget.hasPointerCapture(event.pointerId)) return
     const { x, y, width, height } = tab.getBoundingClientRect()
+    // Another tab shows by now.
+    if (width === 0 || height === 0) return
     const at = isRow ? (event.clientX - x) / width : (event.clientY - y) / height
     const [start, end] = isRow ? [place.left, place.right] : [place.top, place.bottom]
     resize((at - start) / (end - start))
@@ -43,10 +46,12 @@ export function Divider({ split, place, dispatch }: DividerProps): React.JSX.Ele
 
   return (
     // The space that it divides, so that the line has its place in it.
-    <div className={styles.space} style={{ inset: insetOf(place) }}>
+    <div
+      className={styles.space}
+      style={{ '--inset': insetOf(place), '--ratio': `${ratio * 100}%` } as CSSProperties}
+    >
       <div
         className={styles.divider}
-        style={{ [isRow ? 'insetInlineStart' : 'insetBlockStart']: `${ratio * 100}%` }}
         role="separator"
         aria-label="Divider between panes"
         aria-orientation={isRow ? 'vertical' : 'horizontal'}
@@ -56,7 +61,9 @@ export function Divider({ split, place, dispatch }: DividerProps): React.JSX.Ele
         tabIndex={0}
         // The keys stay with the pane while the mouse drags.
         onMouseDown={(event) => event.preventDefault()}
-        onPointerDown={(event) => event.currentTarget.setPointerCapture(event.pointerId)}
+        onPointerDown={(event) => {
+          if (event.button === 0) event.currentTarget.setPointerCapture(event.pointerId)
+        }}
         onPointerMove={onPointerMove}
         onKeyDown={onKeyDown}
       />

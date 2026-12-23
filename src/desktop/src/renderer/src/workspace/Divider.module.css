@@ -1,5 +1,6 @@
 .space {
     position: absolute;
+    inset: var(--inset);
     pointer-events: none;
 }
 
@@ -19,6 +20,7 @@
 
 .divider[aria-orientation='vertical'] {
     inset-block: 0;
+    inset-inline-start: var(--ratio);
     inline-size: var(--size-divider);
     margin-inline-start: calc(var(--size-divider) / -2);
     cursor: col-resize;
@@ -31,6 +33,7 @@
 
 .divider[aria-orientation='horizontal'] {
     inset-inline: 0;
+    inset-block-start: var(--ratio);
     block-size: var(--size-divider);
     margin-block-start: calc(var(--size-divider) / -2);
     cursor: row-resize;

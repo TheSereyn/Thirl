@@ -1,5 +1,7 @@
+/* Placed by its edges and not in a grid, because panes that are split again do not share rows or columns. */
 .pane {
     position: absolute;
+    inset: var(--inset);
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -40,7 +42,7 @@
 @container pane (inline-size < 48rem) {
     .state {
         flex-basis: min(100%, 14ch);
-        line-height: 1.25;
+        line-height: var(--line-height-tight);
     }
 }
 

@@ -1,4 +1,4 @@
-import { memo, useCallback, useRef } from 'react'
+import { memo, useCallback, useRef, type CSSProperties } from 'react'
 import type { EngineStatus } from '../../../shared/engineStatus'
 import { ChangedKeyPrompt } from '../session/ChangedKeyPrompt'
 import { EndedNotice } from '../session/EndedNotice'
@@ -81,13 +81,16 @@ export const Pane = memo(function Pane(props: PaneProps): React.JSX.Element {
         <section
           ref={pane}
           className={styles.pane}
-          style={{ inset: insetOf(place) }}
+          style={{ '--inset': insetOf(place) } as CSSProperties}
           role="group"
           aria-label={describePane(view)}
           data-split={isSplit}
           data-current={isSplit && turn > 0}
           onFocus={enter}
-          onClick={enter}
+          onClick={() => {
+            // Not while the user selects text, such as a fingerprint, because the focus would end that.
+            if (!hasFocus() && getSelection()?.isCollapsed) dispatch({ type: 'enter', pane: id })
+          }}
         >
           <header className={styles.bar}>
             {live ? (
@@ -106,7 +109,9 @@ export const Pane = memo(function Pane(props: PaneProps): React.JSX.Element {
                 onConnect={open}
               />
             ) : (
-              <span className={styles.state}>Not connected</span>
+              <span className={styles.state}>
+                {address ? `Not connected to ${address}` : 'Not connected'}
+              </span>
             )}
             <PaneActions pane={id} isSplit={isSplit} dispatch={dispatch} />
           </header>

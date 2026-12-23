@@ -254,7 +254,10 @@ function show(last: Workspace, id: string, change: (last: SessionView) => Sessio
   const before = paneIn(tab, id).view
   const view = change(before)
   const panes = tab.panes.map((pane) => (pane.id === id ? { ...pane, view } : pane))
-  const next = changeTab(last, tab.id, { panes, closing: closingAfter({ ...tab, panes }) })
+  const closing = closingAfter({ ...tab, panes })
+  // Another pane asks now, so the user who was answering goes there.
+  const current = closing && tab.closing?.pane === tab.current ? closing.pane : tab.current
+  const next = changeTab(last, tab.id, { panes, closing, current })
   const isShown = tab.id === last.current
   const text =
     view.status === before.status && !view.openFailure

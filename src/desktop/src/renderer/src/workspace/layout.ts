@@ -21,7 +21,7 @@ export interface Place {
   bottom: number
 }
 
-/** No pane gets so small that it is lost. */
+/** Neither part of a split gets so small that it is lost. */
 export const minRatio = 0.1
 
 const whole: Place = { left: 0, top: 0, right: 1, bottom: 1 }
@@ -54,7 +54,7 @@ export function removePane(
   if (index >= 0) {
     const rest = layout.parts[1 - index]
     // Of a neighbour that is split, the pane that was next to it.
-    return { layout: rest, neighbour: panesOf(rest).at(index - 1)! }
+    return { layout: rest, neighbour: panesOf(rest).at(-index)! }
   }
   for (const part of layout.parts) {
     const removed = removePane(part, pane)

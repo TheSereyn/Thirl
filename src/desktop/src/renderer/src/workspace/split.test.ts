@@ -294,7 +294,10 @@ test('the question about a whole tab follows the sessions that end by themselves
   await page.getByRole('alertdialog', { name: 'End the 2 sessions in this tab?' }).waitFor()
 
   await change(page, ended, 'session-2')
-  await page.getByRole('alertdialog', { name: 'End the session with deploy@web-01?' }).waitFor()
+  const question = page.getByRole('alertdialog', { name: 'End the session with deploy@web-01?' })
+  await question.waitFor()
+  // The user was answering it, so the keys follow it.
+  await expect.poll(() => focusedPane(page)).toBe(0)
   await change(page, ended, 'session-1')
 
   await expect.poll(() => page.getByRole('alertdialog').count()).toBe(0)
@@ -347,4 +350,93 @@ test('Tab reaches the dividers from the tabs, before a terminal takes it', async
   for (let press = 0; press < 3; press++) await page.keyboard.press('Tab')
 
   expect(await page.locator(':focus').getAttribute('role')).toBe('separator')
+})
+
+test('a full terminal keeps its oldest line when a split makes it narrow, and when it is wide again', async () => {
+  const page = await openConnected()
+  await page.evaluate(() => {
+    const line = (number: number): string => `${`row ${number} `.padEnd(100, 'x')}\r\n`
+    let output = ''
+    for (let number = 1; number <= 9_000; number++) output += line(number)
+    window.fake.print(output)
+  })
+  await expect.poll(() => textOf(page, 0)).toContain('row 9000 ')
+  const toTop = async (): Promise<void> => {
+    const { x, y, height } = await box(pane(page, 0).locator('.scrollbar.vertical .slider'))
+    await page.mouse.move(x + 2, y + height / 2)
+    await page.mouse.down()
+    await page.mouse.move(x + 2, 0)
+    await page.mouse.up()
+  }
+
+  await page.keyboard.press('Control+Shift+D')
+  await expectFocus(page, 'Address')
+  await pane(page, 0).locator('.xterm').hover()
+  await toTop()
+  await expect.poll(() => textOf(page, 0)).toMatch(/^row 1 x/)
+
+  await page.keyboard.press('Control+Shift+W')
+  await expect.poll(() => tabs(page)).toEqual(['deploy@web-01, connected'])
+  await toTop()
+  await expect.poll(() => textOf(page, 0)).toMatch(/^row 1 x+\s+row 2 /)
+})
+
+test('a click on the bar of the pane in use leaves the keys in it', async () => {
+  const page = await openConnected()
+
+  await page.getByText('Connected to deploy@web-01').first().click()
+  await page.keyboard.type('x')
+
+  await expect.poll(() => calls(page, 'write')).toEqual([['write', 'session-1', 'x']])
+})
+
+test('only the main button of the mouse drags a divider', async () => {
+  const page = await openConnected()
+  await split(page, 'D')
+  const divider = page.getByRole('separator')
+  const { x, y } = await box(divider)
+
+  await page.mouse.move(x + 4, y + 100)
+  await page.mouse.down({ button: 'middle' })
+  await page.mouse.move(x - 200, y + 100)
+  await page.mouse.up({ button: 'middle' })
+  expect(await divider.getAttribute('aria-valuenow')).toBe('50')
+
+  // A tab that goes away in the middle of a drag keeps its sizes.
+  await page.mouse.move(x + 4, y + 100)
+  await page.mouse.down()
+  await page.keyboard.press('Control+Shift+T')
+  await page.mouse.move(x - 200, y + 100)
+  await page.mouse.up()
+  await page.keyboard.press('Control+Tab')
+  expect(await divider.getAttribute('aria-valuenow')).toBe('50')
+})
+
+test('after a split, the wheel goes on from the lines that show', async () => {
+  const page = await openConnected()
+  await page.evaluate(() => {
+    let output = ''
+    for (let number = 1; number <= 1_000; number++) {
+      output += `${`row ${number} `.padEnd(100, 'x')}\r\n`
+    }
+    window.fake.print(output)
+  })
+  await expect.poll(() => textOf(page, 0)).toContain('row 1000 ')
+  // From the first turn on, xterm.js remembers where it is.
+  await pane(page, 0).locator('.xterm').hover()
+  await page.mouse.wheel(0, -100)
+  await expect.poll(() => textOf(page, 0)).not.toContain('row 1000 ')
+  await page.mouse.wheel(0, 100)
+  await expect.poll(() => textOf(page, 0)).toContain('row 1000 ')
+  await page.keyboard.press('Control+Shift+D')
+  await expectFocus(page, 'Address')
+  const firstRow = async (): Promise<number> =>
+    Number(/row (\d+) /.exec(await textOf(page, 0))?.[1])
+  const before = await firstRow()
+
+  await pane(page, 0).locator('.xterm').hover()
+  await page.mouse.wheel(0, -100)
+
+  await expect.poll(firstRow).toBeLessThan(before)
+  expect(await firstRow()).toBeGreaterThan(before - 20)
 })

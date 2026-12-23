@@ -52,7 +52,7 @@
     flex: none;
     padding-inline: var(--space-2xs);
     border: var(--border-width) solid var(--color-control);
-    line-height: 1.25;
+    line-height: var(--line-height-tight);
 }
 
 /* Each state has a shape of its own, so that the colour only repeats it. */

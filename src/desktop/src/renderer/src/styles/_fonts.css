@@ -1,0 +1,18 @@
+/* The files come with the app. See public/fonts/README.md. */
+@font-face {
+    font-family: 'Space Grotesk';
+    src: url('/fonts/space-grotesk/SpaceGrotesk[wght].woff2') format('woff2');
+    font-weight: 300 700;
+}
+
+@font-face {
+    font-family: 'Inter';
+    src: url('/fonts/inter/InterVariable.woff2') format('woff2');
+    font-weight: 100 900;
+}
+
+@font-face {
+    font-family: 'Cascadia Mono';
+    src: url('/fonts/cascadia-mono/CascadiaMono.woff2') format('woff2');
+    font-weight: 200 700;
+}

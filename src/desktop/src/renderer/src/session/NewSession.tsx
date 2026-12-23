@@ -1,0 +1,36 @@
+import { useId } from 'react'
+import type { EngineStatus } from '../../../shared/engineStatus'
+import { EngineNotice } from '../engine/EngineNotice'
+import styles from './NewSession.module.css'
+import { QuickConnect } from './QuickConnect'
+
+interface NewSessionProps {
+  engine: EngineStatus
+  /** The address to start with, so that it can be corrected. */
+  address: string
+  /** Why the last attempt failed. */
+  problem?: string
+  onConnect: (address: string) => void
+}
+
+/** What a pane shows before it has a session. */
+export function NewSession(props: NewSessionProps): React.JSX.Element {
+  const { engine, address, problem, onConnect } = props
+  const titleId = useId()
+
+  return (
+    <section className={`stack ${styles.panel}`} aria-labelledby={titleId}>
+      <h2 id={titleId} className={styles.title}>
+        New session
+      </h2>
+      <QuickConnect
+        ready={engine.state === 'running'}
+        address={address}
+        problem={problem}
+        autoFocus
+        onConnect={onConnect}
+      />
+      <EngineNotice status={engine} />
+    </section>
+  )
+}

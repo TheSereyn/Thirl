@@ -1,11 +1,8 @@
 .notice {
-    place-self: center;
     --stack-space: var(--space-xs);
 
-    max-inline-size: var(--measure);
-    padding: var(--space-lg);
+    padding: var(--space-md);
     border: var(--border-width) solid var(--color-danger);
-    border-radius: var(--radius-md);
     background-color: var(--color-surface-raised);
 }
 
@@ -14,6 +11,5 @@
 }
 
 .quiet {
-    place-self: center;
     color: var(--color-text-muted);
 }

@@ -16,22 +16,34 @@ body {
     color: var(--color-text);
     font-family: var(--font-family-body);
     font-size: var(--font-size-body);
+    font-weight: var(--font-weight-body);
     line-height: var(--line-height-body);
 }
 
 h1,
 h2 {
-    font-weight: var(--font-weight-medium);
+    font-family: var(--font-family-heading);
+    font-weight: var(--font-weight-heading);
 }
 
 input,
 button {
     padding: var(--space-2xs) var(--space-sm);
-    border: var(--border-width) solid var(--color-border);
-    border-radius: var(--radius-sm);
+    border: var(--border-width) solid var(--color-control);
     background-color: var(--color-surface);
     color: inherit;
     font: inherit;
+}
+
+/* Text that the user selects. The terminal has its own, in its scheme. */
+::selection {
+    background-color: var(--color-selection);
+    color: var(--color-text);
+}
+
+button,
+label {
+    font-weight: var(--font-weight-medium);
 }
 
 input::placeholder {

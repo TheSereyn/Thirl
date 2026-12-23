@@ -1,13 +1,11 @@
 import { app, BrowserWindow, Menu, net, protocol, session } from 'electron'
 import { isAbsolute, join, relative } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { windowBackground } from '../shared/background'
 
 const APP_ORIGIN = 'app://ui'
 const devUrl = app.isPackaged ? undefined : process.env['ELECTRON_RENDERER_URL']
 const rendererOrigin = devUrl ? new URL(devUrl).origin : APP_ORIGIN
-
-/** The window's colour before the page is drawn. The same as --color-surface. */
-const BACKGROUND = '#0b1016'
 
 // Before the app is ready: gives app:// pages a real origin, like https:// pages have.
 protocol.registerSchemesAsPrivileged([
@@ -45,7 +43,7 @@ export function createWindow(): BrowserWindow {
     height: 720,
     minWidth: 480,
     minHeight: 320,
-    backgroundColor: BACKGROUND,
+    backgroundColor: windowBackground,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       sandbox: true,

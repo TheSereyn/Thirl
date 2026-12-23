@@ -250,15 +250,19 @@ test.each([
   ['an old emoji', '⌚', 2],
   ['a flag', '🇳🇱', 2],
   ['a new emoji', '🫠', 2]
-])('gives %s the columns that hosts expect', async (_name, text, columns) => {
-  const page = await openConnected()
+])(
+  'gives %s the columns that hosts expect',
+  async (_name, text, columns) => {
+    const page = await openConnected()
 
-  await print(page, `${text}\x1b[6n`)
+    await print(page, `${text}\x1b[6n`)
 
-  // Drawing the first emoji can take the system more than a second, because it loads another font.
-  await expect.poll(() => sent(page), { timeout: 5_000 }).toBe(`\x1b[1;${columns + 1}R`)
-  await expect.poll(() => rows(page)).toEqual([text])
-}, 10_000)
+    // Drawing the first emoji can take the system more than a second, because it loads another font.
+    await expect.poll(() => sent(page), { timeout: 5_000 }).toBe(`\x1b[1;${columns + 1}R`)
+    await expect.poll(() => rows(page)).toEqual([text])
+  },
+  10_000
+)
 
 test('nothing that a host prints reaches outside the terminal', async () => {
   const page = await openConnected()

@@ -4,5 +4,9 @@ import { defineConfig } from '@playwright/test'
 export default defineConfig({
   testDir: 'e2e',
   forbidOnly: !!process.env['CI'],
-  reporter: 'list'
+  reporter: 'list',
+  // The first start on a fresh machine is slow. Longer than this is a fault.
+  expect: { timeout: 15_000 },
+  timeout: 60_000,
+  use: { screenshot: 'only-on-failure' }
 })

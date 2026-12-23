@@ -54,9 +54,11 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 1' INT TERM HUP
 
-# Together in one command, because every server waits here for its turn.
+# Together in one command, because every server waits here for its turn. From an empty template,
+# because /etc/skel holds large tools on GitHub's machines.
 step 'making the account'
-flock /var/lock/thirl-tests useradd --create-home --shell /bin/bash \
+mkdir "$folder/skel"
+flock /var/lock/thirl-tests useradd --create-home --skel "$folder/skel" --shell /bin/bash \
   --password "$(openssl passwd -6 -stdin <<<"$password")" "$user"
 step 'making the keys'
 # A quiet home and a plain prompt make the output predictable.

@@ -89,7 +89,7 @@ The result is `src/desktop/dist/thirl-<version>-x86_64.AppImage`. It includes .N
 
 The keys of the hosts you trust are in `known_hosts`, in OpenSSH's format, in `~/.config/Thirl` on Linux and `%APPDATA%\Thirl` on Windows. Thirl understands plain entries only. If the file has wildcards, hashed names or markers such as `@revoked`, or is damaged, Thirl connects to nothing until it is corrected.
 
-Its settings are in `settings.json` in the same folder. If that file is damaged, Thirl says so and starts with the defaults. The next setting you change starts a new file, and the damaged one stays beside it as `settings.json.damaged`.
+Its settings are in `settings.json` in the same folder. If that file is damaged, Thirl says so and starts with the defaults. The next setting you change starts a new file, and a copy of the damaged one stays beside it as `settings.json.damaged`.
 
 ## Architecture
 

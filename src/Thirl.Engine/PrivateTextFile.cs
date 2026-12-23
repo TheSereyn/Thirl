@@ -33,7 +33,7 @@ internal sealed class PrivateTextFile(string dataFolder, string name)
     /// <param name="cancellationToken">Stops the wait for the file.</param>
     /// <param name="startAgain">
     /// Whether a file that <paramref name="change"/> cannot read, which it says with a <see cref="FormatException"/>,
-    /// moves aside to make place for a new one. It stays beside it, with <c>.damaged</c> after its name.
+    /// makes place for a new one. A copy of the last such file stays beside it, with <c>.damaged</c> after its name.
     /// </param>
     /// <exception cref="IOException">The file cannot be read or written.</exception>
     /// <exception cref="UnauthorizedAccessException">The user may not read or write the file.</exception>
@@ -49,7 +49,8 @@ internal sealed class PrivateTextFile(string dataFolder, string name)
         catch (FormatException) when (startAgain)
         {
             text = change(null);
-            File.Move(_path, _path + ".damaged", overwrite: true);
+            // A copy, so that a crash before the new text is there leaves the damaged file, and not none.
+            File.Copy(_path, _path + ".damaged", overwrite: true);
         }
 
         if (text is not null)

@@ -29,6 +29,7 @@ internal sealed class EngineConnection : IAsyncDisposable
     /// <summary>Changes wait here for their turn, so that they are sent in the order they happened.</summary>
     private readonly Channel<SessionChanged> _changes = Channel.CreateUnbounded<SessionChanged>();
     private readonly SessionList _sessions;
+    private readonly SettingsFile _settings;
     private readonly JsonRpc _rpc;
     private readonly Task _sending;
 
@@ -36,7 +37,8 @@ internal sealed class EngineConnection : IAsyncDisposable
     {
         var trustedHosts = new TrustedHosts(new TrustedHostsFile(dataFolder));
         _sessions = new SessionList(new SshTransport(stepLimit, heartBeat), trustedHosts, (session, status) => _changes.Writer.TryWrite(Messages.ToChange(session.Id, status)));
-        _rpc = Create(output, input, new EngineApi(_sessions, new SettingsFile(dataFolder)));
+        _settings = new SettingsFile(dataFolder);
+        _rpc = Create(output, input, new EngineApi(_sessions, _settings));
         _rpc.StartListening();
         _sending = SendChangesAsync();
     }
@@ -59,6 +61,7 @@ internal sealed class EngineConnection : IAsyncDisposable
         await _sessions.DisposeAsync();
         _changes.Writer.TryComplete();
         await _sending;
+        await _settings.DisposeAsync();
         _rpc.Dispose();
     }
 

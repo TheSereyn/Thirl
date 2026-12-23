@@ -93,7 +93,7 @@ public sealed class SettingsTests : IDisposable
     }
 
     [Test]
-    public async Task Change_KeepsWhatItDoesNotKnow(CancellationToken cancellationToken)
+    public async Task Change_OfAFileWithAnUnknownSetting_KeepsIt(CancellationToken cancellationToken)
     {
         await File.WriteAllTextAsync(SettingsFile, """{"fromANewerThirl": [1, 2]}""", cancellationToken);
 
@@ -126,6 +126,26 @@ public sealed class SettingsTests : IDisposable
 
         await Assert.That((await ReadAsync(cancellationToken)).GetProperty("isUnreadable").GetBoolean()).IsFalse();
         await Assert.That(await File.ReadAllBytesAsync(SettingsFile + ".damaged", cancellationToken)).IsEquivalentTo(bytes);
+    }
+
+    [Test]
+    public async Task Change_WhileTheEngineStops_IsStillSaved(CancellationToken cancellationToken)
+    {
+        var engine = new EngineClient(_dataFolder);
+        Task change;
+        Task stopping;
+        // Holds up the change, as another running copy of Thirl can.
+        await using (new FileStream(SettingsFile + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+        {
+            change = engine.CallAsync("settings/change", new { screenReaderMode = true }, cancellationToken);
+            // The engine takes calls in order, so it has the change once it answers this.
+            await engine.CallAsync("engine/hello", new { protocolVersion = Contracts.Protocol.Version }, cancellationToken);
+            stopping = engine.DisposeAsync().AsTask();
+        }
+
+        await stopping;
+        await Assert.That(() => change).ThrowsException();
+        await Assert.That(File.Exists(SettingsFile)).IsTrue();
     }
 
     [Test]

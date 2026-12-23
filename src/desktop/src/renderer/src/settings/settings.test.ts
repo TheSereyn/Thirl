@@ -21,6 +21,17 @@ test('starts with screen reader mode as it was left', async () => {
   expect(await page.getByRole('alert').count()).toBe(0)
 })
 
+test('shows that screen reader mode is on', async () => {
+  const page = await openReady()
+  const button = page.getByRole('button', { name: 'Screen reader mode' })
+  const look = (): Promise<string> => button.evaluate((one) => getComputedStyle(one).boxShadow)
+  expect(await look()).toBe('none')
+
+  await toggle(page)
+
+  await expect.poll(look).not.toBe('none')
+})
+
 test('reads the settings once the engine runs', async () => {
   const page = await openInterface((fake) => {
     fake.status = { state: 'starting' }

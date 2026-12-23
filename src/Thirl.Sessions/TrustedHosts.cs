@@ -5,6 +5,8 @@ public interface ITrustedHostsFile
 {
     /// <summary>The text of the file. Empty when there is none yet.</summary>
     /// <exception cref="IOException">The file cannot be read.</exception>
+    /// <exception cref="UnauthorizedAccessException">The user may not read the file.</exception>
+    /// <exception cref="FormatException">The file is not text.</exception>
     Task<string> ReadAsync(CancellationToken cancellationToken);
 
     /// <summary>
@@ -13,6 +15,8 @@ public interface ITrustedHostsFile
     /// or the new one.
     /// </summary>
     /// <exception cref="IOException">The file cannot be read or written.</exception>
+    /// <exception cref="UnauthorizedAccessException">The user may not read or write the file.</exception>
+    /// <exception cref="FormatException">The file is not text.</exception>
     Task ChangeAsync(Func<string, string?> change, CancellationToken cancellationToken);
 }
 

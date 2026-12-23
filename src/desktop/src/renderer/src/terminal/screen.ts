@@ -158,7 +158,7 @@ function ignoreRequests(terminal: Terminal): void {
   for (const request of [LINK, CLIPBOARD]) terminal.parser.registerOscHandler(request, () => true)
 }
 
-/** The keys that are for Thirl. All others go to the host. */
+/** The keys that are for Thirl, and the one that xterm.js does not know. It sends all others to the host. */
 function handleKeys(terminal: Terminal, onLeave: () => void, hasShell: () => boolean): void {
   let isCopying = false
   terminal.attachCustomKeyEventHandler((event) => {

@@ -202,6 +202,7 @@ test.each([
 ])('Ctrl+Shift+6 sends one byte, 30, where the key %s', async (_, key) => {
   const page = await openConnected()
   const keyboard = await page.context().newCDPSession(page)
+  // The modifiers are Ctrl and Shift.
   const six = { key, code: 'Digit6', windowsVirtualKeyCode: 54, modifiers: 2 + 8 }
 
   await page.keyboard.down('Control')
@@ -210,12 +211,14 @@ test.each([
   await keyboard.send('Input.dispatchKeyEvent', { type: 'keyUp', ...six })
   await page.keyboard.up('Shift')
   await page.keyboard.up('Control')
-  await page.keyboard.type('6')
+  await page.keyboard.press('Shift+Digit6')
+  await page.keyboard.press('Digit6')
 
   await expect
     .poll(() => calls(page, 'write'))
     .toEqual([
       ['write', 'session-1', '\x1e'],
+      ['write', 'session-1', '^'],
       ['write', 'session-1', '6']
     ])
 })

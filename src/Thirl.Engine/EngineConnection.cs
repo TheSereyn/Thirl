@@ -36,7 +36,7 @@ internal sealed class EngineConnection : IAsyncDisposable
     {
         var trustedHosts = new TrustedHosts(new TrustedHostsFile(dataFolder));
         _sessions = new SessionList(new SshTransport(stepLimit, heartBeat), trustedHosts, (session, status) => _changes.Writer.TryWrite(Messages.ToChange(session.Id, status)));
-        _rpc = Create(output, input, new EngineApi(_sessions));
+        _rpc = Create(output, input, new EngineApi(_sessions, new SettingsFile(dataFolder)));
         _rpc.StartListening();
         _sending = SendChangesAsync();
     }

@@ -1,10 +1,10 @@
 import { memo, useCallback, useRef } from 'react'
 import type { EngineStatus } from '../../../shared/engineStatus'
-import { EngineNotice } from '../engine/EngineNotice'
 import { ChangedKeyPrompt } from '../session/ChangedKeyPrompt'
 import { EndedNotice } from '../session/EndedNotice'
 import { HostKeyPrompt } from '../session/HostKeyPrompt'
 import { KeyExchangeBadge } from '../session/KeyExchangeBadge'
+import { NewSession } from '../session/NewSession'
 import { PasswordPrompt } from '../session/PasswordPrompt'
 import { QuestionsPrompt } from '../session/QuestionsPrompt'
 import { QuickConnect } from '../session/QuickConnect'
@@ -73,14 +73,15 @@ export const Pane = memo(function Pane(props: PaneProps): React.JSX.Element {
             </>
           ) : noUsername ? (
             <span className={styles.state}>{address}</span>
-          ) : (
+          ) : isOver ? (
             <QuickConnect
               ready={engine.state === 'running'}
               address={address}
-              problem={isOver ? undefined : problem}
-              autoFocus={!isOver}
+              autoFocus={false}
               onConnect={open}
             />
+          ) : (
+            <span className={styles.state}>Not connected</span>
           )}
         </header>
         {isOver && (
@@ -116,7 +117,9 @@ export const Pane = memo(function Pane(props: PaneProps): React.JSX.Element {
               onCancel={session.backToAddress}
             />
           )}
-          {!live && !isOver && !noUsername && <EngineNotice status={engine} />}
+          {!live && !isOver && !noUsername && (
+            <NewSession engine={engine} address={address} problem={problem} onConnect={open} />
+          )}
           {status?.state === 'awaitingHostKey' && (
             <HostKeyPrompt address={address} hostKey={status.hostKey} onAnswer={answerHostKey} />
           )}

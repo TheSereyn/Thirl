@@ -1,6 +1,19 @@
 import { expect, test } from '@playwright/test'
 import { enginesOf, launchThirl, networkSocketsOf } from './thirl'
 
+test('has its fonts with it', async () => {
+  const app = await launchThirl()
+  const page = await app.firstWindow()
+  await expect(page.getByText('Ready to connect')).toBeVisible()
+
+  const fonts = await page.evaluate(() =>
+    [...document.fonts].map(({ family, status }) => `${family.replaceAll('"', '')} ${status}`)
+  )
+
+  expect(fonts.toSorted()).toEqual(['Cascadia Mono loaded', 'Inter loaded', 'Space Grotesk loaded'])
+  await app.close()
+})
+
 test('gives the page no way out, and opens no network port', async () => {
   const app = await launchThirl()
   const page = await app.firstWindow()

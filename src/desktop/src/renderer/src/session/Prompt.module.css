@@ -6,7 +6,6 @@
     overflow: auto;
     padding: var(--space-lg);
     border: var(--border-width) solid var(--color-border);
-    border-radius: var(--radius-md);
     background-color: var(--color-surface-raised);
 }
 

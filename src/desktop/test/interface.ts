@@ -16,12 +16,19 @@ afterAll(() => browser.close())
 /**
  * Opens the interface in a real browser, with a fake preload API. A real browser gives the tests
  * real focus, keys and accessible names.
+ *
+ * @param preparePage What the test does to the page before it loads.
  */
-export async function openInterface(prepare?: (fake: Fake) => void): Promise<Page> {
+export async function openInterface(
+  prepare?: (fake: Fake) => void,
+  preparePage?: (page: Page) => Promise<unknown>
+): Promise<Page> {
   const page = await browser.newPage()
   pages.push(page)
+  await preparePage?.(page)
   await page.addInitScript(installFakeApi)
   if (prepare) await page.addInitScript(`(${prepare.toString()})(window.fake)`)
-  await page.goto(inject('pageUrl'))
+  // Not later, because a test can hold up the fonts.
+  await page.goto(inject('pageUrl'), { waitUntil: 'domcontentloaded' })
   return page
 }

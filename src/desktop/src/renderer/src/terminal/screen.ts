@@ -3,6 +3,7 @@ import { Terminal, type IBuffer } from '@xterm/xterm'
 import { characterWidths } from './characterWidths'
 import { drawLess } from './drawing'
 import { letterOf } from './keys'
+import { thirlScheme } from './schemes'
 import { drawWithWebgl } from './webgl'
 import { freeMemoryOf } from '../../../shared/freeMemory'
 import type { TerminalSize } from '../../../shared/session'
@@ -53,12 +54,9 @@ export function openScreen(container: HTMLElement, onLeave: () => void): Screen 
     scrollback: 10_000,
     fontFamily: token('--font-family-mono'),
     fontSize: Number.parseFloat(token('--font-size-terminal')),
-    theme: {
-      background: token('--color-surface'),
-      foreground: token('--color-text'),
-      cursor: token('--color-primary'),
-      selectionBackground: token('--color-selection')
-    }
+    // For schemes with faint colours. It changes them as they are drawn.
+    minimumContrastRatio: 4.5,
+    theme: thirlScheme
   })
   const fit = new FitAddon()
   terminal.loadAddon(fit)

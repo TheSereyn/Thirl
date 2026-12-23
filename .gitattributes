@@ -14,3 +14,6 @@
 *.png binary
 *.jpg binary
 *.ico binary
+
+# As their publishers released them
+src/desktop/src/renderer/public/fonts/*/* -text

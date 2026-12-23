@@ -1,15 +1,19 @@
 :root {
     color-scheme: dark;
 
-    --color-surface: oklch(17% 0.015 250);
-    --color-surface-raised: oklch(22% 0.018 250);
-    --color-text: oklch(93% 0.008 250);
-    --color-text-muted: oklch(72% 0.015 250);
-    --color-border: oklch(36% 0.02 250);
-    --color-primary: oklch(78% 0.12 195);
-    --color-on-primary: oklch(20% 0.03 195);
-    --color-selection: oklch(40% 0.06 230);
-    --color-danger: oklch(70% 0.17 25);
+    /* Shared with The Sereyn, except the teal. Obsidian, Deep Slate, Warm Ivory, Mist and Steel Blue.
+       In hex and not oklch, because these are the exact values that the owner chose. */
+    --color-surface: #0d1522;
+    --color-surface-raised: #19263b;
+    --color-text: #f6dac8;
+    --color-text-muted: #bac6d8;
+    --color-border: #314a6e;
+    /* The border is too faint to be the only edge of a control. */
+    --color-control: #7f92b0;
+    --color-primary: #3fc1b0;
+    --color-on-primary: #0d1522;
+    --color-selection: #314a6e;
+    --color-danger: #f0716b;
 
     --space-2xs: 0.25rem;
     --space-xs: 0.5rem;
@@ -17,21 +21,25 @@
     --space-md: 1rem;
     --space-lg: 1.5rem;
 
-    --font-family-body: system-ui, sans-serif;
+    --font-family-body: 'Inter', system-ui, sans-serif;
+    --font-family-heading: 'Space Grotesk', var(--font-family-body);
     --font-family-mono: 'Cascadia Mono', 'DejaVu Sans Mono', 'Liberation Mono', monospace;
     --font-size-terminal: 14px;
-    --font-size-body: 0.9375rem;
-    --font-size-lg: 1.125rem;
+    --font-size-body: 1rem;
+    --font-size-lg: 1.25rem;
+    --font-weight-body: 400;
     --font-weight-medium: 500;
+    --font-weight-heading: 600;
     --line-height-body: 1.5;
 
     --opacity-disabled: 0.5;
     --border-width: 1px;
     --border-emphasis: 3px;
     --focus-width: 2px;
-    --radius-sm: 0.25rem;
-    --radius-md: 0.5rem;
+    /* Edges are square. Only a mark can be round. */
     --radius-full: 50%;
+    --cut-corner: 12px;
+    --size-bar: 3.5rem;
     --size-mark: 0.625rem;
     --field-width: 16rem;
     --measure: 34rem;

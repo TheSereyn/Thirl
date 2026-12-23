@@ -20,7 +20,7 @@ export function App(): React.JSX.Element {
   const strip = useRef<HTMLElement>(null)
   const [isSetting, setIsSetting] = useState(false)
   const isSplit = (tabs.find(({ id }) => id === current)?.panes.length ?? 0) > 1
-  useShortcuts(dispatch, isSplit, !isSetting)
+  useShortcuts(dispatch, isSplit)
 
   const { terminalScheme: scheme, terminalFont: font, terminalFontSize: fontSize } = settings
   const look = useMemo(() => ({ scheme, font, fontSize }), [scheme, font, fontSize])

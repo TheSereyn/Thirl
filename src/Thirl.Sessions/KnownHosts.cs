@@ -6,7 +6,7 @@ namespace Thirl.Sessions;
 /// <summary>
 /// The hosts that the user trusts, in the format of OpenSSH's <c>known_hosts</c>. It reads the plain
 /// form only: wildcards, hashed names and markers are refused, because to skip one could hide that a
-/// host is known.
+/// host is trusted.
 /// </summary>
 public sealed class KnownHosts
 {
@@ -28,7 +28,7 @@ public sealed class KnownHosts
         return new KnownHosts([.. lines.Take(count).Select((line, index) => ParseLine(line, index + 1))]);
     }
 
-    /// <summary>The keys that are trusted for a host on its port. Empty when it is not known.</summary>
+    /// <summary>The keys that are trusted for a host on its port. Empty when it is not trusted.</summary>
     public IReadOnlyList<HostKey> KeysOf(HostAddress address)
     {
         var name = NameOf(address);

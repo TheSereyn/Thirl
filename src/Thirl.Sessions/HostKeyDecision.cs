@@ -6,12 +6,12 @@ public enum HostKeyDecision
     /// <summary>Do not connect.</summary>
     Cancel,
 
-    /// <summary>Connect to a host that is not known yet, and do not remember it.</summary>
+    /// <summary>Connect to a host that is not trusted yet, and do not remember it.</summary>
     Once,
 
-    /// <summary>Connect to a host that is not known yet, and trust it from now on.</summary>
+    /// <summary>Connect to a host that is not trusted yet, and trust it from now on.</summary>
     Trust,
 
-    /// <summary>Connect to a known host with another key, and trust only that key from now on.</summary>
+    /// <summary>Connect to a trusted host with another key, and trust only that key from now on.</summary>
     Replace,
 }

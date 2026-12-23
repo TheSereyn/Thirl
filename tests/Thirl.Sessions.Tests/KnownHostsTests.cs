@@ -42,7 +42,7 @@ public sealed class KnownHostsTests
     {
         var hosts = KnownHosts.Parse($"web-01 {Ecdsa}\nweb-02 {OtherEd25519}\nweb-01 {Ed25519}\n");
 
-        await Assert.That(hosts.KeysOf(Address("deploy@web-01")).Select(key => key.Type)).IsEquivalentTo(["ecdsa-sha2-nistp256", "ssh-ed25519"]);
+        await Assert.That(string.Join(' ', hosts.KeysOf(Address("deploy@web-01")).Select(key => key.Type))).IsEqualTo("ecdsa-sha2-nistp256 ssh-ed25519");
     }
 
     [Test]

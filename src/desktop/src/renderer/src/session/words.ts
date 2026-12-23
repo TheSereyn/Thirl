@@ -37,7 +37,7 @@ export function describeEnd(address: string, reason: EndReason): string {
     case 'failed':
       return `Could not connect to ${address}. Check the address and the password, and try again.`
     case 'hostKeyChanged':
-      return `${address} stays blocked, because its key is not the one you trusted. Nothing was sent, including your password.`
+      return `${address} stays blocked, because its key is not the one you accepted. Nothing was sent, including your password.`
     case 'trustedHostsUnavailable':
       return `Did not connect to ${address}, because Thirl cannot read or save the hosts you trust. Check the file known_hosts in ~/.config/Thirl, or in %APPDATA%\\Thirl on Windows.`
     case 'closedByHost':

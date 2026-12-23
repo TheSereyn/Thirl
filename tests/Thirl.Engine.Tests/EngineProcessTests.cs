@@ -31,11 +31,28 @@ public sealed class EngineProcessTests
         await Assert.That(await engine.StandardOutput.ReadToEndAsync(cancellationToken)).Contains("\"protocolVersion\":1");
     }
 
+    [Test]
+    [Arguments]
+    [Arguments("not/a/full/path")]
+    public async Task Engine_WithoutAUsableDataFolder_DoesNotStart(params string[] arguments)
+    {
+        using var engine = StartEngine(arguments);
+
+        await engine.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+
+        await Assert.That(engine.ExitCode).IsEqualTo(2);
+    }
+
     private static Process StartEngine()
+    {
+        return StartEngine([Path.GetTempPath()]);
+    }
+
+    private static Process StartEngine(string[] arguments)
     {
         // The build copies the engine beside the tests, with its own executable.
         var name = OperatingSystem.IsWindows() ? "Thirl.Engine.exe" : "Thirl.Engine";
-        return Process.Start(new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, name), [Path.GetTempPath()])
+        return Process.Start(new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, name), arguments)
         {
             RedirectStandardInput = true,
             RedirectStandardOutput = true,

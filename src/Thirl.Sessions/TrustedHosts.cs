@@ -7,63 +7,58 @@ public interface ITrustedHostsFile
     /// <exception cref="IOException">The file cannot be read.</exception>
     Task<string> ReadAsync(CancellationToken cancellationToken);
 
-    /// <summary>Replaces the file as a whole, so that a crash leaves the old one or the new one.</summary>
-    /// <exception cref="IOException">The file cannot be written.</exception>
-    Task WriteAsync(string text, CancellationToken cancellationToken);
+    /// <summary>
+    /// Changes the text of the file, or leaves it when <paramref name="change"/> returns null. Nobody else
+    /// changes the file in between, also not another running copy of Thirl. A crash leaves the old text
+    /// or the new one.
+    /// </summary>
+    /// <exception cref="IOException">The file cannot be read or written.</exception>
+    Task ChangeAsync(Func<string, string?> change, CancellationToken cancellationToken);
 }
 
 /// <summary>Remembers the keys of the hosts that the user trusts.</summary>
-public sealed class TrustedHosts(ITrustedHostsFile file) : IDisposable
+public sealed class TrustedHosts(ITrustedHostsFile file)
 {
-    private readonly SemaphoreSlim _using = new(1);
-
-    /// <summary>The keys that are trusted for a host. Empty when it is not known.</summary>
+    /// <summary>The keys that are trusted for a host. Empty when it is not trusted.</summary>
     /// <exception cref="TrustedHostsException">The file is damaged or cannot be read, so nobody knows whether the host is trusted.</exception>
-    public Task<IReadOnlyList<HostKey>> KeysOfAsync(HostAddress address, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<HostKey>> KeysOfAsync(HostAddress address, CancellationToken cancellationToken)
     {
-        return UseAsync(async () => (await ReadAsync(cancellationToken)).KeysOf(address), cancellationToken);
-    }
-
-    /// <summary>Trusts one key for a host from now on, instead of any it had.</summary>
-    /// <exception cref="TrustedHostsException">The file cannot be read or written.</exception>
-    public Task TrustAsync(HostAddress address, HostKey key, CancellationToken cancellationToken)
-    {
-        return UseAsync(
-            async () =>
-            {
-                // Read again, because it can have changed since.
-                var hosts = await ReadAsync(cancellationToken);
-                await file.WriteAsync(hosts.WithKey(address, key).ToString(), cancellationToken);
-                return true;
-            },
-            cancellationToken);
-    }
-
-    public void Dispose()
-    {
-        _using.Dispose();
-    }
-
-    private async Task<KnownHosts> ReadAsync(CancellationToken cancellationToken)
-    {
-        return KnownHosts.Parse(await file.ReadAsync(cancellationToken));
-    }
-
-    private async Task<T> UseAsync<T>(Func<Task<T>> use, CancellationToken cancellationToken)
-    {
-        await _using.WaitAsync(cancellationToken);
         try
         {
-            return await use();
+            return KnownHosts.Parse(await file.ReadAsync(cancellationToken)).KeysOf(address);
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or FormatException)
+        catch (Exception error) when (IsUnavailable(error))
         {
-            throw new TrustedHostsException("The trusted hosts cannot be used.", error);
+            throw new TrustedHostsException("The trusted hosts cannot be read.", error);
         }
-        finally
+    }
+
+    /// <summary>
+    /// Trusts one key for a host from now on, instead of the keys that the user was shown. Does nothing when
+    /// other keys are trusted by now, because the user has not seen those.
+    /// </summary>
+    /// <exception cref="TrustedHostsException">The file cannot be read or written.</exception>
+    public async Task TrustAsync(HostAddress address, HostKey key, IReadOnlyList<HostKey> shown, CancellationToken cancellationToken)
+    {
+        try
         {
-            _using.Release();
+            await file.ChangeAsync(
+                text =>
+                {
+                    var hosts = KnownHosts.Parse(text);
+                    return hosts.KeysOf(address).SequenceEqual(shown) ? hosts.WithKey(address, key).ToString() : null;
+                },
+                cancellationToken);
         }
+        catch (Exception error) when (IsUnavailable(error))
+        {
+            throw new TrustedHostsException("The trusted hosts cannot be changed.", error);
+        }
+    }
+
+    private static bool IsUnavailable(Exception error)
+    {
+        return error is IOException or UnauthorizedAccessException or FormatException;
     }
 }
 

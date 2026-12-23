@@ -22,15 +22,14 @@ internal sealed class EngineConnection : IAsyncDisposable
 
     /// <summary>Changes wait here for their turn, so that they are sent in the order they happened.</summary>
     private readonly Channel<SessionChanged> _changes = Channel.CreateUnbounded<SessionChanged>();
-    private readonly TrustedHosts _trustedHosts;
     private readonly SessionList _sessions;
     private readonly JsonRpc _rpc;
     private readonly Task _sending;
 
     private EngineConnection(Stream output, Stream input, string dataFolder)
     {
-        _trustedHosts = new TrustedHosts(new TrustedHostsFile(dataFolder));
-        _sessions = new SessionList(new SshTransport(), _trustedHosts, (session, status) => _changes.Writer.TryWrite(Messages.ToChange(session.Id, status)));
+        var trustedHosts = new TrustedHosts(new TrustedHostsFile(dataFolder));
+        _sessions = new SessionList(new SshTransport(), trustedHosts, (session, status) => _changes.Writer.TryWrite(Messages.ToChange(session.Id, status)));
         _rpc = Create(output, input, new EngineApi(_sessions));
         _rpc.StartListening();
         _sending = SendChangesAsync();
@@ -53,7 +52,6 @@ internal sealed class EngineConnection : IAsyncDisposable
         _changes.Writer.TryComplete();
         await _sending;
         _rpc.Dispose();
-        _trustedHosts.Dispose();
     }
 
     [SuppressMessage("Reliability", "CA2000", Justification = "JsonRpc disposes the handler and its formatter.")]

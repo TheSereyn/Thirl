@@ -27,7 +27,7 @@ Opening a session from a typed address, without saving a connection.
 
 **Trusted host**:
 A host whose key the user chose to remember. Thirl blocks it when it offers another key.
-_Avoid_: Known host, saved host
+_Avoid_: Saved host, and known host except for OpenSSH's `known_hosts` format
 
 ### Working
 

@@ -84,8 +84,8 @@ test('connects once without trusting the host', async () => {
 
 const changed: SessionStatus = {
   state: 'hostKeyChanged',
-  hostKey: { type: 'ssh-ed25519', fingerprint: 'SHA256:offered' },
-  trustedKeys: [{ type: 'ssh-rsa', fingerprint: 'SHA256:trusted' }]
+  hostKey: { type: 'ssh-ed25519', fingerprint: `SHA256:offered${'x'.repeat(36)}` },
+  trustedKeys: [{ type: 'ssh-rsa', fingerprint: `SHA256:trusted${'x'.repeat(36)}` }]
 }
 
 test('blocks a changed key, and shows both fingerprints', async () => {
@@ -138,6 +138,17 @@ test('replaces a changed key only after a second confirmation, from the keyboard
   await page.keyboard.press('Tab')
   await page.keyboard.press('Enter')
   expect(await calls(page, 'answerHostKey')).toEqual([['answerHostKey', 'session-1', 'replace']])
+})
+
+test('a double click does not replace a changed key', async () => {
+  const page = await openReady()
+  await connect(page)
+  await change(page, changed)
+
+  await page.getByRole('button', { name: 'Replace the key…' }).dblclick()
+
+  await page.getByRole('alertdialog', { name: 'Replace' }).waitFor()
+  expect(await calls(page, 'answerHostKey')).toEqual([])
 })
 
 test('says when the trusted hosts cannot be used', async () => {

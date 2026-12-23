@@ -50,7 +50,6 @@ public sealed class TrustTests(OpenSshServer server) : IDisposable
         var line = await File.ReadAllTextAsync(KnownHosts, cancellationToken);
         await Assert.That(line).IsEqualTo($"[127.0.0.1]:{server.Port} {await ScanAsync("ed25519", cancellationToken)}\n");
         await Assert.That(OperatingSystem.IsWindows() ? default : File.GetUnixFileMode(KnownHosts)).IsEqualTo(UnixFileMode.UserRead | UnixFileMode.UserWrite);
-        await Assert.That(Directory.GetFiles(_dataFolder)).HasSingleItem();
     }
 
     [Test]
@@ -89,7 +88,7 @@ public sealed class TrustTests(OpenSshServer server) : IDisposable
     }
 
     [Test]
-    public async Task Replace_TrustsOnlyTheNewKey(CancellationToken cancellationToken)
+    public async Task Replace_ForAChangedKey_TrustsOnlyTheNewKey(CancellationToken cancellationToken)
     {
         await using var changed = await ChangeKeyAsync(cancellationToken);
         await TrustAsync(changed.Address, "replace", cancellationToken, "hostKeyChanged");
@@ -127,6 +126,52 @@ public sealed class TrustTests(OpenSshServer server) : IDisposable
         var blocked = await engine.WaitForAsync(session, "hostKeyChanged", cancellationToken);
         await Assert.That(blocked.GetProperty("trustedKeys")[0].GetProperty("type").GetString()).IsEqualTo("ssh-ed25519");
         await Assert.That(blocked.GetProperty("hostKey").GetProperty("type").GetString()).IsEqualTo("ecdsa-sha2-nistp256");
+    }
+
+    [Test]
+    [Arguments("trust")]
+    [Arguments("once")]
+    public async Task AnswerHostKey_WhenAnotherKeyWasTrustedMeanwhile_AsksAboutAChangedKey(string answer, CancellationToken cancellationToken)
+    {
+        await using var fresh = await OpenSshServer.StartAsync();
+        await using var engine = new EngineClient(_dataFolder);
+        var session = await engine.OpenAsync(fresh.Address, cancellationToken);
+        await engine.WaitForAsync(session, "awaitingHostKey", cancellationToken);
+        // As a second window of Thirl does.
+        var other = $"[127.0.0.1]:{fresh.Port} {await ScanAsync("ed25519", cancellationToken)}\n";
+        await File.WriteAllTextAsync(KnownHosts, other, cancellationToken);
+
+        await engine.CallAsync("session/answerHostKey", new { sessionId = session, answer }, cancellationToken);
+
+        await engine.WaitForAsync(session, "hostKeyChanged", cancellationToken);
+        await Assert.That(await File.ReadAllTextAsync(KnownHosts, cancellationToken)).IsEqualTo(other);
+    }
+
+    [Test]
+    public async Task Trust_FromTwoEnginesAtOnce_KeepsBothHosts(CancellationToken cancellationToken)
+    {
+        await using var other = await OpenSshServer.StartAsync();
+
+        await Task.WhenAll(
+            TrustAsync(server.Address, "trust", cancellationToken),
+            TrustAsync(other.Address, "trust", cancellationToken));
+
+        await Assert.That(await File.ReadAllLinesAsync(KnownHosts, cancellationToken)).Count().IsEqualTo(2);
+    }
+
+    [Test]
+    public async Task Open_WhenOthersCanReadTheFile_TakesThatAway(CancellationToken cancellationToken)
+    {
+        await TrustAsync(server.Address, "trust", cancellationToken);
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(KnownHosts, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.OtherRead);
+            await using var engine = new EngineClient(_dataFolder);
+            var session = await engine.OpenAsync(server.Address, cancellationToken);
+            await engine.WaitForAsync(session, "awaitingPassword", cancellationToken);
+
+            await Assert.That(File.GetUnixFileMode(KnownHosts)).IsEqualTo(UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        }
     }
 
     [Test]

@@ -27,7 +27,11 @@ export function ChangedKeyPrompt(props: ChangedKeyPromptProps): React.JSX.Elemen
         actions={
           <>
             <PrimaryButton>Keep blocked</PrimaryButton>
-            <button type="button" onClick={() => onAnswer('replace')}>
+            <button
+              type="button"
+              // The second half of a double click on the step before must not confirm this one.
+              onClick={(event) => event.detail < 2 && onAnswer('replace')}
+            >
               Replace and connect
             </button>
           </>

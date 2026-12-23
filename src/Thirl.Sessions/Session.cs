@@ -106,7 +106,9 @@ public sealed class Session : IAsyncDisposable
         }
         catch (TrustedHostsException error)
         {
-            await Console.Error.WriteLineAsync($"Session {Id}: {error.Message} {error.InnerException?.Message}");
+            // Our own words name the line. Those of the system can hold a path with the user's name.
+            var cause = error.InnerException is FormatException ? error.InnerException.Message : error.InnerException?.GetType().Name;
+            await Console.Error.WriteLineAsync($"Session {Id}: {error.Message} {cause}");
             reason = EndReason.TrustedHostsUnavailable;
         }
         catch (TransportException error)
@@ -148,6 +150,28 @@ public sealed class Session : IAsyncDisposable
     /// <summary>Asks the user about a key that is not trusted. Returns only when Thirl may connect to it.</summary>
     private async Task DecideAsync(HostKey offered, IReadOnlyList<HostKey> trusted)
     {
+        while (true)
+        {
+            var decision = await AskAboutKeyAsync(offered, trusted);
+            if (decision is HostKeyDecision.Trust or HostKeyDecision.Replace)
+            {
+                await _trustedHosts.TrustAsync(_address, offered, shown: trusted, _closing.Token);
+            }
+
+            // Another window can have trusted a key while the user was thinking. Then the answer was to a
+            // question that no longer holds, so ask about what is trusted now.
+            var now = await _trustedHosts.KeysOfAsync(_address, _closing.Token);
+            if (now.Contains(offered) || (decision == HostKeyDecision.Once && now.SequenceEqual(trusted)))
+            {
+                return;
+            }
+
+            trusted = now;
+        }
+    }
+
+    private async Task<HostKeyDecision> AskAboutKeyAsync(HostKey offered, IReadOnlyList<HostKey> trusted)
+    {
         var changed = trusted.Count > 0;
         lock (_lock)
         {
@@ -155,18 +179,19 @@ public sealed class Session : IAsyncDisposable
         }
 
         SessionStatus question = changed ? new SessionStatus.HostKeyChanged(offered, trusted) : new SessionStatus.AwaitingHostKey(offered);
-        switch (await AskAsync(ref _hostKeyAnswer, question, _closing.Token))
+        var decision = await AskAsync(ref _hostKeyAnswer, question, _closing.Token);
+        if (decision == HostKeyDecision.Cancel)
         {
-            case HostKeyDecision.Cancel when changed:
+            if (changed)
+            {
                 throw new HostKeyRefusedException("The user kept the host blocked.");
-            case HostKeyDecision.Cancel:
-                await _closing.CancelAsync();
-                _closing.Token.ThrowIfCancellationRequested();
-                break;
-            case HostKeyDecision.Trust or HostKeyDecision.Replace:
-                await _trustedHosts.TrustAsync(_address, offered, _closing.Token);
-                break;
+            }
+
+            await _closing.CancelAsync();
+            _closing.Token.ThrowIfCancellationRequested();
         }
+
+        return decision;
     }
 
     private Task<IShell> OpenAsync(IReadOnlyList<HostKey> preferred, Func<HostKey, bool> acceptHostKey)

@@ -94,6 +94,9 @@ function askBeforeClosing(window: BrowserWindow): void {
 }
 
 app.setAppUserModelId(APP_ID)
+// The page collects its garbage once it holds 10% more than it needs. By itself it would wait much longer,
+// and with 100 full terminals that is hundreds of megabytes. A V8 that does not know this ignores it.
+app.commandLine.appendSwitch('js-flags', '--heap-growing-percent=10')
 app
   .whenReady()
   .then(start)

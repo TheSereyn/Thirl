@@ -7,6 +7,7 @@ import {
   connect,
   expectFocus,
   keyExchange,
+  openAnother,
   openConnected,
   openReady,
   print,
@@ -319,7 +320,8 @@ test('screen reader mode offers what is printed as text', async () => {
   await expect.poll(() => text.count()).toBe(0)
 })
 
-test('goes on drawing when WebGL stops working', async () => {
+/** Opens the interface with a session that has a shell, in a browser that seems to have a graphics card. */
+async function openWithWebgl(): Promise<Page> {
   const browser = await chromium.launch({
     args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']
   })
@@ -329,14 +331,91 @@ test('goes on drawing when WebGL stops working', async () => {
   await page.addInitScript(() => {
     // There is no graphics card here, so WebGL is emulated, which the terminal would refuse.
     const getContext = HTMLCanvasElement.prototype.getContext as (...args: unknown[]) => unknown
+    const contexts = new Set<WebGL2RenderingContext>()
     HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string) {
-      return getContext.call(this, type)
+      const context = getContext.call(this, type)
+      if (context instanceof WebGL2RenderingContext) contexts.add(context)
+      return context
     } as typeof HTMLCanvasElement.prototype.getContext
+    Object.assign(window, {
+      contextsInUse: () => [...contexts].filter((context) => !context.isContextLost()).length
+    })
   })
   await page.goto(inject('pageUrl'))
   await page.getByText('Ready to connect').waitFor()
   await connect(page)
   await change(page, { state: 'connected', keyExchange })
+  return page
+}
+
+/** How many terminals that show are drawn with WebGL, and how many contexts the page holds. */
+async function webglUse(page: Page): Promise<{ drawn: number; held: number }> {
+  return {
+    drawn: await page.locator('.xterm-screen canvas').filter({ visible: true }).count(),
+    held: await page.evaluate(() =>
+      (window as unknown as { contextsInUse: () => number }).contextsInUse()
+    )
+  }
+}
+
+test('a hidden terminal draws nothing, and shows everything once its tab does', async () => {
+  const page = await openConnected()
+  await openAnother(page, 'deploy@web-02')
+  const drawings = await page.evaluateHandle(() => {
+    const drawings: MutationRecord[] = []
+    const hidden = document.querySelector('.xterm-rows')!
+    new MutationObserver((changes) => drawings.push(...changes)).observe(hidden, {
+      childList: true,
+      subtree: true
+    })
+    return drawings
+  })
+
+  for (let line = 1; line <= 100; line++) await print(page, `line ${line}\r\n`, 'session-1')
+  await expect.poll(() => page.evaluate(() => window.fake.unread('session-1'))).toBe(0)
+  await page.waitForTimeout(200)
+
+  expect(await drawings.evaluate((all) => all.length)).toBe(0)
+  await page.keyboard.press('Control+Tab')
+  await expect.poll(async () => (await rows(page)).at(-1)).toBe('line 100')
+})
+
+test('a flood in a hidden tab arrives whole', async () => {
+  const page = await openConnected()
+  await openAnother(page, 'deploy@web-02')
+  // Three bytes each, so that some of them fall between the pieces that a terminal handles at once.
+  const sent = '€'.repeat(70) + '\r\n'
+
+  await page.evaluate((sent) => window.fake.print(sent.repeat(2000) + 'the end', 'session-1'), sent)
+  await page.keyboard.press('Control+Tab')
+
+  await expect.poll(async () => (await rows(page)).at(-1)).toBe('the end')
+  const others = (await rows(page)).slice(0, -1)
+  expect(new Set(others)).toEqual(new Set(['€'.repeat(70)]))
+})
+
+test('a flood is drawn only now and then, and its end at once', async () => {
+  const page = await openConnected()
+  const { drawings, limit } = await page.evaluate(async () => {
+    const shown = document.querySelector('.xterm-rows')!
+    let drawings = 0
+    new MutationObserver(() => drawings++).observe(shown, { childList: true, subtree: true })
+    const start = performance.now()
+    for (let batch = 0; batch < 20; batch++) window.fake.print('flood\r\n'.repeat(30_000))
+    window.fake.print('the end')
+    while (!shown.textContent?.includes('the end')) {
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+    }
+    // Twenty a second, and the first and the last.
+    return { drawings, limit: (performance.now() - start) / 50 + 2 }
+  })
+
+  expect(drawings).toBeGreaterThan(2)
+  expect(drawings).toBeLessThanOrEqual(limit)
+})
+
+test('goes on drawing when WebGL stops working', async () => {
+  const page = await openWithWebgl()
   await print(page, 'before')
   const canvas = page.locator('.xterm-screen canvas')
   await expect.poll(() => canvas.count()).toBeGreaterThan(0)
@@ -352,6 +431,39 @@ test('goes on drawing when WebGL stops working', async () => {
   await expect.poll(() => rows(page), { timeout: 10_000 }).toEqual(['before'])
   await print(page, ' and after')
   await expect.poll(() => rows(page)).toEqual(['before and after'])
+}, 20_000)
+
+test('draws with ordinary elements when the page can have no more WebGL', async () => {
+  const page = await openWithWebgl()
+  await page.evaluate(() => {
+    const getContext = HTMLCanvasElement.prototype.getContext as (...args: unknown[]) => unknown
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string) {
+      return type === 'webgl2' ? null : getContext.call(this, type)
+    } as typeof HTMLCanvasElement.prototype.getContext
+  })
+
+  await openAnother(page, 'deploy@web-02')
+  await print(page, 'drawn all the same')
+
+  await expect.poll(() => rows(page)).toEqual(['drawn all the same'])
+}, 20_000)
+
+test('a terminal draws with WebGL only while it shows', async () => {
+  const page = await openWithWebgl()
+  // xterm.js adds one canvas with a context, and one for links.
+  const alone = await webglUse(page)
+  expect(alone.held).toBe(1)
+
+  for (const address of ['deploy@web-02', 'deploy@web-03']) {
+    await openAnother(page, address)
+    await expect.poll(() => webglUse(page)).toEqual(alone)
+  }
+
+  // What came while it did not show is there, and drawn with WebGL again.
+  await print(page, 'while hidden', 'session-1')
+  await page.keyboard.press('Control+Tab')
+  await expect.poll(() => webglUse(page)).toEqual(alone)
+  expect(await page.locator('.xterm-rows').filter({ visible: true }).count()).toBe(0)
 }, 20_000)
 
 test.each([1100, 760, 700, 640, 560, 480])(

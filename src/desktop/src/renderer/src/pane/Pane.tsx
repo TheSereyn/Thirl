@@ -93,6 +93,7 @@ export const Pane = memo(function Pane(props: PaneProps): React.JSX.Element {
         )}
         <div className={styles.content}>
           <TerminalView
+            shown={turn > 0}
             hidden={!showTerminal}
             covered={closing}
             active={connected}

@@ -13,22 +13,39 @@ export interface SessionView {
   step?: number
   /** The terminal still shows what the last session printed, so it can go on there. */
   hasOutput?: boolean
+  /** The session had a shell before, so whatever happens now is part of a reconnect. */
+  hadShell?: boolean
   /** Why the last address did not lead to a session. */
   openFailure?: OpenFailure
 }
 
 /** The terminal has something to show: a shell, or the output of one that has gone. */
-export function showsTerminal({ status, hasOutput, openFailure }: SessionView): boolean {
+export function showsTerminal(view: SessionView): boolean {
+  const { status, hasOutput, openFailure } = view
+  if (isReconnecting(view)) return true
   if (status && status.state !== 'ended') return status.state === 'connected'
   return hasOutput === true && openFailure !== 'missingUsername'
 }
 
-/** How far a session is, as far as its tab is concerned. */
-export type Progress = 'notConnected' | 'connecting' | 'needsUser' | 'connected' | 'ended'
+/** The session dropped, and Thirl waits or tries to connect again. Not while it asks the user. */
+export function isReconnecting({ status, hadShell }: SessionView): boolean {
+  return (
+    status?.state === 'waitingToReconnect' || (hadShell === true && status?.state === 'connecting')
+  )
+}
 
-export function progressOf({ status, openFailure }: SessionView): Progress {
+/** How far a session is, as far as its tab is concerned. */
+export type Progress =
+  'notConnected' | 'connecting' | 'reconnecting' | 'needsUser' | 'connected' | 'ended'
+
+export function progressOf(view: SessionView): Progress {
+  const { status, openFailure } = view
   if (!status) return openFailure === 'missingUsername' ? 'needsUser' : 'notConnected'
   switch (status.state) {
+    case 'waitingToReconnect':
+      return 'reconnecting'
+    case 'connecting':
+      return isReconnecting(view) ? 'reconnecting' : 'connecting'
     case 'awaitingHostKey':
     case 'hostKeyChanged':
     case 'awaitingPassword':

@@ -56,7 +56,8 @@ input::placeholder {
     color: var(--color-text-muted);
 }
 
-button:disabled {
+button:disabled,
+button[aria-disabled='true'] {
     opacity: var(--opacity-disabled);
 }
 

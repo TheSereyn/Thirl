@@ -61,7 +61,8 @@ const endReasons: Record<Exclude<EndReason, 'engineStopped'>, true> = {
   shellEnded: true,
   closedByHost: true,
   closedByUser: true,
-  connectionLost: true
+  connectionLost: true,
+  gaveUp: true
 }
 
 function parseStatus(message: Record<string, unknown>): SessionStatus {
@@ -87,15 +88,19 @@ function parseStatus(message: Record<string, unknown>): SessionStatus {
       }
     case 'connected':
       return { state: message.state, keyExchange: parseKeyExchange(message.keyExchange) }
-    case 'ended': {
-      const reason = asString(message.reason)
-      if (!isEndReason(reason)) throw unexpected()
+    case 'waitingToReconnect':
       return {
         state: message.state,
-        reason,
+        reason: asEndReason(message.reason),
+        attempt: asCount(message.attempt),
+        delayMilliseconds: asCount(message.delayMilliseconds)
+      }
+    case 'ended':
+      return {
+        state: message.state,
+        reason: asEndReason(message.reason),
         signInMethods: asArray(message.signInMethods).map(asString)
       }
-    }
     default:
       throw unexpected()
   }
@@ -116,6 +121,12 @@ function parseQuestion(value: unknown): HostQuestion {
   return { text: asString(text), isVisible: asBoolean(isVisible) }
 }
 
+function asEndReason(value: unknown): EndReason {
+  const reason = asString(value)
+  if (!isEndReason(reason)) throw unexpected()
+  return reason
+}
+
 function isEndReason(value: string): value is EndReason {
   return Object.hasOwn(endReasons, value)
 }
@@ -128,6 +139,11 @@ function asRecord(value: unknown): Record<string, unknown> {
 function asString(value: unknown): string {
   if (typeof value !== 'string') throw unexpected()
   return value
+}
+
+function asCount(value: unknown): number {
+  if (!Number.isInteger(value) || Number(value) < 0) throw unexpected()
+  return Number(value)
 }
 
 function asBoolean(value: unknown): boolean {

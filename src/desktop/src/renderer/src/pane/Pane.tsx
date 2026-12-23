@@ -8,7 +8,8 @@ import { NewSession } from '../session/NewSession'
 import { PasswordPrompt } from '../session/PasswordPrompt'
 import { QuestionsPrompt } from '../session/QuestionsPrompt'
 import { QuickConnect } from '../session/QuickConnect'
-import { showsTerminal, type SessionView } from '../session/sessionView'
+import { ReconnectNotice } from '../session/ReconnectNotice'
+import { isReconnecting, showsTerminal, type SessionView } from '../session/sessionView'
 import { UsernamePrompt } from '../session/UsernamePrompt'
 import { useSession } from '../session/useSession'
 import { describeEnd, describeOpenFailure, describePane, describeState } from '../session/words'
@@ -75,7 +76,8 @@ export const Pane = memo(function Pane(props: PaneProps): React.JSX.Element {
   const noUsername = openFailure === 'missingUsername'
   const showTerminal = showsTerminal(view)
   // The output of a session that ended stays readable until the next one starts elsewhere.
-  const isOver = showTerminal && !connected
+  const reconnecting = isReconnecting(view)
+  const isOver = showTerminal && !connected && !reconnecting
 
   return (
     <PaneTurn value={turn}>
@@ -97,9 +99,11 @@ export const Pane = memo(function Pane(props: PaneProps): React.JSX.Element {
           <header className={styles.bar}>
             {live ? (
               <>
-                <span className={styles.state}>{describeState(address, status)}</span>
+                <span className={styles.state}>{describeState(view)}</span>
                 {connected && <KeyExchangeBadge keyExchange={status.keyExchange} />}
-                <button onClick={end}>{connected ? 'End session' : 'Cancel'}</button>
+                {!reconnecting && (
+                  <button onClick={end}>{connected ? 'End session' : 'Cancel'}</button>
+                )}
               </>
             ) : noUsername ? (
               <span className={styles.state}>{address}</span>
@@ -126,6 +130,15 @@ export const Pane = memo(function Pane(props: PaneProps): React.JSX.Element {
               onReconnect={session.reconnect}
             />
           )}
+          {reconnecting && (
+            <ReconnectNotice
+              address={address}
+              status={status}
+              takesFocus={!searching}
+              onReconnect={session.reconnectNow}
+              onStop={session.stopRetrying}
+            />
+          )}
           <div className={styles.content}>
             <TerminalView
               tabShown={isShown}
@@ -138,7 +151,7 @@ export const Pane = memo(function Pane(props: PaneProps): React.JSX.Element {
               onScreen={attach}
               onLeave={onLeave}
             />
-            {status?.state === 'connecting' && <Connecting />}
+            {status?.state === 'connecting' && !reconnecting && <Connecting />}
             {closing && (
               <ClosePrompt
                 address={address}
@@ -174,6 +187,7 @@ export const Pane = memo(function Pane(props: PaneProps): React.JSX.Element {
                 key={view.step}
                 address={address}
                 again={status.again}
+                afterDrop={view.hadShell === true}
                 onAnswer={answerPassword}
                 onCancel={end}
               />
@@ -185,6 +199,7 @@ export const Pane = memo(function Pane(props: PaneProps): React.JSX.Element {
                 instruction={status.instruction}
                 questions={status.questions}
                 again={status.again}
+                afterDrop={view.hadShell === true}
                 onAnswer={session.answerQuestions}
                 onCancel={end}
               />

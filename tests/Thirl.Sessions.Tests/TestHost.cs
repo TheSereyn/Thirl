@@ -1,0 +1,108 @@
+using System.Threading.Channels;
+
+namespace Thirl.Sessions.Tests;
+
+/// <summary>A host that does what the test says, for each attempt to connect.</summary>
+internal sealed class TestHost : ITransport
+{
+    private readonly Channel<Attempt> _attempts = Channel.CreateUnbounded<Attempt>();
+
+    public Task<IShell> OpenAsync(ConnectRequest request, CancellationToken cancellationToken)
+    {
+        var attempt = new Attempt(request, cancellationToken);
+        _attempts.Writer.TryWrite(attempt);
+        return attempt.Result.WaitAsync(cancellationToken);
+    }
+
+    /// <summary>The next attempt, which now waits for what the host does.</summary>
+    public async Task<Attempt> NextAsync(CancellationToken cancellationToken)
+    {
+        return await _attempts.Reader.ReadAsync(cancellationToken);
+    }
+
+    /// <summary>How many attempts the test did not look at yet.</summary>
+    public int Waiting => _attempts.Reader.Count;
+
+    internal sealed class Attempt(ConnectRequest request, CancellationToken cancellationToken)
+    {
+        private readonly TaskCompletionSource<IShell> _result = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task<IShell> Result => _result.Task;
+
+        /// <summary>Shows a key that has to be accepted, and gives a shell without another word.</summary>
+        public TestShell Accept(HostKey key)
+        {
+            if (!Show(key))
+            {
+                throw new InvalidOperationException("The key was refused.");
+            }
+
+            var shell = new TestShell();
+            _result.TrySetResult(shell);
+            return shell;
+        }
+
+        /// <summary>Shows a key, and hangs up when it is refused.</summary>
+        public bool Show(HostKey key)
+        {
+            var isAccepted = request.AcceptHostKey(key);
+            if (!isAccepted)
+            {
+                _result.TrySetException(new HostKeyRefusedException());
+            }
+
+            return isAccepted;
+        }
+
+        public void Fail(EndReason reason)
+        {
+            _result.TrySetException(new TransportException { Reason = reason });
+        }
+
+        public Task<string> AskPasswordAsync()
+        {
+            return request.AskPasswordAsync(false, cancellationToken);
+        }
+    }
+}
+
+internal sealed class TestShell : IShell
+{
+    private readonly OutputBuffer _output = new();
+    private readonly TaskCompletionSource<EndReason> _ended = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    public KeyExchange KeyExchange { get; } = new("test", IsPostQuantum: true);
+
+    public Task<EndReason> Ended => _ended.Task;
+
+    public void Print(ReadOnlySpan<byte> text)
+    {
+        _output.Write(text);
+    }
+
+    public void End(EndReason reason)
+    {
+        _output.Complete();
+        _ended.TrySetResult(reason);
+    }
+
+    public ValueTask<ReadOnlyMemory<byte>> ReadOutputAsync(CancellationToken cancellationToken)
+    {
+        return _output.ReadAsync(cancellationToken);
+    }
+
+    public Task WriteAsync(ReadOnlyMemory<byte> input, CancellationToken cancellationToken)
+    {
+        return Task.CompletedTask;
+    }
+
+    public void Resize(TerminalSize size)
+    {
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        _output.Complete();
+        return ValueTask.CompletedTask;
+    }
+}

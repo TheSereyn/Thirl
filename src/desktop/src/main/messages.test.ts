@@ -37,6 +37,11 @@ test('parseChange keeps only what belongs to the state', () => {
     sessionId: 's',
     status: { state: 'ended', reason: 'closedByHost', signInMethods: [] }
   })
+  const waiting = { state: 'waitingToReconnect', reason: 'connectionLost', attempt: 2 }
+  expect(parseChange({ ...change, ...waiting, delayMilliseconds: 2100 })).toEqual({
+    sessionId: 's',
+    status: { ...waiting, delayMilliseconds: 2100 }
+  })
   const asked = { state: 'awaitingAnswers', again: true, instruction: 'Two steps', questions }
   expect(parseChange({ ...change, ...asked })).toEqual({ sessionId: 's', status: asked })
 })
@@ -49,6 +54,8 @@ test.each([
   { sessionId: 's', state: 'connected', keyExchange: null },
   { sessionId: 's', state: 'ended', reason: 'toString', signInMethods: [] },
   { sessionId: 's', state: 'ended', reason: 'noSupportedSignIn', signInMethods: [1] },
+  { sessionId: 's', state: 'waitingToReconnect', reason: 'connectionLost', attempt: 1 },
+  { sessionId: 's', state: 'waitingToReconnect', reason: 'x', attempt: 1, delayMilliseconds: 1 },
   { sessionId: 's', state: 'awaitingPassword', again: null },
   { sessionId: 's', state: 'awaitingAnswers', again: false, instruction: '', questions: ['Code:'] },
   { sessionId: 1, state: 'connecting' }

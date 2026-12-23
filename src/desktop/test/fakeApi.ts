@@ -121,6 +121,8 @@ export function installFakeApi(): void {
         }
         return { ok: true, value: output.batches.shift()! }
       },
+      reconnectNow: (id) => record('reconnectNow', id),
+      stopRetrying: (id) => record('stopRetrying', id),
       close: (id) => record('close', id),
       onChange: (callback) => {
         changeListeners.add(callback)

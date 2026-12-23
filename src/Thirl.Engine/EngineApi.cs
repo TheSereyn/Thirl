@@ -94,6 +94,18 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings)
         });
     }
 
+    [JsonRpcMethod("session/reconnectNow", UseSingleObjectParameterDeserialization = true)]
+    public void ReconnectNow(ReconnectNowRequest request)
+    {
+        InState(() => Find(request.SessionId).ReconnectNow());
+    }
+
+    [JsonRpcMethod("session/stopRetrying", UseSingleObjectParameterDeserialization = true)]
+    public void StopRetrying(StopRetryingRequest request)
+    {
+        InState(() => Find(request.SessionId).StopRetrying());
+    }
+
     [JsonRpcMethod("session/close", UseSingleObjectParameterDeserialization = true)]
     public async Task CloseAsync(CloseSessionRequest request)
     {

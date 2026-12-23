@@ -11,6 +11,8 @@ interface QuestionsPromptProps {
   questions: HostQuestion[]
   /** The host refused the last answers. */
   again: boolean
+  /** The session had a shell, and dropped. See Prompt. */
+  afterDrop: boolean
   onAnswer: (answers: string[]) => void
   onCancel: () => void
 }
@@ -20,7 +22,7 @@ interface QuestionsPromptProps {
  * Thirl, because a host can write anything there.
  */
 export function QuestionsPrompt(props: QuestionsPromptProps): React.JSX.Element {
-  const { address, instruction, questions, again, onAnswer, onCancel } = props
+  const { address, instruction, questions, again, afterDrop, onAnswer, onCancel } = props
   const fields = useRef<HTMLDivElement>(null)
   const firstField = useRef<HTMLInputElement>(null)
 
@@ -37,6 +39,8 @@ export function QuestionsPrompt(props: QuestionsPromptProps): React.JSX.Element 
     <Prompt
       title="Sign in"
       field={firstField}
+      // Whoever got it wrong was answering, and not typing for a shell.
+      afterDrop={afterDrop && !again}
       actions={
         <>
           <PrimaryButton>Answer</PrimaryButton>

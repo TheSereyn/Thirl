@@ -11,6 +11,12 @@ const maxWrite = 256 * 1024
 interface Current {
   id: string
   ended: boolean
+  /** It had a shell. After a drop, it gets another one. */
+  hadShell: boolean
+  /** How many of its shells still have output that is not on the screen. */
+  printing: number
+  /** Completes when the last shell so far is on the screen to its end. */
+  printed: Promise<void>
   /** Set while the terminal is connected to the shell. */
   stopTyping?: () => void
 }
@@ -58,7 +64,13 @@ export class SessionRunner {
     this.#show({ state: 'connecting' })
 
     const result = await sessionChanges.open(address, this.#screen.size, (id) => {
-      const session: Current = { id, ended: false }
+      const session: Current = {
+        id,
+        ended: false,
+        hadShell: false,
+        printing: 0,
+        printed: Promise.resolve()
+      }
       this.#current = session
       return (status) => this.#onStatus(session, status)
     })
@@ -88,6 +100,18 @@ export class SessionRunner {
     if (this.#current) await window.api.sessions.answerQuestions(this.#current.id, answers)
   }
 
+  // Both are refused only when the session has just moved on, and then the engine reports that.
+
+  /** Connects a session that dropped, without waiting any longer. */
+  async reconnectNow(): Promise<void> {
+    if (this.#current) await window.api.sessions.reconnectNow(this.#current.id)
+  }
+
+  /** Ends a session that dropped. The engine then reports the end. */
+  async stopRetrying(): Promise<void> {
+    if (this.#current) await window.api.sessions.stopRetrying(this.#current.id)
+  }
+
   /** Ends the session, whatever it is doing. The engine then reports the end. */
   async end(): Promise<void> {
     this.#endOnceOpen = this.#opening
@@ -100,17 +124,28 @@ export class SessionRunner {
   }
 
   #onStatus(session: Current, status: SessionStatus): void {
+    const { hadShell } = session
     if (status.state === 'connected') this.#attach(session)
     if (status.state === 'ended') {
       session.ended = true
       // With a shell, the session is released once all its output is on screen.
-      if (!session.stopTyping) this.#release(session)
+      if (session.printing === 0) this.#release(session)
     }
-    this.#show(status)
+    this.#show(status, hadShell)
   }
 
   /** Connects the terminal to the shell. */
   #attach(session: Current): void {
+    const print = (): Promise<void> => this.#print(session)
+    const isFirst = session.printing === 0
+    session.hadShell = true
+    session.printing++
+    // The new shell comes below the old output, so that has to be on the screen first. Or have failed.
+    session.printed = isFirst ? print() : session.printed.then(print, print)
+  }
+
+  /** Lets the user type in the shell. */
+  #startTyping(session: Current): void {
     // Both are refused only when the shell has just ended, and then the engine reports that.
     const { write, resize } = window.api.sessions
     const stopInput = this.#screen.onInput((input) => {
@@ -126,7 +161,6 @@ export class SessionRunner {
     }
     // The window can have changed since the session was opened.
     void resize(session.id, this.#screen.size)
-    void this.#print(session)
   }
 
   /**
@@ -134,6 +168,9 @@ export class SessionRunner {
    * terminal cannot keep up, and the host has to wait.
    */
   async #print(session: Current): Promise<void> {
+    // Not when it was replaced while the old output was drawn.
+    if (this.#current !== session) return
+    this.#startTyping(session)
     if (this.#hasOutput) await this.#screen.goBelow()
     this.#hasOutput = true
     let batch = await window.api.sessions.readOutput(session.id)
@@ -147,8 +184,9 @@ export class SessionRunner {
     session.stopTyping = undefined
     // The next session can have the terminal by now.
     if (this.#current === session) this.#screen.release()
+    session.printing--
     // The output can end before the engine says why the session did.
-    if (session.ended) this.#release(session)
+    if (session.ended && session.printing === 0) this.#release(session)
   }
 
   /** Lets the engine forget a session that has ended. */
@@ -160,10 +198,11 @@ export class SessionRunner {
     void window.api.sessions.close(session.id)
   }
 
-  #show(status: SessionStatus): void {
+  #show(status: SessionStatus, hadShell = false): void {
     this.#onView({
       address: this.#address,
       status,
+      hadShell,
       hasOutput: this.#hasOutput,
       step: ++this.#step
     })

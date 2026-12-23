@@ -90,6 +90,14 @@ export class Sessions {
     return this.#call('session/readOutput', { sessionId: checkId(sessionId) }, parseOutput)
   }
 
+  reconnectNow(sessionId: unknown): Promise<Result<void>> {
+    return this.#call('session/reconnectNow', { sessionId: checkId(sessionId) }, nothing)
+  }
+
+  stopRetrying(sessionId: unknown): Promise<Result<void>> {
+    return this.#call('session/stopRetrying', { sessionId: checkId(sessionId) }, nothing)
+  }
+
   close(sessionId: unknown): Promise<Result<void>> {
     return this.#call('session/close', { sessionId: checkId(sessionId) }, nothing)
   }

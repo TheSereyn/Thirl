@@ -26,6 +26,12 @@ public abstract record SessionStatus
 
     public sealed record Connected(KeyExchange KeyExchange) : SessionStatus;
 
+    /// <summary>The connection dropped, and Thirl connects again by itself.</summary>
+    /// <param name="Reason">Why it dropped.</param>
+    /// <param name="Attempt">The number of the next attempt, from 1.</param>
+    /// <param name="Delay">The time until then.</param>
+    public sealed record WaitingToReconnect(EndReason Reason, int Attempt, TimeSpan Delay) : SessionStatus;
+
     /// <param name="Reason">Why.</param>
     /// <param name="SignInMethods">What the host wants, for <see cref="EndReason.NoSupportedSignIn"/>. Otherwise empty.</param>
     public sealed record Ended(EndReason Reason, IReadOnlyList<string> SignInMethods) : SessionStatus;
@@ -71,4 +77,7 @@ public enum EndReason
 
     /// <summary>The connection broke after it was made, or the host has silently gone.</summary>
     ConnectionLost,
+
+    /// <summary>The connection dropped, and no attempt to connect again succeeded in time.</summary>
+    GaveUp,
 }

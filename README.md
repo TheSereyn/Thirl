@@ -4,7 +4,7 @@ Thirl is an open-source, dark-themed terminal client for SSH, serial console and
 
 It is for people who look after many servers, network devices and serial consoles, and want them all in one window.
 
-> **Status:** early development. The app connects to one SSH host at a time with a password. It remembers the hosts you trust. There is nothing to download yet.
+> **Status:** early development. The app connects to SSH hosts with a password or a code, in tabs and split panes, and connects again when a session drops. It remembers the hosts you trust. There is nothing to download yet.
 
 ## Getting started
 

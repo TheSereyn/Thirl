@@ -6,12 +6,14 @@ interface PasswordPromptProps {
   address: string
   /** The host refused the last password. */
   again: boolean
+  /** The session had a shell, and dropped. See Prompt. */
+  afterDrop: boolean
   onAnswer: (password: string) => void
   onCancel: () => void
 }
 
 export function PasswordPrompt(props: PasswordPromptProps): React.JSX.Element {
-  const { address, again, onAnswer, onCancel } = props
+  const { address, again, afterDrop, onAnswer, onCancel } = props
   const field = useRef<HTMLInputElement>(null)
 
   const submit = (): void => {
@@ -26,6 +28,8 @@ export function PasswordPrompt(props: PasswordPromptProps): React.JSX.Element {
     <Prompt
       title="Sign in"
       field={field}
+      // Whoever got it wrong was answering, and not typing for a shell.
+      afterDrop={afterDrop && !again}
       actions={
         <>
           <PrimaryButton>Sign in</PrimaryButton>

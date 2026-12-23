@@ -11,6 +11,11 @@ interface PromptProps {
   urgent?: boolean
   /** The field to start in. */
   field?: RefObject<HTMLInputElement | null>
+  /**
+   * The session dropped, and the user can still be typing for its shell. So none of those keys goes into the
+   * field or cancels.
+   */
+  afterDrop?: boolean
   onCancel: () => void
   onSubmit: () => void
 }
@@ -20,11 +25,11 @@ interface PromptProps {
  * it, unless it has a field to start in. Enter then answers nothing by accident.
  */
 export function Prompt(props: PromptProps): React.JSX.Element {
-  const { title, children, actions, urgent, field, onCancel, onSubmit } = props
+  const { title, children, actions, urgent, field, afterDrop, onCancel, onSubmit } = props
   const id = useId()
   const dialog = useRef<HTMLFormElement>(null)
 
-  usePaneFocus(field ?? dialog)
+  usePaneFocus(afterDrop ? dialog : (field ?? dialog))
 
   return (
     <form
@@ -39,7 +44,8 @@ export function Prompt(props: PromptProps): React.JSX.Element {
         onSubmit()
       }}
       onKeyDown={(event) => {
-        if (event.key === 'Escape') onCancel()
+        const isStray = afterDrop && event.target === event.currentTarget
+        if (event.key === 'Escape' && !isStray) onCancel()
         // An Enter held down since the last question must not answer this one.
         if (event.key === 'Enter' && event.repeat) event.preventDefault()
       }}

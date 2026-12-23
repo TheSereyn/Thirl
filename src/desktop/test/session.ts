@@ -94,3 +94,8 @@ export async function openAnother(page: Page, address: string): Promise<void> {
 export function print(page: Page, output: string, id?: string): Promise<void> {
   return page.evaluate(([output, id]) => window.fake.print(output, id), [output, id] as const)
 }
+
+/** What a screen reader was told lately. */
+export function said(page: Page): Promise<string[]> {
+  return page.locator('[role=status][aria-atomic=false] p').allTextContents()
+}

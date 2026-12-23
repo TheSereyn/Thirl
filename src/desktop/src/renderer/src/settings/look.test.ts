@@ -81,6 +81,28 @@ test('starts with the look as it was left', async () => {
   expect(await page.getByLabel('Font size').inputValue()).toBe('20')
 })
 
+test('a key counts from the moment that the settings close', async () => {
+  const page = await openConnected()
+  await openAnother(page, 'deploy@web-02')
+  await openSettings(page)
+
+  // In one go, because the browser reports only later that they closed. A busy one can take a while.
+  await page.evaluate(() => {
+    const press = (): boolean =>
+      dispatchEvent(new KeyboardEvent('keydown', { code: 'Tab', ctrlKey: true, cancelable: true }))
+    press()
+    document.querySelector('dialog')!.close()
+    press()
+  })
+
+  await page.getByRole('dialog').waitFor({ state: 'detached' })
+  // Only the second one moved on, or it would be back at the last tab.
+  await expect
+    .poll(() => page.getByRole('tab', { selected: true }).getAttribute('aria-label'))
+    .toContain('web-01')
+  await expectFocus(page, TERMINAL)
+})
+
 test('a larger font leaves room for fewer characters, and every host hears of it', async () => {
   const page = await openConnected()
   await openAnother(page, 'deploy@web-02')

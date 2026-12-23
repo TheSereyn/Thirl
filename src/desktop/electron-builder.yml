@@ -1,0 +1,31 @@
+appId: com.thesereyn.thirl
+productName: Thirl
+# Only the built app. electron-builder adds the packages that it needs at run time.
+files:
+  - out/**
+  - package.json
+extraResources:
+  # Where enginePath() in src/main/index.ts looks for it.
+  - from: ../../artifacts/engine/${os}-${arch}
+    to: engine
+    filter: ['**/*', '!**/*.pdb']
+# Switches off the ways that another program could run code inside Thirl.
+electronFuses:
+  runAsNode: false
+  enableCookieEncryption: true
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+  grantFileProtocolExtraPrivileges: false
+toolsets:
+  # The static runtime. The default one needs FUSE 2 and always turns Chromium's sandbox off.
+  appimage: 1.0.3
+linux:
+  target: AppImage
+  category: Network
+  syncDesktopName: true
+appImage:
+  artifactName: ${name}-${version}-${arch}.${ext}
+npmRebuild: false
+publish: null

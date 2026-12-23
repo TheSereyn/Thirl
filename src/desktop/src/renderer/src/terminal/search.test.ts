@@ -12,6 +12,9 @@ import {
   TERMINAL
 } from '../../../../test/session'
 
+/** New output is searched at most once a second, so a new count can take longer than most waits allow. */
+const nextSearch = { timeout: 4000 }
+
 function count(page: Page): Promise<string> {
   return page.getByRole('search').getByRole('status').innerText()
 }
@@ -133,7 +136,7 @@ test('counts what is printed during the search', async () => {
 
   await print(page, 'another match\r\n')
 
-  await expect.poll(() => count(page)).toMatch(/of 2$/)
+  await expect.poll(() => count(page), nextSearch).toMatch(/of 2$/)
   await expectFocus(page, 'Search for')
 })
 
@@ -195,7 +198,7 @@ test('leaves Ctrl+C and the selection to the user while the search is open', asy
   await expectFocus(page, TERMINAL)
 
   await print(page, 'match two\r\n')
-  await expect.poll(() => count(page)).toBe('1 of 2')
+  await expect.poll(() => count(page), nextSearch).toBe('1 of 2')
   await page.keyboard.press('Control+C')
   await expect.poll(() => calls(page, 'write')).toEqual([['write', 'session-1', '\x03']])
 
@@ -205,7 +208,7 @@ test('leaves Ctrl+C and the selection to the user while the search is open', asy
   await expect.poll(() => selected.count()).toBe(1)
   const place = await selected.boundingBox()
   await print(page, 'match three\r\n')
-  await expect.poll(() => count(page)).toMatch(/of 3$/)
+  await expect.poll(() => count(page), nextSearch).toMatch(/of 3$/)
   expect(await selected.boundingBox()).toEqual(place)
 })
 
@@ -244,7 +247,7 @@ test('searches the screen of a full-screen program', async () => {
   await expect.poll(() => count(page)).toBe('1 of 1')
 
   await print(page, '\x1b[?1049l')
-  await expect.poll(() => count(page)).toMatch(/of 3$/)
+  await expect.poll(() => count(page), nextSearch).toMatch(/of 3$/)
 })
 
 test('finds what was printed while another tab showed', async () => {
@@ -257,7 +260,7 @@ test('finds what was printed while another tab showed', async () => {
 
   await page.keyboard.press('Control+Tab')
 
-  await expect.poll(() => count(page)).toMatch(/of 2$/)
+  await expect.poll(() => count(page), nextSearch).toMatch(/of 2$/)
 })
 
 test('searches a very long line without holding up the page', async () => {

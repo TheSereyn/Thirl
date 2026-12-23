@@ -1,10 +1,6 @@
-import {
-  errorCodes,
-  type HostKeyAnswer,
-  type SessionChange,
-  type SessionStatus
-} from '../../../shared/session'
+import { errorCodes, type HostKeyAnswer, type SessionStatus } from '../../../shared/session'
 import type { Screen } from '../terminal/screen'
+import { sessionChanges } from './sessionChanges'
 
 /** The most input to send at once, in bytes. */
 const maxWrite = 256 * 1024
@@ -34,13 +30,10 @@ interface Current {
   stopTyping?: () => void
 }
 
-/** Runs one session at a time in a terminal, and tells the interface how it goes. */
+/** Runs the sessions of one pane, one after another, in its terminal. Tells the interface how it goes. */
 export class SessionRunner {
   readonly #screen: Screen
   readonly #onView: (view: SessionView) => void
-  readonly #stopChanges: () => void
-  /** Changes that arrived before the answer that tells us the id of their session. */
-  readonly #early = new Map<string, SessionStatus>()
   #address = ''
   #step = 0
   /** Set from the first shell until the terminal is cleared. */
@@ -53,7 +46,6 @@ export class SessionRunner {
   constructor(screen: Screen, onView: (view: SessionView) => void) {
     this.#screen = screen
     this.#onView = onView
-    this.#stopChanges = window.api.sessions.onChange((change) => this.#onChange(change))
   }
 
   /** Opens a session in an empty terminal. */
@@ -80,17 +72,17 @@ export class SessionRunner {
     }
     this.#show({ state: 'connecting' })
 
-    const result = await window.api.sessions.open(address, this.#screen.size)
+    const result = await sessionChanges.open(address, this.#screen.size, (id) => {
+      const session: Current = { id, ended: false }
+      this.#current = session
+      return (status) => this.#onStatus(session, status)
+    })
     this.#opening = false
     if (!result.ok) {
       const openFailure = openFailureOf(result.code)
       this.#onView({ address, openFailure, hasOutput: this.#hasOutput, step: ++this.#step })
       return
     }
-    this.#current = { id: result.value, ended: false }
-    const early = this.#early.get(result.value)
-    this.#early.clear()
-    if (early) this.#onStatus(this.#current, early)
     if (this.#endOnceOpen) await this.end()
   }
 
@@ -118,14 +110,8 @@ export class SessionRunner {
   }
 
   async dispose(): Promise<void> {
-    this.#stopChanges()
     this.#current?.stopTyping?.()
     await this.end()
-  }
-
-  #onChange({ sessionId, status }: SessionChange): void {
-    if (sessionId === this.#current?.id) this.#onStatus(this.#current, status)
-    else if (this.#opening) this.#early.set(sessionId, status)
   }
 
   #onStatus(session: Current, status: SessionStatus): void {
@@ -182,6 +168,7 @@ export class SessionRunner {
   #release(session: Current): void {
     if (this.#current !== session) return
     this.#current = undefined
+    sessionChanges.forget(session.id)
     session.stopTyping?.()
     void window.api.sessions.close(session.id)
   }

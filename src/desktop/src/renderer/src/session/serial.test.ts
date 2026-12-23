@@ -347,7 +347,9 @@ test.each<[string, PortGroup, string]>([
   await page.keyboard.press('Enter')
 
   await status(page, 'Copied').waitFor()
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(commands)
+  // Windows ends each line of the clipboard in its own way.
+  const copied = await page.evaluate(() => navigator.clipboard.readText())
+  expect(copied.replaceAll('\r\n', '\n')).toBe(commands)
   expect(await hasFocus(help.getByRole('button', { name: 'Copy' }))).toBe(true)
 })
 

@@ -4,8 +4,10 @@ import styles from './Prompt.module.css'
 interface PromptProps {
   title: string
   children: React.ReactNode
-  /** The buttons and fields. */
+  /** The buttons. The one that submits answers Enter, and `onCancel` answers Escape. */
   actions: React.ReactNode
+  /** Interrupts a screen reader, for what must not be missed. */
+  urgent?: boolean
   onCancel: () => void
   onSubmit: () => void
 }
@@ -15,7 +17,7 @@ interface PromptProps {
  * it, unless a field in it does. Enter then answers nothing by accident.
  */
 export function Prompt(props: PromptProps): React.JSX.Element {
-  const { title, children, actions, onCancel, onSubmit } = props
+  const { title, children, actions, urgent, onCancel, onSubmit } = props
   const id = useId()
   const dialog = useRef<HTMLFormElement>(null)
 
@@ -27,7 +29,7 @@ export function Prompt(props: PromptProps): React.JSX.Element {
     <form
       ref={dialog}
       className={`stack ${styles.prompt}`}
-      role="dialog"
+      role={urgent ? 'alertdialog' : 'dialog'}
       aria-labelledby={`${id}-title`}
       aria-describedby={`${id}-text`}
       tabIndex={-1}
@@ -45,12 +47,7 @@ export function Prompt(props: PromptProps): React.JSX.Element {
       <div id={`${id}-text`} className="stack">
         {children}
       </div>
-      <div className="cluster">
-        {actions}
-        <button type="button" onClick={onCancel}>
-          Cancel
-        </button>
-      </div>
+      <div className="cluster">{actions}</div>
     </form>
   )
 }

@@ -62,7 +62,102 @@ test('shows the host’s key, and connects without a mouse once it is accepted',
   await page.keyboard.press('Tab')
   await page.keyboard.press('Enter')
 
-  expect(await calls(page, 'answerHostKey')).toEqual([['answerHostKey', 'session-1', true]])
+  expect(await calls(page, 'answerHostKey')).toEqual([['answerHostKey', 'session-1', 'trust']])
+})
+
+test('names the command that shows the fingerprint on the host', async () => {
+  const page = await openReady()
+  await connect(page)
+
+  const command = 'ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub'
+  await page.getByRole('dialog').getByText(command).waitFor()
+})
+
+test('connects once without trusting the host', async () => {
+  const page = await openReady()
+  await connect(page)
+
+  await page.getByRole('button', { name: 'Connect once' }).click()
+
+  expect(await calls(page, 'answerHostKey')).toEqual([['answerHostKey', 'session-1', 'once']])
+})
+
+const changed: SessionStatus = {
+  state: 'hostKeyChanged',
+  hostKey: { type: 'ssh-ed25519', fingerprint: `SHA256:offered${'x'.repeat(36)}` },
+  trustedKeys: [{ type: 'ssh-rsa', fingerprint: `SHA256:trusted${'x'.repeat(36)}` }]
+}
+
+test('blocks a changed key, and shows both fingerprints', async () => {
+  const page = await openReady()
+  await connect(page)
+
+  await change(page, changed)
+
+  const warning = page.getByRole('alertdialog', { name: 'Blocked' })
+  await warning.getByText('SHA256:trusted').waitFor()
+  await warning.getByText('SHA256:offered').waitFor()
+  await warning.getByText('Nothing was sent, including your password').waitFor()
+  expect(await warning.evaluate((dialog) => dialog === document.activeElement)).toBe(true)
+})
+
+test.each(['Enter', 'Escape'])('%s keeps a changed key blocked, at both steps', async (key) => {
+  const page = await openReady()
+  await connect(page)
+  await change(page, changed)
+  await page.getByRole('alertdialog', { name: 'Blocked' }).waitFor()
+
+  // The first button is the default.
+  await page.keyboard.press('Tab')
+  await page.keyboard.press(key)
+  await change(page, changed)
+  await page.getByRole('button', { name: 'Replace the key…' }).click()
+  await page.getByRole('alertdialog', { name: 'Replace' }).waitFor()
+  await page.keyboard.press('Tab')
+  await page.keyboard.press(key)
+
+  const blocked = ['answerHostKey', 'session-1', 'cancel']
+  expect(await calls(page, 'answerHostKey')).toEqual([blocked, blocked])
+})
+
+test('replaces a changed key only after a second confirmation, from the keyboard', async () => {
+  const page = await openReady()
+  await connect(page)
+  await change(page, changed)
+  await page.getByRole('alertdialog', { name: 'Blocked' }).waitFor()
+
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Enter')
+  const second = page.getByRole('alertdialog', { name: 'Replace the key you trusted?' })
+  await second.waitFor()
+  expect(await calls(page, 'answerHostKey')).toEqual([])
+  expect(await second.evaluate((dialog) => dialog === document.activeElement)).toBe(true)
+
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Enter')
+  expect(await calls(page, 'answerHostKey')).toEqual([['answerHostKey', 'session-1', 'replace']])
+})
+
+test('a double click does not replace a changed key', async () => {
+  const page = await openReady()
+  await connect(page)
+  await change(page, changed)
+
+  await page.getByRole('button', { name: 'Replace the key…' }).dblclick()
+
+  await page.getByRole('alertdialog', { name: 'Replace' }).waitFor()
+  expect(await calls(page, 'answerHostKey')).toEqual([])
+})
+
+test('says when the trusted hosts cannot be used', async () => {
+  const page = await openReady()
+  await connect(page)
+
+  await change(page, { state: 'ended', reason: 'trustedHostsUnavailable' })
+
+  await page.getByRole('alert').getByText('cannot read or save the hosts you trust').waitFor()
 })
 
 test('Escape cancels at the host’s key', async () => {
@@ -72,7 +167,7 @@ test('Escape cancels at the host’s key', async () => {
 
   await page.keyboard.press('Escape')
 
-  expect(await calls(page, 'answerHostKey')).toEqual([['answerHostKey', 'session-1', false]])
+  expect(await calls(page, 'answerHostKey')).toEqual([['answerHostKey', 'session-1', 'cancel']])
 })
 
 test('sends the password from a masked field, and does not keep it', async () => {

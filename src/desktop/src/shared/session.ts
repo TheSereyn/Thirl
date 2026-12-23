@@ -9,14 +9,24 @@ export interface HostKey {
   fingerprint: string
 }
 
+/** What the user decided about a host's key. Only a changed key can be replaced. */
+export type HostKeyAnswer = 'cancel' | 'once' | 'trust' | 'replace'
+
 /** Why a session ended. The interface turns each reason into words. */
 export type EndReason =
-  'failed' | 'hostKeyChanged' | 'closedByHost' | 'closedByUser' | 'connectionLost'
+  | 'failed'
+  | 'hostKeyChanged'
+  | 'trustedHostsUnavailable'
+  | 'closedByHost'
+  | 'closedByUser'
+  | 'connectionLost'
 
 /** Where a session is in its life. */
 export type SessionStatus =
   | { state: 'connecting' }
   | { state: 'awaitingHostKey'; hostKey: HostKey }
+  /** A trusted host offered another key. */
+  | { state: 'hostKeyChanged'; hostKey: HostKey; trustedKeys: HostKey[] }
   | { state: 'awaitingPassword' }
   | { state: 'connected'; keyExchange: string }
   | { state: 'ended'; reason: EndReason }

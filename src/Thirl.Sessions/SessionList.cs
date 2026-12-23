@@ -4,14 +4,14 @@ using System.Diagnostics.CodeAnalysis;
 namespace Thirl.Sessions;
 
 /// <summary>Every session of the user, by its id.</summary>
-public sealed class SessionList(ITransport transport, Action<Session, SessionStatus> onChange) : IAsyncDisposable
+public sealed class SessionList(ITransport transport, TrustedHosts trustedHosts, Action<Session, SessionStatus> onChange) : IAsyncDisposable
 {
     private readonly ConcurrentDictionary<string, Session> _sessions = new();
 
     /// <summary>Starts to connect, and returns at once. Changes tell how it goes.</summary>
     public Session Open(HostAddress address, TerminalSize size)
     {
-        var session = new Session(transport, address, size, onChange);
+        var session = new Session(transport, trustedHosts, address, size, onChange);
         _sessions[session.Id] = session;
         return session;
     }

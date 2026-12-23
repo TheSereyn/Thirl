@@ -7,5 +7,6 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Thirl.Engine.Tests/Thirl.Engine.Tests.csproj" />
+    <Project Path="tests/Thirl.Sessions.Tests/Thirl.Sessions.Tests.csproj" />
   </Folder>
 </Solution>

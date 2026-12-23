@@ -4,6 +4,12 @@
     gap: var(--space-2xs) var(--space-md);
 }
 
+.detail {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+}
+
 .details dt {
     color: var(--color-text-muted);
 }

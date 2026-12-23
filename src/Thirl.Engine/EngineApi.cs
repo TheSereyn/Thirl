@@ -36,7 +36,7 @@ internal sealed class EngineApi(SessionList sessions)
     [JsonRpcMethod("session/answerHostKey", UseSingleObjectParameterDeserialization = true)]
     public void AnswerHostKey(AnswerHostKeyRequest request)
     {
-        InState(() => Find(request.SessionId).AnswerHostKey(request.Accept));
+        InState(() => Find(request.SessionId).AnswerHostKey(Messages.ToDecision(request.Answer)));
     }
 
     [JsonRpcMethod("session/answerPassword", UseSingleObjectParameterDeserialization = true)]

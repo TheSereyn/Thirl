@@ -1,6 +1,14 @@
 import { ResponseError, type MessageConnection } from 'vscode-jsonrpc/node'
-import { errorCodes, type OutputBatch, type Result, type TerminalSize } from '../shared/session'
+import {
+  errorCodes,
+  type HostKeyAnswer,
+  type OutputBatch,
+  type Result,
+  type TerminalSize
+} from '../shared/session'
 import { parseOutput, parseSessionId } from './messages'
+
+const hostKeyAnswers: HostKeyAnswer[] = ['cancel', 'once', 'trust', 'replace']
 
 /**
  * The calls about sessions that the page can make. Each one checks what the page sent, passes it to
@@ -18,9 +26,9 @@ export class Sessions {
     return this.#call('session/open', request, parseSessionId)
   }
 
-  answerHostKey(sessionId: unknown, accept: unknown): Promise<Result<void>> {
-    if (typeof accept !== 'boolean') throw invalid()
-    return this.#call('session/answerHostKey', { sessionId: checkId(sessionId), accept }, nothing)
+  answerHostKey(sessionId: unknown, answer: unknown): Promise<Result<void>> {
+    if (!hostKeyAnswers.some((known) => known === answer)) throw invalid()
+    return this.#call('session/answerHostKey', { sessionId: checkId(sessionId), answer }, nothing)
   }
 
   answerPassword(sessionId: unknown, password: unknown): Promise<Result<void>> {

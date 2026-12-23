@@ -23,7 +23,14 @@ export function PasswordPrompt(props: PasswordPromptProps): React.JSX.Element {
   return (
     <Prompt
       title="Sign in"
-      actions={<PrimaryButton>Sign in</PrimaryButton>}
+      actions={
+        <>
+          <PrimaryButton>Sign in</PrimaryButton>
+          <button type="button" onClick={onCancel}>
+            Cancel
+          </button>
+        </>
+      }
       onSubmit={submit}
       onCancel={onCancel}
     >

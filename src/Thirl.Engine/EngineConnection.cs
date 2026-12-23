@@ -26,9 +26,10 @@ internal sealed class EngineConnection : IAsyncDisposable
     private readonly JsonRpc _rpc;
     private readonly Task _sending;
 
-    private EngineConnection(Stream output, Stream input)
+    private EngineConnection(Stream output, Stream input, string dataFolder)
     {
-        _sessions = new SessionList(new SshTransport(), (session, status) => _changes.Writer.TryWrite(Messages.ToChange(session.Id, status)));
+        var trustedHosts = new TrustedHosts(new TrustedHostsFile(dataFolder));
+        _sessions = new SessionList(new SshTransport(), trustedHosts, (session, status) => _changes.Writer.TryWrite(Messages.ToChange(session.Id, status)));
         _rpc = Create(output, input, new EngineApi(_sessions));
         _rpc.StartListening();
         _sending = SendChangesAsync();
@@ -37,9 +38,12 @@ internal sealed class EngineConnection : IAsyncDisposable
     /// <summary>Completes when the interface closes its end.</summary>
     public Task Completion => _rpc.Completion;
 
-    public static EngineConnection Open(Stream output, Stream input)
+    /// <param name="output">Where messages to the interface go.</param>
+    /// <param name="input">Where messages from the interface come from.</param>
+    /// <param name="dataFolder">The folder for what Thirl remembers.</param>
+    public static EngineConnection Open(Stream output, Stream input, string dataFolder)
     {
-        return new EngineConnection(output, input);
+        return new EngineConnection(output, input, dataFolder);
     }
 
     public async ValueTask DisposeAsync()

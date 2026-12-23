@@ -4,7 +4,7 @@ Thirl is an open-source, dark-themed terminal client for SSH, serial console and
 
 It is for people who look after many servers, network devices and serial consoles, and want them all in one window.
 
-> **Status:** early development. The app connects to one SSH host at a time with a password. It does not remember hosts or save anything yet, and there is nothing to download.
+> **Status:** early development. The app connects to one SSH host at a time with a password. It remembers the hosts you trust. There is nothing to download yet.
 
 ## Getting started
 
@@ -74,6 +74,10 @@ ELECTRON_DISABLE_SANDBOX=1 xvfb-run -a npm run dev
 
 Turn the sandbox off only in the container, where the runtime blocks it.
 
+### What Thirl saves
+
+The keys of the hosts you trust are in `known_hosts`, in OpenSSH's format, in `~/.config/Thirl` on Linux and `%APPDATA%\Thirl` on Windows. Thirl understands plain entries only. If the file has wildcards, hashed names or markers such as `@revoked`, or is damaged, Thirl connects to nothing until it is corrected.
+
 ## Architecture
 
 This project has two halves: an Electron, React and TypeScript interface, and a separate .NET process that holds the business logic in C#. The layout, with the feature projects still to come, is:
@@ -86,12 +90,13 @@ src/
 │       ├── preload/        # The small, typed API the interface can call
 │       └── renderer/       # React interface
 ├── Thirl.Engine/           # .NET process: message handling, composition root
-├── Thirl.Sessions/         # Sessions: addresses, host keys, status and output. No infrastructure
+├── Thirl.Sessions/         # Sessions: addresses, trusted hosts, status and output. No infrastructure
 ├── Thirl.Ssh/              # The SSH connection behind a session, with SSH.NET
 ├── Thirl.<Feature>/        # One per feature to come
 └── Thirl.Contracts/        # Records exchanged with the interface
 tests/
 ├── Thirl.Engine.Tests/     # The engine, through its messages
+├── Thirl.Sessions.Tests/   # Rules with many cases, such as matching trusted hosts
 └── openssh-server/         # Starts a real OpenSSH server for the tests
 ```
 

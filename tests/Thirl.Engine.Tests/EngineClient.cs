@@ -11,13 +11,18 @@ internal sealed class EngineClient : IAsyncDisposable
 {
     private readonly EngineConnection _engine;
     private readonly JsonRpc _client;
+    private readonly string _dataFolder;
+    private readonly bool _ownsDataFolder;
     private readonly List<JsonElement> _changes = [];
     private TaskCompletionSource _changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    public EngineClient()
+    /// <param name="dataFolder">The folder for what Thirl remembers. Without one, the client has a new one of its own.</param>
+    public EngineClient(string? dataFolder = null)
     {
+        _ownsDataFolder = dataFolder is null;
+        _dataFolder = dataFolder ?? Directory.CreateTempSubdirectory("thirl-").FullName;
         var (engineSide, clientSide) = FullDuplexStream.CreatePair();
-        _engine = EngineConnection.Open(engineSide, engineSide);
+        _engine = EngineConnection.Open(engineSide, engineSide, _dataFolder);
         _client = CreateClient(clientSide);
         _client.AddLocalRpcMethod("session/changed", OnSessionChanged);
         _client.StartListening();
@@ -49,7 +54,7 @@ internal sealed class EngineClient : IAsyncDisposable
     {
         var sessionId = await OpenAsync(server.Address, cancellationToken, columns, rows);
         await WaitForAsync(sessionId, "awaitingHostKey", cancellationToken);
-        await CallAsync("session/answerHostKey", new { sessionId, accept = true }, cancellationToken);
+        await CallAsync("session/answerHostKey", new { sessionId, answer = "once" }, cancellationToken);
         await WaitForAsync(sessionId, "awaitingPassword", cancellationToken);
         return sessionId;
     }
@@ -79,6 +84,15 @@ internal sealed class EngineClient : IAsyncDisposable
             }
 
             await changed.WaitAsync(limit.Token);
+        }
+    }
+
+    /// <summary>Every state that a session has been in, in order.</summary>
+    public IReadOnlyList<string?> StatesOf(string sessionId)
+    {
+        lock (_changes)
+        {
+            return [.. _changes.Where(change => change.GetProperty("sessionId").GetString() == sessionId).Select(change => change.GetProperty("state").GetString())];
         }
     }
 
@@ -117,6 +131,10 @@ internal sealed class EngineClient : IAsyncDisposable
     {
         _client.Dispose();
         await _engine.DisposeAsync();
+        if (_ownsDataFolder)
+        {
+            Directory.Delete(_dataFolder, recursive: true);
+        }
     }
 
     [SuppressMessage("Reliability", "CA2000", Justification = "JsonRpc disposes the handler and its formatter.")]
@@ -129,11 +147,11 @@ internal sealed class EngineClient : IAsyncDisposable
         return new JsonRpc(new HeaderDelimitedMessageHandler(stream, stream, formatter));
     }
 
-    private void OnSessionChanged(string sessionId, string state, JsonElement? hostKey, string? keyExchange, string? reason)
+    private void OnSessionChanged(string sessionId, string state, JsonElement? hostKey, JsonElement? trustedKeys, string? keyExchange, string? reason)
     {
         lock (_changes)
         {
-            _changes.Add(JsonSerializer.SerializeToElement(new { sessionId, state, hostKey, keyExchange, reason }));
+            _changes.Add(JsonSerializer.SerializeToElement(new { sessionId, state, hostKey, trustedKeys, keyExchange, reason }));
             _changed.TrySetResult();
             _changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
         }

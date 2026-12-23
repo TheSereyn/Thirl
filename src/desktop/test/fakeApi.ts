@@ -75,7 +75,7 @@ export function installFakeApi(): void {
         fake.calls.push(['open', address, size])
         return fake.opened
       },
-      answerHostKey: (id, accept) => record('answerHostKey', id, accept),
+      answerHostKey: (id, answer) => record('answerHostKey', id, answer),
       answerPassword: (id, password) => record('answerPassword', id, password),
       write: (id, data) => record('write', id, new TextDecoder().decode(data)),
       resize: (id, size) => record('resize', id, size),

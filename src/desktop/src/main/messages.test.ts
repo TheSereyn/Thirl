@@ -11,6 +11,17 @@ test('parseOutput keeps the bytes of a split character', () => {
   expect(batch.completed).toBe(false)
 })
 
+test('parseChange keeps the trusted keys next to a changed one', () => {
+  const hostKey = { type: 'ssh-ed25519', fingerprint: 'SHA256:new' }
+  const trustedKeys = [{ type: 'ssh-rsa', fingerprint: 'SHA256:old' }]
+
+  expect(parseChange({ sessionId: 's', state: 'hostKeyChanged', hostKey, trustedKeys })).toEqual({
+    sessionId: 's',
+    status: { state: 'hostKeyChanged', hostKey, trustedKeys }
+  })
+  expect(() => parseChange({ sessionId: 's', state: 'hostKeyChanged', hostKey })).toThrow()
+})
+
 test('parseChange keeps only what belongs to the state', () => {
   const hostKey = { type: 'ssh-ed25519', fingerprint: 'SHA256:x' }
   const change = { sessionId: 's', hostKey, keyExchange: null, reason: null, extra: 1 }

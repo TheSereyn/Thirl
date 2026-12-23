@@ -1,6 +1,12 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { EngineStatus } from '../shared/engineStatus'
-import type { OutputBatch, Result, SessionChange, TerminalSize } from '../shared/session'
+import type {
+  HostKeyAnswer,
+  OutputBatch,
+  Result,
+  SessionChange,
+  TerminalSize
+} from '../shared/session'
 
 const api = {
   engine: {
@@ -16,8 +22,8 @@ const api = {
     /** Starts to connect, and returns the session's id. onChange tells how it goes. */
     open: (address: string, size: TerminalSize): Promise<Result<string>> =>
       ipcRenderer.invoke('session:open', address, size),
-    answerHostKey: (sessionId: string, accept: boolean): Promise<Result<void>> =>
-      ipcRenderer.invoke('session:answerHostKey', sessionId, accept),
+    answerHostKey: (sessionId: string, answer: HostKeyAnswer): Promise<Result<void>> =>
+      ipcRenderer.invoke('session:answerHostKey', sessionId, answer),
     answerPassword: (sessionId: string, password: string): Promise<Result<void>> =>
       ipcRenderer.invoke('session:answerPassword', sessionId, password),
     write: (sessionId: string, data: Uint8Array): Promise<Result<void>> =>

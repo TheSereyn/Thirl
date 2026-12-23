@@ -1,4 +1,9 @@
-import { errorCodes, type SessionChange, type SessionStatus } from '../../../shared/session'
+import {
+  errorCodes,
+  type HostKeyAnswer,
+  type SessionChange,
+  type SessionStatus
+} from '../../../shared/session'
 import type { Screen } from '../terminal/screen'
 
 /** The most input to send at once, in bytes. */
@@ -64,8 +69,8 @@ export class SessionRunner {
     if (early) this.#onStatus(this.#current, early)
   }
 
-  async answerHostKey(accept: boolean): Promise<void> {
-    if (this.#current) await window.api.sessions.answerHostKey(this.#current.id, accept)
+  async answerHostKey(answer: HostKeyAnswer): Promise<void> {
+    if (this.#current) await window.api.sessions.answerHostKey(this.#current.id, answer)
   }
 
   async answerPassword(password: string): Promise<void> {

@@ -1,5 +1,5 @@
 import { PrimaryButton } from '../controls/PrimaryButton'
-import { useEffect, useRef } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import styles from './QuickConnect.module.css'
 
 interface QuickConnectProps {
@@ -19,7 +19,8 @@ export function QuickConnect(props: QuickConnectProps): React.JSX.Element {
   const field = useRef<HTMLInputElement>(null)
 
   // On the first view, and whenever there is something to correct or connect again.
-  useEffect(() => {
+  // Before the page handles another key, as in Prompt.
+  useLayoutEffect(() => {
     if (autoFocus) field.current?.select()
   }, [autoFocus, problem])
 

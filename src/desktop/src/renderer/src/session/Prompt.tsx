@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from 'react'
+import { useId, useLayoutEffect, useRef } from 'react'
 import styles from './Prompt.module.css'
 
 interface PromptProps {
@@ -21,7 +21,8 @@ export function Prompt(props: PromptProps): React.JSX.Element {
   const id = useId()
   const dialog = useRef<HTMLFormElement>(null)
 
-  useEffect(() => {
+  // Before the page handles another key. A plain effect runs later, and a Tab in between is lost.
+  useLayoutEffect(() => {
     if (!dialog.current?.contains(document.activeElement)) dialog.current?.focus()
   }, [])
 

@@ -1,6 +1,6 @@
 import '@xterm/xterm/css/xterm.css'
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { openScreen, type Screen } from './screen'
 import styles from './TerminalView.module.css'
 
@@ -36,7 +36,8 @@ export function TerminalView(props: TerminalViewProps): React.JSX.Element {
 
   useEffect(() => screen.current?.setForScreenReader(forScreenReader), [forScreenReader])
 
-  useEffect(() => {
+  // Before the page handles another key, so that nothing typed is lost.
+  useLayoutEffect(() => {
     if (active) screen.current?.focus()
   }, [active])
 

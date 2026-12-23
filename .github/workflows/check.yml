@@ -85,6 +85,15 @@ jobs:
         if: runner.os == 'Linux'
         working-directory: src/desktop
         run: xvfb-run --auto-servernum npm run test:app
+      - name: Keep the screenshots of failed tests
+        if: ${{ failure() && runner.os == 'Linux' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: failed-tests
+          # Only these. Playwright's traces and error-context.md hold the passwords that a test typed.
+          path: src/desktop/test-results/**/*.png
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Say what Windows did not run
         if: ${{ !cancelled() && runner.os == 'Windows' }}
         run: echo "::notice title=Not run on Windows::The whole-app tests (src/desktop/e2e), and the tests that need Linux. The two test steps name each test they skipped."

@@ -3,6 +3,7 @@
     min-block-size: 0;
     min-inline-size: 0;
     padding: var(--space-xs);
+    background-color: var(--scheme-background);
 }
 
 .frame[data-hidden='true'] {

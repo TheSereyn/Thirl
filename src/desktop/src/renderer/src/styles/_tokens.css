@@ -24,7 +24,6 @@
     --font-family-body: 'Inter', system-ui, sans-serif;
     --font-family-heading: 'Space Grotesk', var(--font-family-body);
     --font-family-mono: 'Cascadia Mono', 'DejaVu Sans Mono', 'Liberation Mono', monospace;
-    --font-size-terminal: 14px;
     --font-size-body: 1rem;
     --font-size-lg: 1.25rem;
     --font-weight-body: 400;
@@ -42,6 +41,7 @@
     --cut-corner: 12px;
     --size-bar: 3.5rem;
     --size-divider: 8px;
+    --size-side: 26rem;
     --size-mark: 0.625rem;
     --field-width: 16rem;
     --count-width: 6rem;

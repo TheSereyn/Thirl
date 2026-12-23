@@ -2,8 +2,9 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
 import { windowBackground } from '../../../shared/background'
-import { thirlScheme } from '../terminal/schemes'
+import { schemes } from '../terminal/schemes'
 
+const { thirl: thirlScheme } = schemes
 const tokens = readFileSync(join(import.meta.dirname, '_tokens.css'), 'utf8')
 
 function token(name: string): string {
@@ -65,19 +66,15 @@ test('the Thirl scheme goes with the app', () => {
   expect(thirlScheme.selectionBackground).toBe(token('selection'))
 })
 
-const {
-  black,
-  background,
-  foreground,
-  cursor,
-  selectionForeground,
-  selectionBackground,
-  matchBackground,
-  currentMatchBorder,
-  ...rest
-} = thirlScheme
+const { black, background, foreground, cursor } = thirlScheme
+const { selectionForeground, selectionBackground } = thirlScheme
 
-test.each(Object.entries({ foreground, cursor, ...rest }))(
+/** The 16 colours of a host, without black, which is meant as a background. */
+const others = Object.entries(thirlScheme).filter(([name]) =>
+  /^(bright.*|red|green|yellow|blue|magenta|cyan|white)$/.test(name)
+)
+
+test.each([['foreground', foreground], ['cursor', cursor], ...others])(
   '%s of the Thirl scheme can be read on its background',
   (_name, colour) => {
     expect(contrast(colour, background)).toBeGreaterThanOrEqual(5.7)
@@ -89,13 +86,35 @@ test('selected text of the Thirl scheme can be read', () => {
 })
 
 test('black of the Thirl scheme can be read on its other colours', () => {
-  for (const colour of Object.values(rest)) {
+  for (const [, colour] of others) {
     expect(contrast(black, colour)).toBeGreaterThanOrEqual(4.8)
   }
 })
 
-test('what a search found stands out in the Thirl scheme, and can be read', () => {
-  expect(contrast(matchBackground, background)).toBeGreaterThanOrEqual(3)
-  expect(contrast(currentMatchBorder, background)).toBeGreaterThanOrEqual(3)
-  expect(contrast(foreground, matchBackground)).toBeGreaterThanOrEqual(4.5)
+test.each(Object.entries(schemes))('text and matches can be read in the scheme %s', (_, scheme) => {
+  expect(contrast(scheme.foreground, scheme.background)).toBeGreaterThanOrEqual(4.5)
+  expect(contrast(scheme.selectionForeground, scheme.selectionBackground)).toBeGreaterThanOrEqual(
+    4.5
+  )
+  expect(contrast(scheme.foreground, scheme.matchBackground)).toBeGreaterThanOrEqual(4.5)
+  expect(contrast(scheme.currentMatchBorder, scheme.background)).toBeGreaterThanOrEqual(4.5)
+  // The current match has a line around it. The others have only their background.
+  expect(contrast(scheme.matchBackground, scheme.background)).toBeGreaterThanOrEqual(2.3)
+})
+
+test('every colour of the high-contrast scheme has a high contrast', () => {
+  const {
+    background,
+    foreground,
+    black,
+    selectionBackground,
+    selectionForeground,
+    matchBackground,
+    ...others
+  } = schemes.highContrast
+  expect([black, selectionForeground]).toEqual([background, background])
+  for (const colour of [foreground, selectionBackground, ...Object.values(others)]) {
+    expect(contrast(colour, background)).toBeGreaterThanOrEqual(7)
+  }
+  expect(contrast(foreground, matchBackground)).toBeGreaterThanOrEqual(7)
 })

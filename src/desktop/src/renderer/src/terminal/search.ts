@@ -1,4 +1,4 @@
-import { SearchAddon } from '@xterm/addon-search'
+import { SearchAddon, type ISearchDecorationOptions } from '@xterm/addon-search'
 import type { IBuffer, IBufferLine, IBufferRange, IMarker, Terminal } from '@xterm/xterm'
 import type { Scheme } from './schemes'
 
@@ -24,6 +24,8 @@ export interface Matches {
 export interface Search {
   /** Finds the newest match, or the one before or after the current one. An empty text finds nothing. */
   find: (text: string, matchCase: boolean, which: 'newest' | 'previous' | 'next') => void
+  /** Marks the matches again, after the terminal got other colours. */
+  recolour: (scheme: Scheme) => void
   /** Searches again what was printed while nobody could see it. */
   catchUp: () => void
   /** Takes the marks away. */
@@ -58,14 +60,8 @@ export function searchIn(
   addon.onDidChangeResults(({ resultIndex, resultCount }) =>
     onMatches({ current: resultIndex < 0 ? undefined : resultIndex + 1, count: resultCount })
   )
-  const decorations = {
-    matchBackground: scheme.matchBackground,
-    // Only the current one has a line around it.
-    activeMatchBorder: scheme.currentMatchBorder,
-    // The ruler does not show, but the add-on asks for its colours.
-    matchOverviewRuler: scheme.matchBackground,
-    activeMatchColorOverviewRuler: scheme.currentMatchBorder
-  }
+  // The add-on keeps this object, and reads it for each search.
+  const decorations = marksIn(scheme)
 
   return {
     find: (text, matchCase, which) => {
@@ -80,12 +76,27 @@ export function searchIn(
       else addon.findPrevious(text, options)
       uncover(terminal, place.get())
     },
+    recolour: (scheme) => {
+      Object.assign(decorations, marksIn(scheme))
+      output.now()
+    },
     catchUp: output.catchUp,
     stop: () => {
       addon.dispose()
       output.stop()
       place.forget()
     }
+  }
+}
+
+function marksIn({ matchBackground, currentMatchBorder }: Scheme): ISearchDecorationOptions {
+  return {
+    matchBackground,
+    // Only the current one has a line around it.
+    activeMatchBorder: currentMatchBorder,
+    // The ruler does not show, but the add-on asks for its colours.
+    matchOverviewRuler: matchBackground,
+    activeMatchColorOverviewRuler: currentMatchBorder
   }
 }
 
@@ -150,6 +161,8 @@ interface WatchedOutput {
   /** Calls back when something was printed, but not more often than the page can take. */
   onPrinted: (callback: () => void) => { dispose: () => void }
   catchUp: () => void
+  /** Calls back without waiting, also when nothing was printed. */
+  now: () => void
   stop: () => void
 }
 
@@ -179,6 +192,11 @@ function watchOutput(terminal: Terminal, isShown: () => boolean): WatchedOutput 
     },
     catchUp: () => {
       if (hasNew) plan()
+    },
+    now: () => {
+      hasNew = true
+      clearTimeout(timer)
+      tell()
     },
     stop: () => {
       printed.dispose()

@@ -1,0 +1,44 @@
+.font {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    gap: var(--space-xs);
+}
+
+.name {
+    display: grid;
+    gap: var(--space-xs);
+}
+
+.name input {
+    min-inline-size: 0;
+}
+
+.status,
+.preview {
+    grid-column: 1 / -1;
+}
+
+/* A long name of a font can have no space in it. */
+.status {
+    color: var(--color-text-muted);
+    overflow-wrap: anywhere;
+}
+
+.preview {
+    padding: var(--space-xs);
+    border: var(--border-width) solid var(--color-border);
+    overflow: hidden;
+    background-color: var(--scheme-background);
+    color: var(--scheme-foreground);
+    font-family: var(--preview-font);
+    font-size: var(--preview-size);
+}
+
+.green {
+    color: var(--scheme-green);
+}
+
+.red {
+    color: var(--scheme-red);
+}

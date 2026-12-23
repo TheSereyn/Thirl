@@ -1,7 +1,9 @@
 import '@xterm/xterm/css/xterm.css'
 
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { usePaneFocus } from '../pane/paneFocus'
+import { TerminalLook } from './look'
+import { schemeProperties, schemes } from './schemes'
 import { openScreen, type Screen } from './screen'
 import { SearchBar } from './SearchBar'
 import styles from './TerminalView.module.css'
@@ -32,11 +34,14 @@ export function TerminalView(props: TerminalViewProps): React.JSX.Element {
   const { forScreenReader, onScreen, onLeave } = props
   const container = useRef<HTMLDivElement>(null)
   const screen = useRef<Screen>(null)
+  const look = useContext(TerminalLook)
   const [searched, setSearched] = useState<Screen | null>(null)
+
+  const open = useEffectEvent((place: HTMLElement) => openScreen(place, look, onLeave))
 
   useEffect(() => {
     if (!container.current) return
-    const opened = openScreen(container.current, onLeave)
+    const opened = open(container.current)
     screen.current = opened
     setSearched(opened)
     onScreen(opened)
@@ -45,16 +50,23 @@ export function TerminalView(props: TerminalViewProps): React.JSX.Element {
       screen.current = null
       opened.dispose()
     }
-  }, [onScreen, onLeave])
+  }, [onScreen])
 
   useEffect(() => screen.current?.setForScreenReader(forScreenReader), [forScreenReader])
 
   useEffect(() => screen.current?.setShown(tabShown), [tabShown])
 
+  useEffect(() => screen.current?.setLook(look), [look])
+
   usePaneFocus(screen, undefined, active && !covered && !searching)
 
   return (
-    <div className={styles.frame} data-hidden={hidden} inert={hidden || covered}>
+    <div
+      className={styles.frame}
+      style={schemeProperties(schemes[look.scheme])}
+      data-hidden={hidden}
+      inert={hidden || covered}
+    >
       <div ref={container} className={styles.terminal} data-testid="terminal" />
       {searching > 0 && searched && (
         <SearchBar

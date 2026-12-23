@@ -1,0 +1,80 @@
+.dialog {
+    margin-block: 0;
+    margin-inline: auto 0;
+    inline-size: min(100%, var(--size-side));
+    block-size: 100%;
+    max-inline-size: none;
+    max-block-size: none;
+    padding: 0;
+    border: 0;
+    border-inline-start: var(--border-width) solid var(--color-control);
+    background-color: var(--color-surface-raised);
+    color: inherit;
+}
+
+/* The terminals behind it stay as they are, because the user is choosing how they look. */
+.dialog::backdrop {
+    background-color: transparent;
+}
+
+.body {
+    --stack-space: var(--space-lg);
+
+    padding: var(--space-lg);
+}
+
+.header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.title {
+    font-size: var(--font-size-lg);
+}
+
+.schemes {
+    padding: 0;
+    border: 0;
+    display: grid;
+    gap: var(--space-xs);
+}
+
+.schemes legend {
+    padding: 0;
+    margin-block-end: var(--space-xs);
+    font-weight: var(--font-weight-medium);
+}
+
+.scheme,
+.check {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+    font-weight: var(--font-weight-body);
+}
+
+.scheme input,
+.check input {
+    accent-color: var(--color-primary);
+}
+
+.swatches {
+    display: flex;
+    gap: var(--space-2xs);
+    margin-inline-start: auto;
+    padding: var(--space-2xs);
+    border: var(--border-width) solid var(--color-border);
+    background-color: var(--scheme-background);
+}
+
+.swatch {
+    inline-size: var(--size-mark);
+    block-size: var(--size-mark);
+    background-color: var(--swatch);
+}
+
+.hint {
+    color: var(--color-text-muted);
+    font-weight: var(--font-weight-body);
+}

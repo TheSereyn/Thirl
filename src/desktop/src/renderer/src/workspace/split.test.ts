@@ -347,7 +347,7 @@ test('Tab reaches the dividers from the tabs, before a terminal takes it', async
 
   await page.keyboard.press('Control+F6')
   await page.getByRole('tab').focus()
-  for (let press = 0; press < 3; press++) await page.keyboard.press('Tab')
+  for (let press = 0; press < 4; press++) await page.keyboard.press('Tab')
 
   expect(await page.locator(':focus').getAttribute('role')).toBe('separator')
 })

@@ -116,6 +116,10 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings)
         {
             await settings.ChangeAsync(request, cancellationToken);
         }
+        catch (ArgumentException error)
+        {
+            throw RefuseValue(error.Message);
+        }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             throw Refuse(ErrorCodes.SettingsUnavailable, "The settings cannot be saved.");

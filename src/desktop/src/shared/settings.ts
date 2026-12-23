@@ -1,11 +1,45 @@
+/** The colours that a terminal can have. The first is the default. */
+export const terminalSchemes = ['thirl', 'gruvboxDark', 'dracula', 'highContrast'] as const
+export type TerminalSchemeName = (typeof terminalSchemes)[number]
+
+/** In pixels. */
+export const fontSizes = { smallest: 8, largest: 32 }
+/** The longest name of a font, in characters. */
+export const longestFontName = 100
+
 /** What Thirl remembers about how the user wants it. */
 export interface Settings {
   /** Lets a screen reader read what the terminal shows. */
   screenReaderMode: boolean
+  terminalScheme: TerminalSchemeName
+  /** The name of an installed font. Empty for the one that comes with Thirl. */
+  terminalFont: string
+  /** In pixels. */
+  terminalFontSize: number
+}
+
+export const defaultSettings: Settings = {
+  screenReaderMode: false,
+  terminalScheme: 'thirl',
+  terminalFont: '',
+  terminalFontSize: 14
 }
 
 export interface StoredSettings {
   settings: Settings
   /** The file with the settings is damaged or cannot be opened, so these are the defaults. */
   isUnreadable: boolean
+}
+
+export function isTerminalScheme(value: unknown): value is TerminalSchemeName {
+  return terminalSchemes.some((scheme) => scheme === value)
+}
+
+export function isFontName(value: unknown): value is string {
+  return typeof value === 'string' && value.length <= longestFontName && !/\p{Cc}/u.test(value)
+}
+
+export function isFontSize(value: unknown): value is number {
+  const { smallest, largest } = fontSizes
+  return Number.isInteger(value) && Number(value) >= smallest && Number(value) <= largest
 }

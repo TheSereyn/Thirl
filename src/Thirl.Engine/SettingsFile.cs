@@ -11,6 +11,12 @@ namespace Thirl.Engine;
 internal sealed class SettingsFile(string dataFolder) : IAsyncDisposable
 {
     private const string ScreenReaderMode = "screenReaderMode";
+    private const string TerminalScheme = "terminalScheme";
+    private const string TerminalFont = "terminalFont";
+    private const string TerminalFontSize = "terminalFontSize";
+
+    private const int DefaultFontSize = 14;
+    private const int LongestFontName = 100;
 
     private static readonly JsonSerializerOptions _format = new() { WriteIndented = true };
 
@@ -34,10 +40,21 @@ internal sealed class SettingsFile(string dataFolder) : IAsyncDisposable
     }
 
     /// <summary>Changes what the request holds. A damaged file is kept beside the new one.</summary>
+    /// <exception cref="ArgumentException">A value is out of range. Nothing changes then.</exception>
     /// <exception cref="IOException">The file cannot be read or written.</exception>
     /// <exception cref="UnauthorizedAccessException">The user may not read or write the file.</exception>
     public Task ChangeAsync(ChangeSettingsRequest request, CancellationToken cancellationToken)
     {
+        if (request.TerminalFont is { } font && !IsFontName(font))
+        {
+            throw new ArgumentException("The font is not valid.", nameof(request));
+        }
+
+        if (request.TerminalFontSize is { } size && !IsFontSize(size))
+        {
+            throw new ArgumentException("The size of the font is not valid.", nameof(request));
+        }
+
         var change = WriteAsync(request, cancellationToken);
         lock (_gate)
         {
@@ -65,6 +82,21 @@ internal sealed class SettingsFile(string dataFolder) : IAsyncDisposable
                     values[ScreenReaderMode] = screenReaderMode;
                 }
 
+                if (request.TerminalScheme is { } scheme)
+                {
+                    values[TerminalScheme] = NameOf(scheme);
+                }
+
+                if (request.TerminalFont is { } font)
+                {
+                    values[TerminalFont] = font;
+                }
+
+                if (request.TerminalFontSize is { } size)
+                {
+                    values[TerminalFontSize] = size;
+                }
+
                 return values.ToJsonString(_format) + "\n";
             },
             cancellationToken,
@@ -73,7 +105,32 @@ internal sealed class SettingsFile(string dataFolder) : IAsyncDisposable
 
     private static SettingsInfo ToSettings(JsonObject values)
     {
-        return new SettingsInfo(values[ScreenReaderMode] is JsonValue value && value.TryGetValue(out bool isOn) && isOn);
+        var scheme = Find<string>(values, TerminalScheme);
+        return new SettingsInfo(
+            Find<bool>(values, ScreenReaderMode),
+            Enum.GetValues<Contracts.TerminalScheme>().FirstOrDefault(one => NameOf(one) == scheme),
+            Find<string>(values, TerminalFont) is { } font && IsFontName(font) ? font : "",
+            Find<int>(values, TerminalFontSize) is var size && IsFontSize(size) ? size : DefaultFontSize);
+    }
+
+    private static T? Find<T>(JsonObject values, string name)
+    {
+        return values[name] is JsonValue value && value.TryGetValue(out T? found) ? found : default;
+    }
+
+    private static string NameOf(Contracts.TerminalScheme scheme)
+    {
+        return JsonNamingPolicy.CamelCase.ConvertName(scheme.ToString());
+    }
+
+    private static bool IsFontName(string name)
+    {
+        return name.Length <= LongestFontName && !name.Any(char.IsControl);
+    }
+
+    private static bool IsFontSize(int size)
+    {
+        return size is >= 8 and <= 32;
     }
 
     private static JsonObject Parse(string? text)

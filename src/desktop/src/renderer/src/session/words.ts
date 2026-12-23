@@ -21,6 +21,8 @@ export function describeState(address: string, status: SessionStatus): string | 
       return `Connecting to ${address}…`
     case 'awaitingHostKey':
       return `Check the key of ${address}`
+    case 'hostKeyChanged':
+      return `${address} is blocked`
     case 'awaitingPassword':
       return `Signing in to ${address}`
     case 'connected':
@@ -35,7 +37,9 @@ export function describeEnd(address: string, reason: EndReason): string {
     case 'failed':
       return `Could not connect to ${address}. Check the address and the password, and try again.`
     case 'hostKeyChanged':
-      return `${address} offered a different key than the one you accepted. Nothing was sent, including your password.`
+      return `${address} stays blocked, because its key is not the one you trusted. Nothing was sent, including your password.`
+    case 'trustedHostsUnavailable':
+      return `Did not connect to ${address}, because Thirl cannot read or save the hosts you trust. Check the file known_hosts in ~/.config/Thirl, or in %APPDATA%\\Thirl on Windows.`
     case 'closedByHost':
       return `The session with ${address} has ended.`
     case 'closedByUser':
@@ -43,4 +47,10 @@ export function describeEnd(address: string, reason: EndReason): string {
     case 'connectionLost':
       return `The connection to ${address} was lost.`
   }
+}
+
+/** The command that shows the same fingerprint on the host itself. */
+export function describeCheck(keyType: string): string {
+  const name = keyType.startsWith('ecdsa-') ? 'ecdsa' : keyType.replace(/^ssh-/, '')
+  return `ssh-keygen -lf /etc/ssh/ssh_host_${name}_key.pub`
 }

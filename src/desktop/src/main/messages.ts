@@ -1,4 +1,10 @@
-import type { EndReason, OutputBatch, SessionChange, SessionStatus } from '../shared/session'
+import type {
+  EndReason,
+  HostKey,
+  OutputBatch,
+  SessionChange,
+  SessionStatus
+} from '../shared/session'
 
 /** What arrives from the engine is unknown until it is checked here. */
 
@@ -21,6 +27,7 @@ export function parseChange(value: unknown): SessionChange {
 const endReasons: Record<EndReason, true> = {
   failed: true,
   hostKeyChanged: true,
+  trustedHostsUnavailable: true,
   closedByHost: true,
   closedByUser: true,
   connectionLost: true
@@ -31,11 +38,14 @@ function parseStatus(message: Record<string, unknown>): SessionStatus {
     case 'connecting':
     case 'awaitingPassword':
       return { state: message.state }
-    case 'awaitingHostKey': {
-      const { type, fingerprint } = asRecord(message.hostKey)
+    case 'awaitingHostKey':
+      return { state: message.state, hostKey: parseHostKey(message.hostKey) }
+    case 'hostKeyChanged': {
+      if (!Array.isArray(message.trustedKeys)) throw unexpected()
       return {
         state: message.state,
-        hostKey: { type: asString(type), fingerprint: asString(fingerprint) }
+        hostKey: parseHostKey(message.hostKey),
+        trustedKeys: message.trustedKeys.map(parseHostKey)
       }
     }
     case 'connected':
@@ -48,6 +58,11 @@ function parseStatus(message: Record<string, unknown>): SessionStatus {
     default:
       throw unexpected()
   }
+}
+
+function parseHostKey(value: unknown): HostKey {
+  const { type, fingerprint } = asRecord(value)
+  return { type: asString(type), fingerprint: asString(fingerprint) }
 }
 
 function isEndReason(value: string): value is EndReason {

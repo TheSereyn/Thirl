@@ -4,19 +4,22 @@ namespace Thirl.Sessions;
 public sealed class Session : IAsyncDisposable
 {
     private readonly ITransport _transport;
+    private readonly TrustedHosts _trustedHosts;
     private readonly HostAddress _address;
     private readonly Action<Session, SessionStatus> _onChange;
     private readonly CancellationTokenSource _closing = new();
     private readonly Lock _lock = new();
     private readonly Task _life;
-    private TaskCompletionSource<bool>? _hostKeyAnswer;
+    private TaskCompletionSource<HostKeyDecision>? _hostKeyAnswer;
+    private bool _hostKeyChanged;
     private TaskCompletionSource<string>? _passwordAnswer;
     private TerminalSize _size;
     private IShell? _shell;
 
-    internal Session(ITransport transport, HostAddress address, TerminalSize size, Action<Session, SessionStatus> onChange)
+    internal Session(ITransport transport, TrustedHosts trustedHosts, HostAddress address, TerminalSize size, Action<Session, SessionStatus> onChange)
     {
         _transport = transport;
+        _trustedHosts = trustedHosts;
         _address = address;
         _size = size;
         _onChange = onChange;
@@ -26,9 +29,21 @@ public sealed class Session : IAsyncDisposable
     public string Id { get; } = Guid.NewGuid().ToString("N");
 
     /// <summary>The user's decision on the host's key.</summary>
-    public void AnswerHostKey(bool accept)
+    /// <exception cref="WrongStateException">
+    /// The session did not ask for this. A changed key can only be replaced, and never trusted as if the
+    /// host were new, so that no caller can miss the warning.
+    /// </exception>
+    public void AnswerHostKey(HostKeyDecision decision)
     {
-        Answer(ref _hostKeyAnswer, accept);
+        lock (_lock)
+        {
+            if (decision != HostKeyDecision.Cancel && (decision == HostKeyDecision.Replace) != _hostKeyChanged)
+            {
+                throw new WrongStateException("This is not an answer to the question about the key.");
+            }
+
+            Answer(ref _hostKeyAnswer, decision);
+        }
     }
 
     public void AnswerPassword(string password)
@@ -89,6 +104,11 @@ public sealed class Session : IAsyncDisposable
         {
             reason = EndReason.HostKeyChanged;
         }
+        catch (TrustedHostsException error)
+        {
+            await Console.Error.WriteLineAsync($"Session {Id}: {error.Message} {error.InnerException?.Message}");
+            reason = EndReason.TrustedHostsUnavailable;
+        }
         catch (TransportException error)
         {
             await Console.Error.WriteLineAsync($"Session {Id} failed: {error.InnerException?.GetType().Name ?? error.Message}");
@@ -99,37 +119,60 @@ public sealed class Session : IAsyncDisposable
     }
 
     /// <summary>
-    /// Connects twice when the key is not known yet. The first attempt only learns the key, so that no
-    /// connection is held open while the user thinks. The second accepts exactly that key.
+    /// Connects once to a trusted host. Otherwise it connects twice. The first attempt only learns the key,
+    /// so that no connection is held open while the user thinks. The second accepts exactly that key.
     /// </summary>
     private async Task<IShell> ConnectAsync()
     {
+        Change(new SessionStatus.Connecting());
+        var trusted = await _trustedHosts.KeysOfAsync(_address, _closing.Token);
         HostKey? offered = null;
         try
         {
-            return await OpenAsync(key =>
+            return await OpenAsync(trusted, key =>
             {
                 offered = key;
-                return false;
+                return trusted.Contains(key);
             });
         }
         catch (HostKeyRefusedException) when (offered is not null)
         {
-            var accepted = offered;
-            if (!await AskAsync(ref _hostKeyAnswer, new SessionStatus.AwaitingHostKey(accepted), _closing.Token))
-            {
-                await _closing.CancelAsync();
-            }
+            // Below, because the user decides.
+        }
 
-            return await OpenAsync(key => key == accepted);
+        await DecideAsync(offered, trusted);
+        Change(new SessionStatus.Connecting());
+        return await OpenAsync([offered], key => key == offered);
+    }
+
+    /// <summary>Asks the user about a key that is not trusted. Returns only when Thirl may connect to it.</summary>
+    private async Task DecideAsync(HostKey offered, IReadOnlyList<HostKey> trusted)
+    {
+        var changed = trusted.Count > 0;
+        lock (_lock)
+        {
+            _hostKeyChanged = changed;
+        }
+
+        SessionStatus question = changed ? new SessionStatus.HostKeyChanged(offered, trusted) : new SessionStatus.AwaitingHostKey(offered);
+        switch (await AskAsync(ref _hostKeyAnswer, question, _closing.Token))
+        {
+            case HostKeyDecision.Cancel when changed:
+                throw new HostKeyRefusedException("The user kept the host blocked.");
+            case HostKeyDecision.Cancel:
+                await _closing.CancelAsync();
+                _closing.Token.ThrowIfCancellationRequested();
+                break;
+            case HostKeyDecision.Trust or HostKeyDecision.Replace:
+                await _trustedHosts.TrustAsync(_address, offered, _closing.Token);
+                break;
         }
     }
 
-    private Task<IShell> OpenAsync(Func<HostKey, bool> acceptHostKey)
+    private Task<IShell> OpenAsync(IReadOnlyList<HostKey> preferred, Func<HostKey, bool> acceptHostKey)
     {
-        _closing.Token.ThrowIfCancellationRequested();
-        Change(new SessionStatus.Connecting());
-        return _transport.OpenAsync(new ConnectRequest(_address, _size, acceptHostKey, AskPasswordAsync), _closing.Token);
+        List<string> types = [.. preferred.Select(key => key.Type)];
+        return _transport.OpenAsync(new ConnectRequest(_address, _size, types, acceptHostKey, AskPasswordAsync), _closing.Token);
     }
 
     private async Task<string> AskPasswordAsync(CancellationToken cancellationToken)

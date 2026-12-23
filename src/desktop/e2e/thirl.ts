@@ -1,6 +1,7 @@
 import {
   _electron as electron,
   expect,
+  test,
   type ElectronApplication,
   type Page
 } from '@playwright/test'
@@ -9,7 +10,8 @@ import { readdirSync, readFileSync, readlinkSync } from 'node:fs'
 /** Starts the built app. */
 export function launchThirl(): Promise<ElectronApplication> {
   return electron.launch({
-    args: ['.'],
+    // A folder of its own, so that a test starts without trusted hosts.
+    args: ['.', `--user-data-dir=${test.info().outputPath('user-data')}`],
     // Playwright turns Chromium's sandbox off by default. Users run with it on.
     chromiumSandbox: process.env['ELECTRON_DISABLE_SANDBOX'] !== '1'
   })
@@ -25,12 +27,16 @@ export async function readablePage(app: ElectronApplication): Promise<Page> {
   return page
 }
 
-/** Sends the address, accepts the key and answers with a password. */
+/** Sends the address, trusts the key and answers with a password. */
 export async function signIn(page: Page, password: string): Promise<void> {
   await page.keyboard.press('Enter')
   await expect(page.getByRole('dialog')).toContainText('SHA256:')
   await page.keyboard.press('Tab')
   await page.keyboard.press('Enter')
+  await answerPassword(page, password)
+}
+
+export async function answerPassword(page: Page, password: string): Promise<void> {
   await expect(page.getByLabel(/^Password/)).toBeFocused()
   await page.keyboard.type(password)
   await page.keyboard.press('Enter')

@@ -44,6 +44,18 @@ public class OpenSshServer : IAsyncInitializer, IAsyncDisposable
         return server;
     }
 
+    /// <summary>The key that a server offers, as OpenSSH writes it: its type and the key in base64.</summary>
+    public static async Task<string> ScanKeyAsync(int port, string type, CancellationToken cancellationToken)
+    {
+        using var scan = Process.Start(new ProcessStartInfo("ssh-keyscan", ["-t", type, "-p", $"{port}", "127.0.0.1"])
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        }) ?? throw new InvalidOperationException("ssh-keyscan did not start.");
+        var output = await scan.StandardOutput.ReadToEndAsync(cancellationToken);
+        return output.Split('\n').First(line => !line.StartsWith('#', StringComparison.Ordinal)).Split(' ', 2)[1];
+    }
+
     public async Task InitializeAsync()
     {
         string[] script = ["-n", "bash", Path.Combine(AppContext.BaseDirectory, "run-openssh-server.sh")];

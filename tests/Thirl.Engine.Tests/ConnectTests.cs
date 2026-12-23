@@ -49,7 +49,7 @@ public sealed class ConnectTests(OpenSshServer server)
         var session = await engine.OpenAsync(fresh.Address, cancellationToken);
         await engine.WaitForAsync(session, "awaitingHostKey", cancellationToken);
 
-        await engine.CallAsync("session/answerHostKey", new { sessionId = session, accept = false }, cancellationToken);
+        await engine.CallAsync("session/answerHostKey", new { sessionId = session, answer = "cancel" }, cancellationToken);
 
         var ended = await engine.WaitForAsync(session, "ended", cancellationToken);
         await Assert.That(ended.GetProperty("reason").GetString()).IsEqualTo("closedByUser");
@@ -72,7 +72,7 @@ public sealed class ConnectTests(OpenSshServer server)
         }
 
         await using var second = await OpenSshServer.StartAsync("--port", $"{port}");
-        await engine.CallAsync("session/answerHostKey", new { sessionId = session, accept = true }, cancellationToken);
+        await engine.CallAsync("session/answerHostKey", new { sessionId = session, answer = "once" }, cancellationToken);
 
         var ended = await engine.WaitForAsync(session, "ended", cancellationToken);
         await Assert.That(ended.GetProperty("reason").GetString()).IsEqualTo("hostKeyChanged");
@@ -195,7 +195,7 @@ public sealed class ConnectTests(OpenSshServer server)
         await engine.WaitForAsync(session, "awaitingHostKey", cancellationToken);
         if (state != "awaitingHostKey")
         {
-            await engine.CallAsync("session/answerHostKey", new { sessionId = session, accept = true }, cancellationToken);
+            await engine.CallAsync("session/answerHostKey", new { sessionId = session, answer = "once" }, cancellationToken);
             await engine.WaitForAsync(session, "awaitingPassword", cancellationToken);
         }
 

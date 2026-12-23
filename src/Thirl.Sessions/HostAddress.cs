@@ -6,7 +6,8 @@ namespace Thirl.Sessions;
 /// <summary>Where to connect, and as whom.</summary>
 public sealed record HostAddress
 {
-    private const int DefaultPort = 22;
+    public const int DefaultPort = 22;
+
     private const int MaxLength = 512;
 
     private HostAddress(string username, string host, int port)
@@ -44,7 +45,7 @@ public sealed record HostAddress
             return false;
         }
 
-        if (Uri.CheckHostName(parts[0]) is not (UriHostNameType.Dns or UriHostNameType.IPv4))
+        if (!IsHost(parts[0]))
         {
             return false;
         }
@@ -53,7 +54,13 @@ public sealed record HostAddress
         return true;
     }
 
-    private static bool TryParsePort(string text, out int port)
+    /// <summary>Whether a text is the name or the address of one host.</summary>
+    internal static bool IsHost(string text)
+    {
+        return Uri.CheckHostName(text) is UriHostNameType.Dns or UriHostNameType.IPv4;
+    }
+
+    internal static bool TryParsePort(string text, out int port)
     {
         return int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out port) && port is >= 1 and <= 65535;
     }

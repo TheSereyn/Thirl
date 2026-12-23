@@ -25,6 +25,10 @@ _Avoid_: Group
 **Quick connect**:
 Opening a session from a typed address, without saving a connection.
 
+**Trusted host**:
+A host whose key the user chose to remember. Thirl blocks it when it offers another key.
+_Avoid_: Known host, saved host
+
 ### Working
 
 **Session**:

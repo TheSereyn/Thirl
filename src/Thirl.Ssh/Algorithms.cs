@@ -57,13 +57,21 @@ internal static class Algorithms
 
     private static readonly string[] _compressions = ["none"];
 
-    public static void Restrict(ConnectionInfo connection)
+    /// <param name="connection">The connection that is about to be made.</param>
+    /// <param name="preferredKeyTypes">The types of host key to offer before the others, as a key names its type.</param>
+    public static void Restrict(ConnectionInfo connection, IReadOnlyList<string> preferredKeyTypes)
     {
         Keep(connection.KeyExchangeAlgorithms, _keyExchanges);
-        Keep(connection.HostKeyAlgorithms, _hostKeys);
+        Keep(connection.HostKeyAlgorithms, [.. _hostKeys.OrderByDescending(name => preferredKeyTypes.Contains(KeyTypeOf(name)))]);
         Keep(connection.Encryptions, _ciphers);
         Keep(connection.HmacAlgorithms, _macs);
         Keep(connection.CompressionAlgorithms, _compressions);
+    }
+
+    /// <summary>An RSA key has one type, and several algorithms that sign with it.</summary>
+    private static string KeyTypeOf(string algorithm)
+    {
+        return algorithm.StartsWith("rsa-", StringComparison.Ordinal) ? "ssh-rsa" : algorithm;
     }
 
     /// <summary>Leaves only the named algorithms, in this order.</summary>

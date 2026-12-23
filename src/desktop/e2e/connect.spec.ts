@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
-import { startOpenSshServer } from './opensshServer'
-import { launchThirl, readablePage, signIn } from './thirl'
+import { startOpenSshServer, type OpenSshServer } from './opensshServer'
+import { answerPassword, launchThirl, readablePage, signIn } from './thirl'
 
 test('connects with a password and runs a command, without a mouse', async () => {
   // Without a UTF-8 locale, the shell reads the bytes of ü as commands.
@@ -17,8 +17,9 @@ test('connects with a password and runs a command, without a mouse', async () =>
     await signIn(page, 'not-the-password')
     await expect(page.getByRole('alert')).toContainText('Could not connect')
 
-    // The address is still there, and has the focus.
-    await signIn(page, server.password)
+    // The address is still there, and has the focus. The host is trusted by now.
+    await page.keyboard.press('Enter')
+    await answerPassword(page, server.password)
     const terminal = page.locator('.xterm-rows')
     await expect(terminal).toContainText('ready>')
     await page.keyboard.type('echo $((6 * 7)) grün')
@@ -38,3 +39,52 @@ test('connects with a password and runs a command, without a mouse', async () =>
     await server.stop()
   }
 })
+
+test('remembers a trusted host after a restart, and blocks it when its key has changed', async () => {
+  const first = await startOpenSshServer()
+  try {
+    await trustHost(first)
+
+    const app = await launchThirl()
+    try {
+      const page = await app.firstWindow()
+      await expect(page.getByRole('button', { name: 'Connect' })).toBeEnabled()
+      await page.keyboard.type(first.address)
+      await page.keyboard.press('Enter')
+      await expect(page.getByLabel(/^Password/)).toBeFocused()
+      await page.keyboard.press('Escape')
+      await expect(page.getByRole('alert')).toContainText('You ended the session')
+
+      // The same address with another key, as when someone else answers.
+      await first.stop()
+      const second = await startOpenSshServer('--port', first.address.split(':')[1])
+      try {
+        await page.keyboard.press('Enter')
+        const warning = page.getByRole('alertdialog')
+        await expect(warning).toContainText('Blocked')
+        await expect(warning).toContainText('Nothing was sent, including your password')
+        await page.keyboard.press('Escape')
+        await expect(page.getByRole('alert')).toContainText('stays blocked')
+      } finally {
+        await second.stop()
+      }
+    } finally {
+      await app.close()
+    }
+  } finally {
+    await first.stop()
+  }
+})
+
+async function trustHost(server: OpenSshServer): Promise<void> {
+  const app = await launchThirl()
+  try {
+    const page = await app.firstWindow()
+    await expect(page.getByRole('button', { name: 'Connect' })).toBeEnabled()
+    await page.keyboard.type(server.address)
+    await signIn(page, server.password)
+    await expect(page.getByRole('button', { name: 'End session' })).toBeVisible()
+  } finally {
+    await app.close()
+  }
+}

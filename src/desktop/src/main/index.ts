@@ -17,6 +17,8 @@ function enginePath(): string {
 
 const engine = new Engine({
   path: enginePath(),
+  // Where the engine keeps what Thirl remembers.
+  args: [app.getPath('userData')],
   onStatus: (status) => send('engine:status', status),
   onNotification: (method, params) => {
     if (method === 'session/changed') send('session:change', parseChange(params))
@@ -44,7 +46,7 @@ function start(): void {
 
   handle('engine:status', () => engine.status)
   handle('session:open', (address, size) => sessions.open(address, size))
-  handle('session:answerHostKey', (id, accept) => sessions.answerHostKey(id, accept))
+  handle('session:answerHostKey', (id, answer) => sessions.answerHostKey(id, answer))
   handle('session:answerPassword', (id, password) => sessions.answerPassword(id, password))
   handle('session:write', (id, data) => sessions.write(id, data))
   handle('session:resize', (id, size) => sessions.resize(id, size))

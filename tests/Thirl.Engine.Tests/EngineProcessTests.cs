@@ -35,7 +35,7 @@ public sealed class EngineProcessTests
     {
         // The build copies the engine beside the tests, with its own executable.
         var name = OperatingSystem.IsWindows() ? "Thirl.Engine.exe" : "Thirl.Engine";
-        return Process.Start(new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, name))
+        return Process.Start(new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, name), [Path.GetTempPath()])
         {
             RedirectStandardInput = true,
             RedirectStandardOutput = true,

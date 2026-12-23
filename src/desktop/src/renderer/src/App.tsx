@@ -1,6 +1,7 @@
 import styles from './App.module.css'
 import { EngineNotice } from './engine/EngineNotice'
 import { useEngineStatus } from './engine/useEngineStatus'
+import { ChangedKeyPrompt } from './session/ChangedKeyPrompt'
 import { HostKeyPrompt } from './session/HostKeyPrompt'
 import { PasswordPrompt } from './session/PasswordPrompt'
 import { QuickConnect } from './session/QuickConnect'
@@ -50,6 +51,14 @@ export function App(): React.JSX.Element {
         {!status && <EngineNotice status={engine} />}
         {status?.state === 'awaitingHostKey' && (
           <HostKeyPrompt address={address} hostKey={status.hostKey} onAnswer={answerHostKey} />
+        )}
+        {status?.state === 'hostKeyChanged' && (
+          <ChangedKeyPrompt
+            address={address}
+            hostKey={status.hostKey}
+            trustedKeys={status.trustedKeys}
+            onAnswer={answerHostKey}
+          />
         )}
         {status?.state === 'awaitingPassword' && (
           <PasswordPrompt address={address} onAnswer={answerPassword} onCancel={end} />

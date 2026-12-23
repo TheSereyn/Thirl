@@ -16,11 +16,13 @@ public interface ITransport
 /// <summary>What a transport needs to connect.</summary>
 /// <param name="Address">The host and the user.</param>
 /// <param name="Size">The size of the terminal.</param>
+/// <param name="PreferredKeyTypes">The types of host key to ask for first. The host chooses among all that are offered.</param>
 /// <param name="AcceptHostKey">Decides on the host's key, before anything is sent to sign in.</param>
 /// <param name="AskPasswordAsync">Asks the user for the password, when the host wants it.</param>
 public sealed record ConnectRequest(
     HostAddress Address,
     TerminalSize Size,
+    IReadOnlyList<string> PreferredKeyTypes,
     Func<HostKey, bool> AcceptHostKey,
     Func<CancellationToken, Task<string>> AskPasswordAsync);
 

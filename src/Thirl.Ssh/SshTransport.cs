@@ -29,7 +29,7 @@ public sealed class SshTransport : ITransport
         {
             Timeout = _stepLimit,
         };
-        Algorithms.Restrict(connection);
+        Algorithms.Restrict(connection, request.PreferredKeyTypes);
 
         var client = new SshClient(connection);
         var refused = false;

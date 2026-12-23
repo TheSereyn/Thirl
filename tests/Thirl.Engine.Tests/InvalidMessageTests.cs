@@ -52,7 +52,7 @@ public sealed class InvalidMessageTests
         const string SessionId = "no-such-session";
         (string Method, object Request)[] calls =
         [
-            ("session/answerHostKey", new { sessionId = SessionId, accept = true }),
+            ("session/answerHostKey", new { sessionId = SessionId, answer = "once" }),
             ("session/answerPassword", new { sessionId = SessionId, password = "x" }),
             ("session/write", new { sessionId = SessionId, data = "eA==" }),
             ("session/resize", new { sessionId = SessionId, columns = 80, rows = 24 }),
@@ -74,7 +74,7 @@ public sealed class InvalidMessageTests
         [
             ("session/open", new { address = "deploy@web-01" }),
             ("session/open", new { address = (string?)null, columns = 80, rows = 24 }),
-            ("session/answerHostKey", new { sessionId = "x", accept = "yes" }),
+            ("session/answerHostKey", new { sessionId = "x", answer = "yes" }),
             ("session/answerPassword", new { sessionId = "x" }),
             ("session/write", new { sessionId = "x", data = "not base64!" }),
             ("session/readOutput", new { }),
@@ -95,7 +95,7 @@ public sealed class InvalidMessageTests
         await using var engine = new EngineClient();
         var sessionId = await engine.OpenAsync($"deploy@127.0.0.1:{((IPEndPoint)silent.LocalEndpoint).Port}", cancellationToken);
 
-        await Assert.That(await engine.RefusalAsync("session/answerHostKey", new { sessionId, accept = true }, cancellationToken)).IsEqualTo(WrongState);
+        await Assert.That(await engine.RefusalAsync("session/answerHostKey", new { sessionId, answer = "once" }, cancellationToken)).IsEqualTo(WrongState);
         await Assert.That(await engine.RefusalAsync("session/answerPassword", new { sessionId, password = "x" }, cancellationToken)).IsEqualTo(WrongState);
         await Assert.That(await engine.RefusalAsync("session/write", new { sessionId, data = "eA==" }, cancellationToken)).IsEqualTo(WrongState);
         await Assert.That(await engine.RefusalAsync("session/readOutput", new { sessionId }, cancellationToken)).IsEqualTo(WrongState);

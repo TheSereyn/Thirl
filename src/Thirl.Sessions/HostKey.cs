@@ -31,6 +31,10 @@ public sealed record HostKey
             throw new FormatException("The host key has no type.");
         }
 
-        return new HostKey(Encoding.ASCII.GetString(key.Slice(sizeof(int), length)), Convert.ToBase64String(key));
+        // The type is shown and saved, so it can hold nothing but the characters of a name.
+        var type = Encoding.ASCII.GetString(key.Slice(sizeof(int), length));
+        return type.All(character => character is > ' ' and <= '~')
+            ? new HostKey(type, Convert.ToBase64String(key))
+            : throw new FormatException("The type of the host key is not a name.");
     }
 }

@@ -8,12 +8,18 @@ namespace Thirl.Telnet;
 /// <param name="heartBeat">How long a session is quiet before the host is asked if it is still there. A host that has gone is noticed after two to three times this.</param>
 public sealed class TelnetTransport(TimeSpan stepLimit, TimeSpan heartBeat) : ITelnetTransport
 {
+    /// <summary>
+    /// What the system holds of the output that Thirl did not take yet. By itself it holds up to many megabytes,
+    /// and all of that would still come after Ctrl+C.
+    /// </summary>
+    private const int ReceiveBuffer = 256 * 1024;
+
     public async Task<IShell> OpenAsync(TelnetAddress address, TerminalSize size, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(address);
 
         // Not disposed by a using, because the shell takes it.
-        var socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+        var socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true, ReceiveBufferSize = ReceiveBuffer };
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         limit.CancelAfter(stepLimit);
         try

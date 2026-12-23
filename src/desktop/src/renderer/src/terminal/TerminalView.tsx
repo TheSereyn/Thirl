@@ -6,6 +6,8 @@ import { openScreen, type Screen } from './screen'
 import styles from './TerminalView.module.css'
 
 interface TerminalViewProps {
+  /** Its tab is the one that shows. */
+  tabShown: boolean
   /** Hidden, it keeps its size and its output. */
   hidden: boolean
   /** A question lies over it. */
@@ -21,7 +23,7 @@ interface TerminalViewProps {
 }
 
 export function TerminalView(props: TerminalViewProps): React.JSX.Element {
-  const { hidden, covered, active, forScreenReader, onScreen, onLeave } = props
+  const { tabShown, hidden, covered, active, forScreenReader, onScreen, onLeave } = props
   const container = useRef<HTMLDivElement>(null)
   const screen = useRef<Screen>(null)
 
@@ -38,6 +40,8 @@ export function TerminalView(props: TerminalViewProps): React.JSX.Element {
   }, [onScreen, onLeave])
 
   useEffect(() => screen.current?.setForScreenReader(forScreenReader), [forScreenReader])
+
+  useEffect(() => screen.current?.setShown(tabShown), [tabShown])
 
   usePaneFocus(screen, undefined, active && !covered)
 

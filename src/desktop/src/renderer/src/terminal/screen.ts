@@ -1,12 +1,18 @@
 import { FitAddon } from '@xterm/addon-fit'
-import { WebglAddon } from '@xterm/addon-webgl'
 import { Terminal, type IBuffer } from '@xterm/xterm'
 import { characterWidths } from './characterWidths'
+import { drawLess } from './drawing'
 import { letterOf } from './keys'
+import { drawWithWebgl } from './webgl'
+import { freeMemoryOf } from '../../../shared/freeMemory'
 import type { TerminalSize } from '../../../shared/session'
 
 /** Ends an escape sequence that was cut off. */
 const CANCEL = '\x18'
+/** The most output that a terminal handles at once, in bytes. A few milliseconds of work. */
+const pieceSize = 16 * 1024
+/** The engine collects this much, in bytes, only while the terminal cannot keep up. */
+const floodSize = 64 * 1024
 const NORMAL_SCREEN = '\x1b[?1049l'
 const SOFT_RESET = '\x1b[!p'
 /** The palette, and the colours of text, background and cursor. A host can change them all. */
@@ -28,6 +34,8 @@ export interface Screen {
   /** Takes the screen and the mouse back from a program that has gone, so that the output can be read and selected. */
   release: () => void
   setForScreenReader: (on: boolean) => void
+  /** Tells whether it can be seen. Only then does it use the graphics card. */
+  setShown: (shown: boolean) => void
   focus: () => void
   clear: () => void
   dispose: () => void
@@ -61,7 +69,9 @@ export function openScreen(container: HTMLElement, onLeave: () => void): Screen 
   handleKeys(terminal, onLeave, () => hasShell)
   const stopPaste = handlePaste(terminal, container)
   terminal.open(container)
-  drawWithWebgl(terminal)
+  const drawing = drawLess(terminal)
+  let isShown = false
+  let stopWebgl: (() => void) | undefined
   fit.fit()
 
   // A pane that does not show has no size. Its terminal keeps the one it had.
@@ -74,7 +84,11 @@ export function openScreen(container: HTMLElement, onLeave: () => void): Screen 
     get size() {
       return { columns: terminal.cols, rows: terminal.rows }
     },
-    print: (output) => write(terminal, output),
+    print: async (output) => {
+      drawing.setFlooding(output.length > floodSize)
+      await writeInPieces(terminal, output, () => isShown)
+      freeMemoryOf(output)
+    },
     onInput: (callback) => {
       hasShell = true
       const text = terminal.onData((data) => callback(new TextEncoder().encode(data)))
@@ -107,6 +121,18 @@ export function openScreen(container: HTMLElement, onLeave: () => void): Screen 
     setForScreenReader: (on) => {
       terminal.options.screenReaderMode = on
     },
+    setShown: (shown) => {
+      isShown = shown
+      if (shown) {
+        stopWebgl ??= drawWithWebgl(terminal)
+      } else {
+        stopWebgl?.()
+        stopWebgl = undefined
+      }
+      // Each terminal has hundreds of style rules of its own. The page would try them all on the text of the
+      // one that shows, on every frame.
+      for (const style of container.querySelectorAll('style')) style.media = shown ? '' : 'not all'
+    },
     focus: () => terminal.focus(),
     clear: () => {
       terminal.reset()
@@ -115,6 +141,7 @@ export function openScreen(container: HTMLElement, onLeave: () => void): Screen 
     dispose: () => {
       observer.disconnect()
       stopPaste()
+      stopWebgl?.()
       terminal.dispose()
     }
   }
@@ -190,33 +217,44 @@ function write(terminal: Terminal, output: string | Uint8Array): Promise<void> {
   return new Promise((resolve) => terminal.write(output, resolve))
 }
 
+/**
+ * xterm.js handles a piece as a whole. Between pieces, keys and other terminals get a turn. A terminal that
+ * shows gives them one after 12 ms, as xterm.js does by itself, and a hidden one after each piece. So a
+ * flood does not hold up the terminal that the user types in.
+ */
+async function writeInPieces(
+  terminal: Terminal,
+  output: Uint8Array,
+  isShown: () => boolean
+): Promise<void> {
+  let start = 0
+  for (; start + pieceSize < output.length; start += pieceSize) {
+    const piece = output.subarray(start, start + pieceSize)
+    if (isShown()) {
+      terminal.write(piece)
+    } else {
+      await write(terminal, piece)
+      await nextTurn()
+    }
+  }
+  await write(terminal, output.subarray(start))
+}
+
+/** Lets the page do what waits. A timer would add a pause of its own when it is used again and again. */
+function nextTurn(): Promise<void> {
+  return new Promise((resolve) => {
+    const { port1, port2 } = new MessageChannel()
+    port1.onmessage = () => {
+      port1.close()
+      resolve()
+    }
+    port2.postMessage(null)
+  })
+}
+
 /** Rows count from 1 at the top of the screen, as in escape sequences. */
 function isEmptyRow(buffer: IBuffer, row: number): boolean {
   return !buffer.getLine(buffer.baseY + row - 1)?.translateToString(true)
-}
-
-/**
- * WebGL is much faster with a graphics card. Without one, Chromium emulates it on the processor, which
- * is several times slower than the ordinary elements that xterm.js draws with otherwise.
- */
-function drawWithWebgl(terminal: Terminal): void {
-  if (!hasFastWebgl()) return
-  try {
-    const webgl = new WebglAddon()
-    webgl.onContextLoss(() => webgl.dispose())
-    terminal.loadAddon(webgl)
-  } catch (error) {
-    console.warn('The terminal is drawn without WebGL:', error)
-  }
-}
-
-function hasFastWebgl(): boolean {
-  const gl = document
-    .createElement('canvas')
-    .getContext('webgl2', { failIfMajorPerformanceCaveat: true })
-  // A page can have only a few contexts, so this one is given back.
-  gl?.getExtension('WEBGL_lose_context')?.loseContext()
-  return gl !== null
 }
 
 function tokensOf(element: HTMLElement): (name: string) => string {

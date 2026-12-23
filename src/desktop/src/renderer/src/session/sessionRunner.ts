@@ -129,16 +129,18 @@ export class SessionRunner {
   }
 
   /**
-   * Asks for more output only when the terminal has handled the last. So the engine's buffer fills
-   * when the terminal cannot keep up, and the host has to wait.
+   * Asks for more output only when the terminal handles the last. So the engine's buffer fills when the
+   * terminal cannot keep up, and the host has to wait.
    */
   async #print(session: Current): Promise<void> {
     if (this.#hasOutput) await this.#screen.goBelow()
     this.#hasOutput = true
-    while (this.#current === session) {
-      const batch = await window.api.sessions.readOutput(session.id)
-      if (!batch.ok || batch.value.completed || this.#current !== session) break
+    let batch = await window.api.sessions.readOutput(session.id)
+    while (batch.ok && !batch.value.completed && this.#current === session) {
+      // One batch ahead, so that the terminal does not wait for the next one.
+      const next = window.api.sessions.readOutput(session.id)
       await this.#screen.print(batch.value.data)
+      batch = await next
     }
     session.stopTyping?.()
     session.stopTyping = undefined

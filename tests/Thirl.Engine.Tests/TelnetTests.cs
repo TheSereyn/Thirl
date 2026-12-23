@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Sockets;
+using System.Text;
 using Thirl.Contracts;
 
 namespace Thirl.Engine.Tests;
@@ -160,7 +161,10 @@ public sealed class TelnetTests
         var (session, host) = await ConnectAsync(engine, server, cancellationToken);
 
         await host.SendAsync(new byte[] { Iac, Do, 24, (byte)'b', (byte)'y', (byte)'e' }, cancellationToken);
-        host.Close();
+
+        // The answer reaches a host that has gone. On a network that takes a moment. Here it could be there
+        // before Thirl even sees that the host hung up.
+        await host.HangUpAsync(TimeSpan.FromMilliseconds(50), cancellationToken);
 
         await engine.WaitForAsync(session, "ended", cancellationToken);
         await engine.ReadUntilAsync(session, "bye", cancellationToken);
@@ -315,15 +319,28 @@ public sealed class TelnetTests
         await using var engine = new EngineClient();
         var (session, host) = await ConnectAsync(engine, server, cancellationToken);
         using var _ = host;
-        const int Lines = 1_000_000;
-        var flood = Task.Run(() => host.SendAsync(string.Concat(Enumerable.Repeat("0123456789abcd\r\n", Lines)) + "end", cancellationToken), cancellationToken);
+        const int Pieces = 512;
+        var piece = Encoding.ASCII.GetBytes(string.Concat(Enumerable.Repeat("0123456789abcd\r\n", 4096)));
+
+        // In pieces, because Windows takes a single one at once, whatever its size.
+        var flood = Task.Run(
+            async () =>
+            {
+                for (var piecesSent = 0; piecesSent < Pieces; piecesSent++)
+                {
+                    await host.SendAsync(piece, cancellationToken);
+                }
+
+                await host.SendAsync("end", cancellationToken);
+            },
+            cancellationToken);
 
         await Task.Delay(500, cancellationToken);
         await Assert.That(flood.IsCompleted).IsFalse();
         var output = await engine.ReadUntilAsync(session, "end", cancellationToken);
 
         await flood;
-        await Assert.That(output.Length).IsEqualTo((Lines * 16) + 3);
+        await Assert.That(output.Length).IsEqualTo((Pieces * piece.Length) + 3);
     }
 
     private static async Task<(string Session, TelnetConnection Host)> ConnectAsync(EngineClient engine, TelnetServer server, CancellationToken cancellationToken)

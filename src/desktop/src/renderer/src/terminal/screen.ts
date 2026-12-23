@@ -10,6 +10,8 @@ import type { TerminalSize } from '../../../shared/session'
 
 /** Ends an escape sequence that was cut off. */
 const CANCEL = '\x18'
+/** What Ctrl+Shift+6 sends. It stops a command on Cisco equipment. */
+const RECORD_SEPARATOR = '\x1e'
 /** The most output that a terminal handles at once, in bytes. A few milliseconds of work. */
 const pieceSize = 16 * 1024
 /** The engine collects this much, in bytes, only while the terminal cannot keep up. */
@@ -156,7 +158,7 @@ function ignoreRequests(terminal: Terminal): void {
   for (const request of [LINK, CLIPBOARD]) terminal.parser.registerOscHandler(request, () => true)
 }
 
-/** The keys that are for Thirl. All others go to the host. */
+/** The keys that are for Thirl, and the one that xterm.js does not know. It sends all others to the host. */
 function handleKeys(terminal: Terminal, onLeave: () => void, hasShell: () => boolean): void {
   let isCopying = false
   terminal.attachCustomKeyEventHandler((event) => {
@@ -168,6 +170,15 @@ function handleKeys(terminal: Terminal, onLeave: () => void, hasShell: () => boo
 
     if (ctrlKey && !shiftKey && code === 'F6') {
       if (isPressed) onLeave()
+      return false
+    }
+
+    // xterm.js sends nothing for it. The key counts, because its character differs between layouts.
+    if (ctrlKey && shiftKey && code === 'Digit6') {
+      if (isPressed) {
+        event.preventDefault()
+        terminal.input(RECORD_SEPARATOR)
+      }
       return false
     }
 

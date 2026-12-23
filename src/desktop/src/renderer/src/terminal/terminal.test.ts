@@ -194,6 +194,35 @@ test.each([
   await expect.poll(() => sent(page)).toBe(`\x1b[200~${expected}\rls\x1b[201~`)
 })
 
+test.each([
+  ['is ^, as in the US', '^'],
+  ['is &, as in Germany', '&'],
+  ['is 6, as in France', '6'],
+  ['waits for a letter to put an accent on', 'Dead']
+])('Ctrl+Shift+6 sends one byte, 30, where the key %s', async (_, key) => {
+  const page = await openConnected()
+  const keyboard = await page.context().newCDPSession(page)
+  // The modifiers are Ctrl and Shift.
+  const six = { key, code: 'Digit6', windowsVirtualKeyCode: 54, modifiers: 2 + 8 }
+
+  await page.keyboard.down('Control')
+  await page.keyboard.down('Shift')
+  await keyboard.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...six })
+  await keyboard.send('Input.dispatchKeyEvent', { type: 'keyUp', ...six })
+  await page.keyboard.up('Shift')
+  await page.keyboard.up('Control')
+  await page.keyboard.press('Shift+Digit6')
+  await page.keyboard.press('Digit6')
+
+  await expect
+    .poll(() => calls(page, 'write'))
+    .toEqual([
+      ['write', 'session-1', '\x1e'],
+      ['write', 'session-1', '^'],
+      ['write', 'session-1', '6']
+    ])
+})
+
 test('keeps 10,000 lines above the screen', async () => {
   const page = await openConnected()
   const height = await page.locator('.xterm-rows > div').count()

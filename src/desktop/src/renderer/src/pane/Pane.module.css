@@ -1,13 +1,20 @@
 .pane {
-    min-block-size: 0;
-    min-inline-size: 0;
+    position: absolute;
     display: flex;
     flex-direction: column;
+    overflow: hidden;
+    container: pane / inline-size;
 }
 
-/* Not drawn at all, so that a pane in the background costs little. */
-.pane[hidden] {
-    display: none;
+/* Which of several panes gets the keys. The line is there or not, so it does not depend on its colour. Every
+   pane has the room for it, so that no terminal changes its size when the user moves. */
+.pane[data-split='true'] {
+    padding: var(--focus-width);
+}
+
+.pane[data-current='true'] {
+    outline: var(--focus-width) solid var(--color-primary);
+    outline-offset: calc(-1 * var(--focus-width));
 }
 
 .bar {
@@ -18,7 +25,7 @@
     /* The same in every state where it fits on one line, so that a terminal keeps its size when its
        session connects or ends. */
     min-block-size: var(--size-bar);
-    padding: var(--space-xs) var(--space-sm);
+    padding: var(--space-2xs) var(--space-sm);
     border-block-end: var(--border-width) solid var(--color-border);
     background-color: var(--color-surface-raised);
 }
@@ -27,6 +34,14 @@
     /* Goes to a line of its own before it breaks into single letters. */
     flex: 1 1 min(100%, 24ch);
     overflow-wrap: anywhere;
+}
+
+/* Beside another pane there is less room, so the state breaks into two lines before the bar does. */
+@container pane (inline-size < 48rem) {
+    .state {
+        flex-basis: min(100%, 14ch);
+        line-height: 1.25;
+    }
 }
 
 /* The terminal and what covers it share one cell, so the terminal always has its real size. */

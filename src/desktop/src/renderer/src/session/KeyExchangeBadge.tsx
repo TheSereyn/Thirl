@@ -10,8 +10,8 @@ export function KeyExchangeBadge({ keyExchange }: { keyExchange: KeyExchange }):
       data-post-quantum={isPostQuantum}
       title={
         isPostQuantum
-          ? 'Protected against today’s computers, and against the quantum computers of the future.'
-          : 'Protected against today’s computers. A future quantum computer could read a recording of it.'
+          ? `${name}. Protected against today’s computers, and against the quantum computers of the future.`
+          : `${name}. Protected against today’s computers. A future quantum computer could read a recording of it.`
       }
     >
       {isPostQuantum ? 'Post-quantum' : 'Classical'} <span className={styles.name}>{name}</span>

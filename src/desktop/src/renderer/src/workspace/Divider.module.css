@@ -1,0 +1,57 @@
+.space {
+    position: absolute;
+    pointer-events: none;
+}
+
+.divider {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: auto;
+    touch-action: none;
+}
+
+.divider::before {
+    content: '';
+    background-color: var(--color-border);
+}
+
+.divider[aria-orientation='vertical'] {
+    inset-block: 0;
+    inline-size: var(--size-divider);
+    margin-inline-start: calc(var(--size-divider) / -2);
+    cursor: col-resize;
+}
+
+.divider[aria-orientation='vertical']::before {
+    block-size: 100%;
+    inline-size: var(--border-width);
+}
+
+.divider[aria-orientation='horizontal'] {
+    inset-inline: 0;
+    block-size: var(--size-divider);
+    margin-block-start: calc(var(--size-divider) / -2);
+    cursor: row-resize;
+}
+
+.divider[aria-orientation='horizontal']::before {
+    block-size: var(--border-width);
+    inline-size: 100%;
+}
+
+.divider:hover::before {
+    background-color: var(--color-control);
+}
+
+/* Fills it instead of going around, where the panes would lie over it. */
+.divider:focus-visible {
+    outline: none;
+}
+
+.divider:focus-visible::before {
+    block-size: 100%;
+    inline-size: 100%;
+    background-color: var(--color-primary);
+}

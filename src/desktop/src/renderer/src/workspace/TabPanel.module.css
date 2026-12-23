@@ -1,0 +1,8 @@
+.panel {
+    position: relative;
+}
+
+/* Not drawn at all, so that a tab in the background costs little. */
+.panel[hidden] {
+    display: none;
+}

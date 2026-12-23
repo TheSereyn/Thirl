@@ -53,9 +53,15 @@ const progressNames: Record<Progress, string> = {
   ended: 'ended'
 }
 
-/** The name and state of a session in a few words, for its tab. */
-export function describeTab(view: SessionView): string {
-  return `${nameOf(view.address)}, ${progressNames[progressOf(view)]}`
+/** The name and state of a tab in a few words, which are those of its pane in use. */
+export function describeTab(view: SessionView, panes: number): string {
+  const name = `${nameOf(view.address)}, ${progressNames[progressOf(view)]}`
+  return panes > 1 ? `${name}, ${panes} panes` : name
+}
+
+/** The name and state of a pane in a few words. */
+export function describePane(view: SessionView): string {
+  return `${view.address || 'New pane'}, ${progressNames[progressOf(view)]}`
 }
 
 export function describeEnd(

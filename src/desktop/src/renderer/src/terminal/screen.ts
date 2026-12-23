@@ -75,10 +75,9 @@ export function openScreen(container: HTMLElement, onLeave: () => void): Screen 
   fit.fit()
 
   // A pane that does not show has no size. Its terminal keeps the one it had.
-  const observer = new ResizeObserver(() => {
+  const stopFitting = onResize(container, () => {
     if (container.clientWidth > 0) fit.fit()
   })
-  observer.observe(container)
 
   return {
     get size() {
@@ -139,11 +138,38 @@ export function openScreen(container: HTMLElement, onLeave: () => void): Screen 
       void write(terminal, OWN_COLOURS)
     },
     dispose: () => {
-      observer.disconnect()
+      stopFitting()
       stopPaste()
       stopWebgl?.()
       terminal.dispose()
     }
+  }
+}
+
+/**
+ * Calls back when an element has another size. A full terminal takes long to break its lines again, so while
+ * the user drags, it rests ten times as long as that took. It always gets the last size.
+ */
+function onResize(element: HTMLElement, callback: () => void): () => void {
+  let timer: number | undefined
+  let nextAt = 0
+  const run = (): void => {
+    clearTimeout(timer)
+    timer = undefined
+    const start = performance.now()
+    callback()
+    const end = performance.now()
+    nextAt = end + 10 * (end - start)
+  }
+  const observer = new ResizeObserver(() => {
+    const wait = nextAt - performance.now()
+    if (wait <= 0) run()
+    else timer ??= window.setTimeout(run, wait)
+  })
+  observer.observe(element)
+  return () => {
+    observer.disconnect()
+    clearTimeout(timer)
   }
 }
 

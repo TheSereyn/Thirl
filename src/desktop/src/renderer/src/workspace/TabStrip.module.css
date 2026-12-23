@@ -47,6 +47,14 @@
     white-space: nowrap;
 }
 
+/* The number of panes. */
+.count {
+    flex: none;
+    padding-inline: var(--space-2xs);
+    border: var(--border-width) solid var(--color-control);
+    line-height: 1.25;
+}
+
 /* Each state has a shape of its own, so that the colour only repeats it. */
 .mark {
     flex: none;

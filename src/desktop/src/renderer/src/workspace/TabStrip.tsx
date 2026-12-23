@@ -2,10 +2,10 @@ import { useEffect, useRef } from 'react'
 import { progressOf } from '../session/sessionView'
 import { describeTab, nameOf } from '../session/words'
 import styles from './TabStrip.module.css'
-import { tabId, type PaneState, type WorkspaceAction } from './workspace'
+import { currentPane, nameId, type TabState, type WorkspaceAction } from './workspace'
 
 interface TabStripProps {
-  panes: PaneState[]
+  tabs: TabState[]
   current: string
   dispatch: (action: WorkspaceAction) => void
 }
@@ -14,17 +14,19 @@ interface TabStripProps {
  * The tabs. With the arrows the user moves along them, and Enter goes to one. So passing a tab does not
  * throw the focus into its terminal.
  */
-export function TabStrip({ panes, current, dispatch }: TabStripProps): React.JSX.Element {
+export function TabStrip({ tabs, current, dispatch }: TabStripProps): React.JSX.Element {
   const strip = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    document.getElementById(tabId(current))?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    document
+      .getElementById(nameId(current))
+      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [current])
 
-  const onKeyDown = (event: React.KeyboardEvent, pane: string): void => {
-    if (event.key === 'Delete') return dispatch({ type: 'close', id: pane })
-    const tabs = [...(strip.current?.querySelectorAll<HTMLElement>('[role=tab]') ?? [])]
-    const index = panes.findIndex(({ id }) => id === pane)
+  const onKeyDown = (event: React.KeyboardEvent, tab: string): void => {
+    if (event.key === 'Delete') return dispatch({ type: 'closeTab', tab })
+    const names = [...(strip.current?.querySelectorAll<HTMLElement>('[role=tab]') ?? [])]
+    const index = tabs.findIndex(({ id }) => id === tab)
     const next = {
       ArrowLeft: index - 1,
       ArrowRight: (index + 1) % tabs.length,
@@ -33,18 +35,20 @@ export function TabStrip({ panes, current, dispatch }: TabStripProps): React.JSX
     }[event.key]
     if (next === undefined) return
     event.preventDefault()
-    tabs.at(next)?.focus()
+    names.at(next)?.focus()
   }
 
   return (
     <div ref={strip} className={styles.strip} role="tablist" aria-label="Sessions">
-      {panes.map(({ id, view }) => {
+      {tabs.map((tab) => {
+        const { id, panes } = tab
+        const { view } = currentPane(tab)
         const name = nameOf(view.address)
-        const label = describeTab(view)
+        const label = describeTab(view, panes.length)
         return (
           <div key={id} className={styles.tab} role="presentation" data-current={id === current}>
             <button
-              id={tabId(id)}
+              id={nameId(id)}
               className={styles.name}
               role="tab"
               aria-selected={id === current}
@@ -55,20 +59,21 @@ export function TabStrip({ panes, current, dispatch }: TabStripProps): React.JSX
               title={label}
               // A click goes to the pane, so it must not take the focus from there first.
               onMouseDown={(event) => event.preventDefault()}
-              onClick={() => dispatch({ type: 'select', id })}
+              onClick={() => dispatch({ type: 'select', tab: id })}
               onKeyDown={(event) => onKeyDown(event, id)}
             >
               <span className={styles.mark} data-progress={progressOf(view)} aria-hidden="true" />
               <span className={styles.address}>{name}</span>
+              {panes.length > 1 && <span className={styles.count}>{panes.length}</span>}
             </button>
-            {/* For the mouse. From the keyboard it is Delete here, or Ctrl+Shift+W anywhere. */}
+            {/* For the mouse. From the keyboard it is Delete here. */}
             <button
               className={styles.close}
               aria-hidden="true"
               tabIndex={-1}
               title={`Close ${name}`}
               onMouseDown={(event) => event.preventDefault()}
-              onClick={() => dispatch({ type: 'close', id })}
+              onClick={() => dispatch({ type: 'closeTab', tab: id })}
             >
               ×
             </button>

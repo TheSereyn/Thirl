@@ -12,15 +12,15 @@
     border-block-end: var(--border-width) solid var(--color-border);
 }
 
-/* The panes share one cell, and only that of the current tab shows. */
-.panes {
+/* The tabs share one cell, and only the current one shows. */
+.tabs {
     flex: 1;
     min-block-size: 0;
     display: grid;
     grid-template: minmax(0, 1fr) / minmax(0, 1fr);
 }
 
-.panes > * {
+.tabs > * {
     grid-area: 1 / 1;
 }
 

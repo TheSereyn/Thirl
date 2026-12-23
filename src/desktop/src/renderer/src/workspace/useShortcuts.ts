@@ -1,16 +1,28 @@
 import { useEffect, useEffectEvent } from 'react'
 import { letterOf } from '../terminal/keys'
+import type { Side } from './layout'
 import type { WorkspaceAction } from './workspace'
 
-/** The keys that work anywhere in the window, also in a terminal. */
-export function useShortcuts(dispatch: (action: WorkspaceAction) => void): void {
+const sides: Record<string, Side> = {
+  ArrowLeft: 'left',
+  ArrowRight: 'right',
+  ArrowUp: 'up',
+  ArrowDown: 'down'
+}
+
+/**
+ * The keys that work anywhere in the window, also in a terminal.
+ *
+ * @param isSplit Whether there is another pane to move to. If not, the arrows are for the host.
+ */
+export function useShortcuts(dispatch: (action: WorkspaceAction) => void, isSplit: boolean): void {
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
     const action = actionOf(event)
-    if (!action) return
+    if (!action || (action.type === 'move' && !isSplit)) return
     event.preventDefault()
     event.stopPropagation()
-    // A key that is held down moves on through the tabs, but opens or closes only one.
-    if (!event.repeat || action.type === 'step') dispatch(action)
+    // A key that is held down moves on through the tabs and panes, but opens or closes only one.
+    if (!event.repeat || action.type === 'step' || action.type === 'move') dispatch(action)
   })
 
   useEffect(() => {
@@ -26,9 +38,14 @@ function actionOf(event: KeyboardEvent): WorkspaceAction | undefined {
   if (!ctrlKey || altKey || metaKey) return undefined
   if (code === 'Tab') return { type: 'step', by: shiftKey ? -1 : 1 }
   if (!shiftKey) return undefined
+  if (Object.hasOwn(sides, code)) return { type: 'move', side: sides[code] }
   switch (letterOf(event)) {
     case 't':
       return { type: 'open' }
+    case 'd':
+      return { type: 'split', direction: 'row' }
+    case 'e':
+      return { type: 'split', direction: 'column' }
     case 'w':
       return { type: 'close' }
     default:

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import type { EngineStatus } from '../../../shared/engineStatus'
 import { PrimaryButton } from '../controls/PrimaryButton'
 import { EngineNotice } from '../engine/EngineNotice'
@@ -18,7 +18,8 @@ export function EndedNotice(props: EndedNoticeProps): React.JSX.Element {
   const { reason, engine, onReconnect } = props
   const notice = useRef<HTMLFormElement>(null)
 
-  useEffect(() => notice.current?.focus(), [])
+  // Before the page handles another key, as in Prompt.
+  useLayoutEffect(() => notice.current?.focus(), [])
 
   return (
     <form

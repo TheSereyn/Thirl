@@ -323,7 +323,14 @@ test('Ctrl+F6 leaves the terminal, and Tab stays with the host', async () => {
   const focused = page.locator(':focus')
   expect(await focused.getAttribute('role')).toBe('tab')
   // And from there as everywhere else.
-  const names = ['New tab', 'Screen reader mode', 'End session', 'Split right', 'Split below']
+  const names = [
+    'New tab',
+    'Screen reader mode',
+    'End session',
+    'Search',
+    'Split right',
+    'Split below'
+  ]
   for (const name of names) {
     await page.keyboard.press('Tab')
     expect((await focused.getAttribute('aria-label')) ?? (await focused.innerText())).toBe(name)

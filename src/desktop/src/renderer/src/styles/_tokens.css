@@ -44,5 +44,6 @@
     --size-divider: 8px;
     --size-mark: 0.625rem;
     --field-width: 16rem;
+    --count-width: 6rem;
     --measure: 34rem;
 }

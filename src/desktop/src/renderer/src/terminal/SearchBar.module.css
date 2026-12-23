@@ -1,0 +1,28 @@
+/* Over the terminal, which so keeps its size. */
+.bar {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-end: 0;
+    z-index: 1;
+    /* On one line where there is room, and otherwise the field has a line of its own. */
+    inline-size: min(100%, var(--measure));
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2xs);
+    padding: var(--space-2xs) var(--space-xs);
+    border: var(--border-width) solid var(--color-control);
+    background-color: var(--color-surface-raised);
+}
+
+.field {
+    flex: 1 1 calc(var(--field-width) * 0.75);
+    min-inline-size: 0;
+}
+
+.count {
+    padding-inline: var(--space-2xs);
+    margin-inline-end: auto;
+    min-inline-size: var(--count-width);
+    color: var(--color-text-muted);
+}

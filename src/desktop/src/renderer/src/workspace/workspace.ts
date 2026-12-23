@@ -1,4 +1,4 @@
-import { progressOf, type SessionView } from '../session/sessionView'
+import { progressOf, showsTerminal, type SessionView } from '../session/sessionView'
 import { describeEnd, describePane, describeState, describeTab, nameOf } from '../session/words'
 import {
   paneBeside,
@@ -39,6 +39,8 @@ export interface TabState {
 export interface PaneState {
   id: string
   view: SessionView
+  /** Not 0 while the user searches its output. Goes up when they ask for that again. */
+  searching: number
 }
 
 export interface Closing {
@@ -72,6 +74,9 @@ export type WorkspaceAction =
   | { type: 'confirm'; tab: string }
   /** The user does not close it after all. */
   | { type: 'keep'; tab: string }
+  /** Searches the output of a pane, or of the current one. */
+  | { type: 'search'; pane?: string }
+  | { type: 'endSearch'; pane: string }
   | { type: 'view'; id: string; change: (last: SessionView) => SessionView }
   | { type: 'said'; id: number }
 
@@ -137,6 +142,10 @@ export function changeWorkspace(last: Workspace, action: WorkspaceAction): Works
     }
     case 'keep':
       return goTo(changeTab(last, action.tab, { closing: undefined }), action.tab)
+    case 'search':
+      return search(last, action.pane ?? tabInUse(last).current)
+    case 'endSearch':
+      return changePane(last, action.pane, { searching: 0 })
     case 'view':
       return show(last, action.id, action.change)
     case 'said':
@@ -150,7 +159,7 @@ function newTab(number: number): TabState {
 }
 
 function newPane(number: number, address: string): PaneState {
-  return { id: `pane-${number}`, view: { address } }
+  return { id: `pane-${number}`, view: { address }, searching: 0 }
 }
 
 function isConnected(view: SessionView): boolean {
@@ -178,6 +187,14 @@ function changeTab(last: Workspace, id: string, change: Partial<TabState>): Work
   return changeTabs(last, (tab) => (tab.id === id ? { ...tab, ...change } : tab))
 }
 
+function changePane(last: Workspace, id: string, change: Partial<PaneState>): Workspace {
+  return changeTabs(last, (tab) => {
+    if (!tab.panes.some((pane) => pane.id === id)) return tab
+    const panes = tab.panes.map((pane) => (pane.id === id ? { ...pane, ...change } : pane))
+    return { ...tab, panes }
+  })
+}
+
 /** Goes to a tab, and to the pane in it that the user worked in last. */
 function goTo(last: Workspace, id: string): Workspace {
   const index = last.tabs.findIndex((tab) => tab.id === id)
@@ -198,6 +215,13 @@ function enter(last: Workspace, id: string): Workspace {
   if (id === tab.current) return next
   const name = describePane(paneIn(tab, id).view)
   return say(next, `${name}. Pane ${order.indexOf(id) + 1} of ${order.length}.`)
+}
+
+function search(last: Workspace, id: string): Workspace {
+  const pane = paneIn(tabInUse(last), id)
+  if (!showsTerminal(pane.view)) return last
+  const next = changePane(last, id, { searching: pane.searching + 1 })
+  return id === tabInUse(last).current ? next : enter(next, id)
 }
 
 function split(last: Workspace, id: string, direction: Direction): Workspace {
@@ -253,7 +277,9 @@ function show(last: Workspace, id: string, change: (last: SessionView) => Sessio
   if (!tab) return last
   const before = paneIn(tab, id).view
   const view = change(before)
-  const panes = tab.panes.map((pane) => (pane.id === id ? { ...pane, view } : pane))
+  // The next session has nothing to search yet.
+  const kept = showsTerminal(view) ? {} : { searching: 0 }
+  const panes = tab.panes.map((pane) => (pane.id === id ? { ...pane, view, ...kept } : pane))
   const closing = closingAfter({ ...tab, panes })
   // Another pane asks now, so the user who was answering goes there.
   const current = closing && tab.closing?.pane === tab.current ? closing.pane : tab.current

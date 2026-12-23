@@ -8,7 +8,7 @@ import { NewSession } from '../session/NewSession'
 import { PasswordPrompt } from '../session/PasswordPrompt'
 import { QuestionsPrompt } from '../session/QuestionsPrompt'
 import { QuickConnect } from '../session/QuickConnect'
-import type { SessionView } from '../session/sessionView'
+import { showsTerminal, type SessionView } from '../session/sessionView'
 import { UsernamePrompt } from '../session/UsernamePrompt'
 import { useSession } from '../session/useSession'
 import { describeEnd, describeOpenFailure, describePane, describeState } from '../session/words'
@@ -32,6 +32,8 @@ interface PaneProps {
   isSplit: boolean
   /** Its tab is the one that shows. */
   isShown: boolean
+  /** Not 0 while the user searches its output. See TerminalView. */
+  searching: number
   /** How many sessions the user is asked to end here. Not 0 while a question about that lies over it. */
   ending: number
   /** That question is about the whole tab. */
@@ -50,7 +52,7 @@ interface PaneProps {
  * while another tab shows, so that it loses no output.
  */
 export const Pane = memo(function Pane(props: PaneProps): React.JSX.Element {
-  const { id, tab, view, place, isSplit, isShown, ending, isTabClosing, turn } = props
+  const { id, tab, view, place, isSplit, isShown, searching, ending, isTabClosing, turn } = props
   const { engine, forScreenReader, dispatch, onLeave } = props
   const closing = ending > 0
   const { address, status, openFailure } = view
@@ -71,9 +73,9 @@ export const Pane = memo(function Pane(props: PaneProps): React.JSX.Element {
   const problem =
     status?.state === 'ended' ? describeEnd(address, status) : describeOpenFailure(openFailure)
   const noUsername = openFailure === 'missingUsername'
+  const showTerminal = showsTerminal(view)
   // The output of a session that ended stays readable until the next one starts elsewhere.
-  const isOver = !live && !noUsername && view.hasOutput
-  const showTerminal = connected || isOver
+  const isOver = showTerminal && !connected
 
   return (
     <PaneTurn value={turn}>
@@ -113,13 +115,14 @@ export const Pane = memo(function Pane(props: PaneProps): React.JSX.Element {
                 {address ? `Not connected to ${address}` : 'Not connected'}
               </span>
             )}
-            <PaneActions pane={id} isSplit={isSplit} dispatch={dispatch} />
+            <PaneActions pane={id} canSearch={showTerminal} isSplit={isSplit} dispatch={dispatch} />
           </header>
           {isOver && (
             <EndedNotice
               key={view.step}
               reason={problem ?? ''}
               engine={engine}
+              takesFocus={!searching}
               onReconnect={session.reconnect}
             />
           )}
@@ -129,6 +132,8 @@ export const Pane = memo(function Pane(props: PaneProps): React.JSX.Element {
               hidden={!showTerminal}
               covered={closing}
               active={connected}
+              searching={searching}
+              onSearchEnd={() => dispatch({ type: 'endSearch', pane: id })}
               forScreenReader={forScreenReader && turn > 0}
               onScreen={attach}
               onLeave={onLeave}

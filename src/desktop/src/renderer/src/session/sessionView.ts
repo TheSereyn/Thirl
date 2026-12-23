@@ -17,6 +17,12 @@ export interface SessionView {
   openFailure?: OpenFailure
 }
 
+/** The terminal has something to show: a shell, or the output of one that has gone. */
+export function showsTerminal({ status, hasOutput, openFailure }: SessionView): boolean {
+  if (status && status.state !== 'ended') return status.state === 'connected'
+  return hasOutput === true && openFailure !== 'missingUsername'
+}
+
 /** How far a session is, as far as its tab is concerned. */
 export type Progress = 'notConnected' | 'connecting' | 'needsUser' | 'connected' | 'ended'
 

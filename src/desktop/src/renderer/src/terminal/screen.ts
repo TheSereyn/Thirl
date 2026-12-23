@@ -5,6 +5,7 @@ import { drawLess } from './drawing'
 import { letterOf } from './keys'
 import { thirlScheme } from './schemes'
 import { forgetScrollPosition } from './scrollPosition'
+import { searchIn, type Matches, type Search } from './search'
 import { drawWithWebgl } from './webgl'
 import { freeMemoryOf } from '../../../shared/freeMemory'
 import type { TerminalSize } from '../../../shared/session'
@@ -44,6 +45,8 @@ export interface Screen {
   setForScreenReader: (on: boolean) => void
   /** Tells whether it can be seen. Only then does it use the graphics card. */
   setShown: (shown: boolean) => void
+  /** Starts to search its lines. Calls back with the matches, also when the output changes them. */
+  search: (onMatches: (matches: Matches) => void) => Search
   focus: () => void
   clear: () => void
   dispose: () => void
@@ -76,6 +79,7 @@ export function openScreen(container: HTMLElement, onLeave: () => void): Screen 
   terminal.open(container)
   const drawing = drawLess(terminal)
   let isShown = false
+  let search: Search | undefined
   let stopWebgl: (() => void) | undefined
   fitWithoutLoss(terminal, fit)
 
@@ -129,6 +133,7 @@ export function openScreen(container: HTMLElement, onLeave: () => void): Screen 
       isShown = shown
       if (shown) {
         stopWebgl ??= drawWithWebgl(terminal)
+        search?.catchUp()
       } else {
         stopWebgl?.()
         stopWebgl = undefined
@@ -137,6 +142,7 @@ export function openScreen(container: HTMLElement, onLeave: () => void): Screen 
       // one that shows, on every frame.
       for (const style of container.querySelectorAll('style')) style.media = shown ? '' : 'not all'
     },
+    search: (onMatches) => (search = searchIn(terminal, thirlScheme, () => isShown, onMatches)),
     focus: () => terminal.focus(),
     clear: () => {
       terminal.reset()

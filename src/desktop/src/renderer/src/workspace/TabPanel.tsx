@@ -47,6 +47,7 @@ export const TabPanel = memo(function TabPanel(props: TabPanelProps): React.JSX.
           place={places.panes.get(pane.id)!}
           isSplit={panes.length > 1}
           isShown={turn > 0}
+          searching={pane.searching}
           ending={closing?.pane === pane.id ? countEnding(tab) : 0}
           isTabClosing={closing?.isTab ?? false}
           turn={pane.id === current ? turn : 0}

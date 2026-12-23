@@ -5,6 +5,7 @@ import { ControlLineButtons } from '../session/ControlLineButtons'
 import { EndedNotice } from '../session/EndedNotice'
 import { HostKeyPrompt } from '../session/HostKeyPrompt'
 import { ProtectionBadge } from '../session/ProtectionBadge'
+import { PasteNotice } from '../session/PasteNotice'
 import { PermissionHelp } from '../session/PermissionHelp'
 import { NewSession } from '../session/NewSession'
 import { PasswordPrompt } from '../session/PasswordPrompt'
@@ -69,7 +70,8 @@ export const Pane = memo(function Pane(props: PaneProps): React.JSX.Element {
     (change: (last: SessionView) => SessionView) => dispatch({ type: 'view', id, change }),
     [dispatch, id]
   )
-  const session = useSession(onView)
+  const say = useCallback((text: string) => dispatch({ type: 'say', text }), [dispatch])
+  const session = useSession(onView, say)
   const pane = useRef<HTMLElement>(null)
   const hasFocus = useCallback(() => !!pane.current?.contains(document.activeElement), [])
   const enter = (): void => {
@@ -92,7 +94,7 @@ export const Pane = memo(function Pane(props: PaneProps): React.JSX.Element {
   const isOver = showTerminal && !connected && !reconnecting
 
   const sendBreak = (): void => {
-    session.sendBreak(() => dispatch({ type: 'say', text: 'Sent a break.' }))
+    session.sendBreak(() => say('Sent a break.'))
     // From the button back to the terminal.
     dispatch({ type: 'enter', pane: id })
   }
@@ -176,6 +178,15 @@ export const Pane = memo(function Pane(props: PaneProps): React.JSX.Element {
               urgent={turn > 0}
               takesFocus={!searching}
               onReconnect={session.reconnect}
+            />
+          )}
+          {connected && view.paste && view.line && (
+            <PasteNotice
+              progress={view.paste}
+              wait={view.line.pasteWaitMilliseconds}
+              onWait={session.setPasteWait}
+              onStop={session.stopPaste}
+              onLeave={() => dispatch({ type: 'enter', pane: id })}
             />
           )}
           {isOver && help && <div className={styles.help}>{help}</div>}

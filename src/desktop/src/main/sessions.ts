@@ -4,6 +4,7 @@ import {
   controlLines,
   flowControls,
   isBaudRate,
+  isPasteWait,
   parities,
   type Destination,
   type HostKeyAnswer,
@@ -85,19 +86,38 @@ export class Sessions {
   }
 
   write(sessionId: unknown, data: unknown): Promise<Result<void>> {
-    if (!(data instanceof Uint8Array) || data.length > 1024 * 1024) throw invalid()
-    const request = { sessionId: checkId(sessionId), data: Buffer.from(data).toString('base64') }
-    return this.#call('session/write', request, nothing)
+    return this.#send('session/write', sessionId, data)
   }
 
   sendBreak(sessionId: unknown): Promise<Result<void>> {
     return this.#call('session/sendBreak', { sessionId: checkId(sessionId) }, nothing)
   }
 
+  /** Sends pasted text line by line. Answered once that is over. */
+  paste(sessionId: unknown, data: unknown): Promise<Result<void>> {
+    return this.#send('session/paste', sessionId, data)
+  }
+
+  stopPaste(sessionId: unknown): Promise<Result<void>> {
+    return this.#call('session/stopPaste', { sessionId: checkId(sessionId) }, nothing)
+  }
+
+  setPasteWait(sessionId: unknown, milliseconds: unknown): Promise<Result<void>> {
+    if (!isPasteWait(milliseconds)) throw invalid()
+    const request = { sessionId: checkId(sessionId), milliseconds }
+    return this.#call('session/setPasteWait', request, nothing)
+  }
+
   setControlLine(sessionId: unknown, line: unknown, isOn: unknown): Promise<Result<void>> {
     if (!controlLines.some((known) => known === line)) throw invalid()
     const request = { sessionId: checkId(sessionId), line, isOn: checkFlag(isOn) }
     return this.#call('session/setControlLine', request, nothing)
+  }
+
+  #send(method: string, sessionId: unknown, data: unknown): Promise<Result<void>> {
+    if (!(data instanceof Uint8Array) || data.length > 1024 * 1024) throw invalid()
+    const request = { sessionId: checkId(sessionId), data: Buffer.from(data).toString('base64') }
+    return this.#call(method, request, nothing)
   }
 
   /** The names of the serial ports that this computer has now. */
@@ -150,11 +170,20 @@ function checkDestination(value: unknown): Destination {
 
 function checkLine(value: unknown): LineSettings {
   if (typeof value !== 'object' || value === null) throw invalid()
-  const { baudRate, dataBits, parity, stopBits, flowControl, dtr, rts }: Partial<LineSettings> =
-    value
+  const {
+    baudRate,
+    dataBits,
+    parity,
+    stopBits,
+    flowControl,
+    dtr,
+    rts,
+    pasteWaitMilliseconds
+  }: Partial<LineSettings> = value
   const knownParity = parities.find((known) => known === parity)
   const knownFlowControl = flowControls.find((known) => known === flowControl)
   if (!isBaudRate(baudRate) || !isCount(dataBits) || !isCount(stopBits)) throw invalid()
+  if (!isPasteWait(pasteWaitMilliseconds)) throw invalid()
   if (!knownParity || !knownFlowControl) throw invalid()
   return {
     baudRate,
@@ -163,7 +192,8 @@ function checkLine(value: unknown): LineSettings {
     stopBits,
     flowControl: knownFlowControl,
     dtr: checkFlag(dtr),
-    rts: checkFlag(rts)
+    rts: checkFlag(rts),
+    pasteWaitMilliseconds
   }
 }
 

@@ -96,6 +96,44 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings)
         });
     }
 
+    [JsonRpcMethod("session/paste", UseSingleObjectParameterDeserialization = true)]
+    public Task PasteAsync(PasteRequest request)
+    {
+        if (request.Data.Length > MaxWrite)
+        {
+            throw RefuseValue("The pasted text is too long.");
+        }
+
+        return InStateAsync(async () =>
+        {
+            await Find(request.SessionId).PasteAsync(request.Data);
+            return true;
+        });
+    }
+
+    [JsonRpcMethod("session/stopPaste", UseSingleObjectParameterDeserialization = true)]
+    public Task StopPasteAsync(StopPasteRequest request)
+    {
+        return InStateAsync(async () =>
+        {
+            await Find(request.SessionId).StopPasteAsync();
+            return true;
+        });
+    }
+
+    [JsonRpcMethod("session/setPasteWait", UseSingleObjectParameterDeserialization = true)]
+    public void SetPasteWait(SetPasteWaitRequest request)
+    {
+        try
+        {
+            InState(() => Find(request.SessionId).SetPasteWait(TimeSpan.FromMilliseconds(request.Milliseconds)));
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            throw RefuseValue("The wait is not valid.");
+        }
+    }
+
     [JsonRpcMethod("session/sendBreak", UseSingleObjectParameterDeserialization = true)]
     public Task SendBreakAsync(SendBreakRequest request, CancellationToken cancellationToken)
     {

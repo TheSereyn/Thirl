@@ -73,6 +73,7 @@ internal sealed class TestHost : ISshTransport
 
 internal class TestShell : IShell
 {
+    private readonly Channel<string> _written = Channel.CreateUnbounded<string>();
     private readonly OutputBuffer _output = new();
     private readonly TaskCompletionSource<EndReason> _ended = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -98,8 +99,12 @@ internal class TestShell : IShell
         return _output.ReadAsync(cancellationToken);
     }
 
+    /// <summary>What was sent and the test did not look at yet.</summary>
+    public ChannelReader<string> Written => _written.Reader;
+
     public Task WriteAsync(ReadOnlyMemory<byte> input, CancellationToken cancellationToken)
     {
+        _written.Writer.TryWrite(System.Text.Encoding.UTF8.GetString(input.Span));
         return Task.CompletedTask;
     }
 
@@ -174,6 +179,15 @@ internal sealed class TestSerialShell(ControlLines? lines) : TestShell, ISerialS
     public ControlLines? ControlLines => lines;
 
     public List<(ControlLine Line, bool IsOn)> Switched { get; } = [];
+
+    /// <summary>What the device does with a pasted line. At once by default.</summary>
+    public Func<CancellationToken, Task> Take { get; set; } = _ => Task.CompletedTask;
+
+    public async Task SendOutAsync(ReadOnlyMemory<byte> input, CancellationToken cancellationToken)
+    {
+        await WriteAsync(input, cancellationToken);
+        await Take(cancellationToken);
+    }
 
     public Task SetControlLineAsync(ControlLine line, bool isOn, CancellationToken cancellationToken)
     {

@@ -9,6 +9,9 @@ internal sealed class SerialShell : ISerialShell
     /// <summary>Long enough for every device. Linux has a length of its own.</summary>
     private static readonly TimeSpan _breakLength = TimeSpan.FromMilliseconds(250);
 
+    /// <summary>How often to look whether all was sent. No system tells it.</summary>
+    private static readonly TimeSpan _lookEvery = TimeSpan.FromMilliseconds(5);
+
     private readonly SerialPort _port;
     private readonly Stream _stream;
     private readonly OutputBuffer _output = new();
@@ -54,6 +57,29 @@ internal sealed class SerialShell : ISerialShell
                 {
                     // Reading does not notice it, while it waits for room for the output.
                     await EndAsync(EndReason.DeviceRemoved);
+                    throw;
+                }
+            },
+            cancellationToken);
+    }
+
+    public Task SendOutAsync(ReadOnlyMemory<byte> input, CancellationToken cancellationToken)
+    {
+        return InTurnAsync(
+            async stop =>
+            {
+                try
+                {
+                    // Windows cannot cancel this, but discarding ends it.
+                    await _stream.WriteAsync(input, stop).AsTask().WaitAsync(stop);
+                    while (_port.BytesToWrite > 0)
+                    {
+                        await Task.Delay(_lookEvery, stop);
+                    }
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    _port.DiscardOutBuffer();
                     throw;
                 }
             },

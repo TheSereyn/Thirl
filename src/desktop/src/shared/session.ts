@@ -25,7 +25,11 @@ export interface LineSettings {
   /** Whether each control line is on from the start. */
   dtr: boolean
   rts: boolean
+  /** The wait after each pasted line, from 0 to longestPasteWait, for a device that cannot keep up. */
+  pasteWaitMilliseconds: number
 }
+
+export const longestPasteWait = 1000
 
 /** What most consoles use. */
 export const defaultLine: LineSettings = {
@@ -35,7 +39,8 @@ export const defaultLine: LineSettings = {
   stopBits: 1,
   flowControl: 'none',
   dtr: true,
-  rts: true
+  rts: true,
+  pasteWaitMilliseconds: 50
 }
 
 export function isBaudRate(value: unknown): value is number {
@@ -43,6 +48,23 @@ export function isBaudRate(value: unknown): value is number {
 }
 
 export const controlLines = ['dtr', 'rts'] as const
+
+export function isPasteWait(value: unknown): value is number {
+  return Number.isInteger(value) && Number(value) >= 0 && Number(value) <= longestPasteWait
+}
+
+/** How many of its lines a paste into a serial port has sent. */
+export interface PasteProgress {
+  sent: number
+  lines: number
+}
+
+/** Only for a paste that takes a while. */
+export interface PasteChange {
+  sessionId: string
+  /** Undefined once it is over. The one before that tells whether all of it was sent. */
+  progress?: PasteProgress
+}
 
 /** A signal to a device on a wire of its own. */
 export type ControlLine = (typeof controlLines)[number]

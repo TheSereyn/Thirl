@@ -1,7 +1,13 @@
 import type { Api } from '../src/preload/index'
 import type { EngineStatus } from '../src/shared/engineStatus'
 import type { Result } from '../src/shared/result'
-import type { OutputBatch, SessionChange, SessionStatus } from '../src/shared/session'
+import type {
+  OutputBatch,
+  PasteChange,
+  PasteProgress,
+  SessionChange,
+  SessionStatus
+} from '../src/shared/session'
 import type { StoredSettings } from '../src/shared/settings'
 
 /** What a test can do to the fake preload API, from inside the page. */
@@ -24,6 +30,8 @@ export interface Fake {
   beforeOpened: Promise<void>
   /** Tells the page that a session has changed. Without an id, it is the one that the page opened last. */
   changeSession: (status: SessionStatus, id?: string) => void
+  /** Tells the page how far a paste is, or that it is over. */
+  changePaste: (progress?: PasteProgress, id?: string) => void
   /** Lets a host print, as text or as bytes. */
   print: (output: string | number[], id?: string) => void
   /** Ends the output of a session, as when the shell has gone. */
@@ -44,6 +52,7 @@ declare global {
 export function installFakeApi(): void {
   const statusListeners = new Set<(status: EngineStatus) => void>()
   const changeListeners = new Set<(change: SessionChange) => void>()
+  const pasteListeners = new Set<(change: PasteChange) => void>()
   const outputs = new Map<string, { batches: OutputBatch[]; wakeReader: () => void }>()
   let opened = 0
   const last = (): string => `session-${opened}`
@@ -82,6 +91,9 @@ export function installFakeApi(): void {
     changeSession: (status, sessionId = last()) => {
       changeListeners.forEach((listener) => listener({ sessionId, status }))
     },
+    changePaste: (progress, sessionId = last()) => {
+      pasteListeners.forEach((listener) => listener({ sessionId, progress }))
+    },
     print: (text, id = last()) => {
       const data = typeof text === 'string' ? new TextEncoder().encode(text) : new Uint8Array(text)
       push(id, { data, completed: false })
@@ -117,6 +129,13 @@ export function installFakeApi(): void {
       answerPassword: (id, password) => record('answerPassword', id, password),
       answerQuestions: (id, answers) => record('answerQuestions', id, answers),
       write: (id, data) => record('write', id, new TextDecoder().decode(data)),
+      paste: (id, data) => record('paste', id, new TextDecoder().decode(data)),
+      stopPaste: (id) => record('stopPaste', id),
+      setPasteWait: (id, milliseconds) => record('setPasteWait', id, milliseconds),
+      onPaste: (callback) => {
+        pasteListeners.add(callback)
+        return () => pasteListeners.delete(callback)
+      },
       sendBreak: (id) => record('sendBreak', id),
       setControlLine: async (id, line, isOn) => {
         await record('setControlLine', id, line, isOn)

@@ -24,7 +24,7 @@ public sealed class EngineProcessTests
         engine.StandardInput.Close();
 
         await Assert.That(header).StartsWith("Content-Length: ");
-        await Assert.That(await engine.StandardOutput.ReadToEndAsync(cancellationToken)).Contains("\"protocolVersion\":10");
+        await Assert.That(await engine.StandardOutput.ReadToEndAsync(cancellationToken)).Contains("\"protocolVersion\":11");
     }
 
     [Test]
@@ -68,7 +68,7 @@ public sealed class EngineProcessTests
     /// <summary>Says hello, and returns the first line of the answer.</summary>
     private static async Task<string?> GreetAsync(Process engine, CancellationToken cancellationToken)
     {
-        const string Hello = /*lang=json,strict*/ """{"jsonrpc":"2.0","id":1,"method":"engine/hello","params":{"protocolVersion":10}}""";
+        const string Hello = /*lang=json,strict*/ """{"jsonrpc":"2.0","id":1,"method":"engine/hello","params":{"protocolVersion":11}}""";
         await engine.StandardInput.WriteAsync($"Content-Length: {Encoding.UTF8.GetByteCount(Hello)}\r\n\r\n{Hello}".AsMemory(), cancellationToken);
         await engine.StandardInput.FlushAsync(cancellationToken);
         return await engine.StandardOutput.ReadLineAsync(cancellationToken).AsTask().WaitAsync(TimeSpan.FromSeconds(10), cancellationToken);

@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Text;
 using System.Text.Json;
 using Thirl.Contracts;
 
@@ -54,7 +56,7 @@ public sealed class SerialTests
         using var device = new TestDevice();
         await using var engine = new EngineClient();
 
-        var session = await OpenAsync(engine, device.Port, cancellationToken, new { baudRate, dataBits, parity, stopBits, flowControl, dtr = false, rts = false });
+        var session = await OpenAsync(engine, device.Port, cancellationToken, new { baudRate, dataBits, parity, stopBits, flowControl, dtr = false, rts = false, pasteWaitMilliseconds = 0 });
 
         await engine.WaitForAsync(session, "connected", cancellationToken);
     }
@@ -69,7 +71,7 @@ public sealed class SerialTests
     public async Task Open_WithSettingsThatCannotBeRight_IsRefused(int baudRate, int dataBits, int stopBits, CancellationToken cancellationToken)
     {
         await using var engine = new EngineClient();
-        var line = new { baudRate, dataBits, parity = "none", stopBits, flowControl = "none", dtr = true, rts = true };
+        var line = new { baudRate, dataBits, parity = "none", stopBits, flowControl = "none", dtr = true, rts = true, pasteWaitMilliseconds = 50 };
 
         var code = await engine.RefusalAsync("session/open", new { kind = "serial", address = "/dev/ttyUSB0", columns = 80, rows = 24, line }, cancellationToken);
 
@@ -196,6 +198,101 @@ public sealed class SerialTests
     }
 
     [Test]
+    public async Task Paste_ArrivesWhole_BeforeWhatIsTypedMeanwhile(CancellationToken cancellationToken)
+    {
+        using var device = new TestDevice();
+        await using var engine = new EngineClient();
+        var session = await ConnectAsync(engine, device.Port, cancellationToken);
+        var text = string.Concat(Enumerable.Range(0, 10).Select(line => $"interface {line}\r"));
+
+        var start = Stopwatch.GetTimestamp();
+        var paste = PasteAsync(engine, session, text, cancellationToken);
+        var typing = engine.WriteAsync(session, "typed", cancellationToken);
+
+        await Assert.That(Encoding.UTF8.GetString(await device.ReadAsync(text.Length + 5, cancellationToken))).IsEqualTo(text + "typed");
+        await Assert.That(Stopwatch.GetElapsedTime(start)).IsGreaterThanOrEqualTo(TimeSpan.FromMilliseconds(490));
+        await Task.WhenAll(paste, typing);
+        await engine.WaitForPasteAsync(session, progress => progress.ValueKind == JsonValueKind.Null, cancellationToken);
+        var told = engine.PastesOf(session)[0];
+        await Assert.That(told.GetProperty("lines").GetInt32()).IsEqualTo(10);
+        await Assert.That(told.GetProperty("sent").GetInt32()).IsBetween(1, 10);
+    }
+
+    [Test]
+    public async Task Paste_IntoADeviceThatTakesNothing_IsStopped_AndWhatIsTypedNextArrives(CancellationToken cancellationToken)
+    {
+        using var device = new TestDevice();
+        await using var engine = new EngineClient();
+        var session = await ConnectAsync(engine, device.Port, cancellationToken);
+        var paste = PasteAsync(engine, session, new string('x', 512 * 1024) + "\rlast\r", cancellationToken);
+        await engine.WaitForPasteAsync(session, progress => progress.ValueKind == JsonValueKind.Object, cancellationToken);
+
+        await engine.CallAsync("session/stopPaste", new { sessionId = session }, cancellationToken);
+
+        await paste.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken);
+        var typing = engine.WriteAsync(session, "typed", cancellationToken);
+        var received = "";
+        while (!received.EndsWith("typed", StringComparison.Ordinal))
+        {
+            received += Encoding.UTF8.GetString(await device.ReadAsync(1, cancellationToken));
+        }
+
+        await typing;
+        await Assert.That(received).DoesNotContain("last");
+    }
+
+    [Test]
+    public async Task Paste_WhenThePortGoesHalfway_Ends(CancellationToken cancellationToken)
+    {
+        using var device = new TestDevice();
+        await using var engine = new EngineClient();
+        var session = await ConnectAsync(engine, device.Port, cancellationToken);
+        Task paste = PasteAsync(engine, session, string.Concat(Enumerable.Repeat("line\r", 200)), cancellationToken);
+        await engine.WaitForPasteAsync(session, progress => progress.ValueKind == JsonValueKind.Object, cancellationToken);
+
+        device.Unplug();
+
+        await engine.WaitForPasteAsync(session, progress => progress.ValueKind == JsonValueKind.Null, cancellationToken);
+        await Assert.That((await engine.WaitForAsync(session, "ended", cancellationToken)).GetProperty("reason").GetString()).IsEqualTo("deviceRemoved");
+
+        // Refused when the port went during a line, and stopped when it went during a wait.
+        await paste.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        await Assert.That(paste.IsCompleted).IsTrue();
+    }
+
+    [Test]
+    public async Task Close_DuringAPaste_IsImmediate(CancellationToken cancellationToken)
+    {
+        using var device = new TestDevice();
+        await using var engine = new EngineClient();
+        var session = await ConnectAsync(engine, device.Port, cancellationToken);
+        var paste = PasteAsync(engine, session, new string('x', 512 * 1024) + "\r", cancellationToken);
+        await engine.WaitForPasteAsync(session, progress => progress.ValueKind == JsonValueKind.Object, cancellationToken);
+
+        await engine.CallAsync("session/close", new { sessionId = session }, cancellationToken).WaitAsync(TimeSpan.FromSeconds(5), cancellationToken);
+
+        await paste.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken);
+    }
+
+    [Test]
+    [Arguments(-1)]
+    [Arguments(1001)]
+    public async Task PasteWait_OutOfRange_IsRefused(int milliseconds, CancellationToken cancellationToken)
+    {
+        using var device = new TestDevice();
+        await using var engine = new EngineClient();
+        var session = await ConnectAsync(engine, device.Port, cancellationToken);
+        var line = new { baudRate = 9600, dataBits = 8, parity = "none", stopBits = 1, flowControl = "none", dtr = true, rts = true, pasteWaitMilliseconds = milliseconds };
+
+        var changed = await engine.RefusalAsync("session/setPasteWait", new { sessionId = session, milliseconds }, cancellationToken);
+        var opened = await engine.RefusalAsync("session/open", new { kind = "serial", address = "/dev/ttyUSB0", columns = 80, rows = 24, line }, cancellationToken);
+
+        await Assert.That(changed).IsEqualTo((int)StreamJsonRpc.Protocol.JsonRpcErrorCode.InvalidParams);
+        await Assert.That(opened).IsEqualTo((int)StreamJsonRpc.Protocol.JsonRpcErrorCode.InvalidParams);
+        await engine.CallAsync("session/setPasteWait", new { sessionId = session, milliseconds = 1000 }, cancellationToken);
+    }
+
+    [Test]
     public async Task ListPorts_GivesNamesThatCanBeOpened(CancellationToken cancellationToken)
     {
         await using var engine = new EngineClient();
@@ -209,7 +306,12 @@ public sealed class SerialTests
         }
     }
 
-    private static object DefaultLine { get; } = new { baudRate = 9600, dataBits = 8, parity = "none", stopBits = 1, flowControl = "none", dtr = true, rts = true };
+    private static Task<JsonElement> PasteAsync(EngineClient engine, string session, string text, CancellationToken cancellationToken)
+    {
+        return engine.CallAsync("session/paste", new { sessionId = session, data = Encoding.UTF8.GetBytes(text) }, cancellationToken);
+    }
+
+    private static object DefaultLine { get; } = new { baudRate = 9600, dataBits = 8, parity = "none", stopBits = 1, flowControl = "none", dtr = true, rts = true, pasteWaitMilliseconds = 50 };
 
     private static async Task<string> OpenAsync(EngineClient engine, string port, CancellationToken cancellationToken, object? line = null)
     {

@@ -7,6 +7,7 @@ import type {
   Destination,
   HostKeyAnswer,
   OutputBatch,
+  PasteChange,
   SessionChange,
   TerminalSize
 } from '../shared/session'
@@ -35,6 +36,21 @@ const api = {
       ipcRenderer.invoke('session:answerQuestions', sessionId, answers),
     write: (sessionId: string, data: Uint8Array): Promise<Result<void>> =>
       ipcRenderer.invoke('session:write', sessionId, data),
+    /** Sends pasted text to a serial port, line by line. onPaste tells how it goes. */
+    paste: (sessionId: string, data: Uint8Array): Promise<Result<void>> =>
+      ipcRenderer.invoke('session:paste', sessionId, data),
+    /** Sends nothing more of what was pasted. */
+    stopPaste: (sessionId: string): Promise<Result<void>> =>
+      ipcRenderer.invoke('session:stopPaste', sessionId),
+    /** Changes the wait after each pasted line, also for a paste that is under way. */
+    setPasteWait: (sessionId: string, milliseconds: number): Promise<Result<void>> =>
+      ipcRenderer.invoke('session:setPasteWait', sessionId, milliseconds),
+    /** Calls back while a paste takes long, and once it is over. Returns a function that stops it. */
+    onPaste: (callback: (change: PasteChange) => void): (() => void) => {
+      const listener = (_event: unknown, change: PasteChange): void => callback(change)
+      ipcRenderer.on('session:paste', listener)
+      return () => ipcRenderer.off('session:paste', listener)
+    },
     /** Interrupts a device, over a session that can do that. */
     sendBreak: (sessionId: string): Promise<Result<void>> =>
       ipcRenderer.invoke('session:sendBreak', sessionId),

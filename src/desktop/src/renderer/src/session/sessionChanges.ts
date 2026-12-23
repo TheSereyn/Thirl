@@ -1,7 +1,16 @@
 import type { Result } from '../../../shared/result'
-import type { SessionStatus, Destination, TerminalSize } from '../../../shared/session'
+import type {
+  Destination,
+  PasteProgress,
+  SessionStatus,
+  TerminalSize
+} from '../../../shared/session'
 
-type Follower = (status: SessionStatus) => void
+interface Follower {
+  onStatus: (status: SessionStatus) => void
+  /** Gets how far a paste is, and undefined once it is over. */
+  onPaste: (progress: PasteProgress | undefined) => void
+}
 
 /** Opens sessions, and brings every change that the engine announces to the one who opened its session. */
 class SessionChanges {
@@ -14,11 +23,15 @@ class SessionChanges {
     // Once for all sessions, and for as long as the page lives.
     window.api.sessions.onChange(({ sessionId, status }) => {
       const follower = this.#followers.get(sessionId)
-      if (follower) follower(status)
+      if (follower) follower.onStatus(status)
       else if (this.#opening > 0) {
         this.#early.set(sessionId, [...(this.#early.get(sessionId) ?? []), status])
       }
     })
+    // The user cannot paste before the session is connected, so none is early.
+    window.api.sessions.onPaste(({ sessionId, progress }) =>
+      this.#followers.get(sessionId)?.onPaste(progress)
+    )
   }
 
   /** @param follow Gets the id of the session once it is open, and returns what gets its changes. */
@@ -33,7 +46,7 @@ class SessionChanges {
       if (result.ok) {
         const follower = follow(result.value)
         this.#followers.set(result.value, follower)
-        this.#early.get(result.value)?.forEach(follower)
+        this.#early.get(result.value)?.forEach(follower.onStatus)
       }
       return result
     } finally {

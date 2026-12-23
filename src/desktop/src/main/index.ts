@@ -1,7 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme } from 'electron'
 import { join } from 'node:path'
 import { Engine } from './engine'
-import { parseChange } from './messages'
+import { parseChange, parsePasteChange } from './messages'
 import { Sessions } from './sessions'
 import { SettingsCalls } from './settings'
 import { assertTrustedSender, createWindow, secureSession } from './window'
@@ -30,6 +30,7 @@ const engine = new Engine({
   onStatus: (status) => send('engine:status', status),
   onCrash: () => sessions.endAll().forEach((change) => send('session:change', change)),
   onNotification: (method, params) => {
+    if (method === 'session/pasteChanged') send('session:paste', parsePasteChange(params))
     if (method !== 'session/changed') return
     const change = parseChange(params)
     sessions.follow(change)
@@ -66,6 +67,9 @@ function start(): void {
   handle('session:answerPassword', (id, password) => sessions.answerPassword(id, password))
   handle('session:answerQuestions', (id, answers) => sessions.answerQuestions(id, answers))
   handle('session:write', (id, data) => sessions.write(id, data))
+  handle('session:paste', (id, data) => sessions.paste(id, data))
+  handle('session:stopPaste', (id) => sessions.stopPaste(id))
+  handle('session:setPasteWait', (id, milliseconds) => sessions.setPasteWait(id, milliseconds))
   handle('session:sendBreak', (id) => sessions.sendBreak(id))
   handle('session:setControlLine', (id, line, isOn) => sessions.setControlLine(id, line, isOn))
   handle('serial:listPorts', () => sessions.listPorts())

@@ -9,7 +9,7 @@ public abstract class SessionScenario : IAsyncDisposable
 
     protected SessionScenario()
     {
-        Sessions = new SessionList(new Transports(Host, TelnetHost, SerialPorts), new TrustedHosts(new MemoryFile()), (session, status) => _changes.Writer.TryWrite((session, status)), Time, new PasswordKeeping(Guard, _ => Task.FromResult(ReadSettings())));
+        Sessions = new SessionList(new Transports(Host, TelnetHost, SerialPorts), new TrustedHosts(new MemoryFile()), (session, status) => _changes.Writer.TryWrite((session, status)), (_, progress) => Progress.Add(progress), Time, new PasswordKeeping(Guard, _ => Task.FromResult(ReadSettings())));
     }
 
     protected static HostKey Key { get; } = HostKey.FromBytes([0, 0, 0, 3, (byte)'o', (byte)'n', (byte)'e', 1]);
@@ -32,6 +32,9 @@ public abstract class SessionScenario : IAsyncDisposable
     protected Action? AfterReadingSettings { get; set; }
 
     protected SessionList Sessions { get; }
+
+    /// <summary>All that was told about pastes.</summary>
+    protected List<PasteProgress?> Progress { get; } = [];
 
     protected SessionStatus? Last { get; private set; }
 

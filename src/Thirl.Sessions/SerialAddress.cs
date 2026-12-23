@@ -29,7 +29,7 @@ public sealed record SerialAddress
     }
 }
 
-/// <summary>How a serial line is used. Both ends have to agree on all but the control lines.</summary>
+/// <summary>How a serial line is used. Both ends have to agree on all but the control lines and the wait.</summary>
 public sealed record LineSettings
 {
     /// <param name="baudRate">Any that the port can do.</param>
@@ -39,9 +39,11 @@ public sealed record LineSettings
     /// <param name="flowControl">How each end asks the other to wait.</param>
     /// <param name="dtr">Whether DTR is on from the start.</param>
     /// <param name="rts">Whether RTS is on from the start. Without a meaning when flow control uses it.</param>
+    /// <param name="pasteWait">The wait after each pasted line, up to 1 second.</param>
     /// <exception cref="ArgumentOutOfRangeException">A number is out of its range.</exception>
-    public LineSettings(int baudRate, int dataBits, Parity parity, int stopBits, FlowControl flowControl, bool dtr, bool rts)
+    public LineSettings(int baudRate, int dataBits, Parity parity, int stopBits, FlowControl flowControl, bool dtr, bool rts, TimeSpan pasteWait)
     {
+        CheckPasteWait(pasteWait);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(baudRate);
         ArgumentOutOfRangeException.ThrowIfLessThan(dataBits, 5);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(dataBits, 8);
@@ -54,6 +56,7 @@ public sealed record LineSettings
         FlowControl = flowControl;
         Dtr = dtr;
         Rts = rts;
+        PasteWait = pasteWait;
     }
 
     public int BaudRate { get; }
@@ -69,6 +72,16 @@ public sealed record LineSettings
     public bool Dtr { get; }
 
     public bool Rts { get; }
+
+    /// <summary>The wait after each pasted line, for a device that cannot keep up.</summary>
+    public TimeSpan PasteWait { get; }
+
+    /// <exception cref="ArgumentOutOfRangeException">The wait is not from 0 to 1 second.</exception>
+    internal static void CheckPasteWait(TimeSpan wait)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(wait, TimeSpan.Zero);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(wait, TimeSpan.FromSeconds(1));
+    }
 }
 
 /// <summary>Not mark and space, which .NET leaves out on Linux without a word.</summary>

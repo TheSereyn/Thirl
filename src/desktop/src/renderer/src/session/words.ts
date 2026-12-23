@@ -1,10 +1,12 @@
-import type {
-  ControlLine,
-  Destination,
-  EndReason,
-  LineSettings,
-  PortGroup,
-  SessionKind
+import {
+  defaultLine,
+  type ControlLine,
+  type Destination,
+  type EndReason,
+  type LineSettings,
+  type PasteProgress,
+  type PortGroup,
+  type SessionKind
 } from '../../../shared/session'
 import {
   isNotEncrypted,
@@ -151,14 +153,24 @@ export const flowControlNames: Record<LineSettings['flowControl'], string> = {
   xonXoff: 'XON/XOFF'
 }
 
+/** How a paste ended, from the last that was known of it. */
+export function describePasteEnd({ sent, lines }: PasteProgress): string {
+  return sent < lines
+    ? `The paste stopped after ${sent} of ${lines} lines.`
+    : `Pasted ${lines} lines.`
+}
+
 /** How a line is used, in the short way that manuals write it, such as 9600 8N1. */
 export function describeLine(line: LineSettings): string {
-  const { baudRate, dataBits, parity, stopBits, flowControl, dtr, rts } = line
+  const { baudRate, dataBits, parity, stopBits, flowControl, dtr, rts, pasteWaitMilliseconds } =
+    line
   return [
     `${baudRate} ${dataBits}${parityNames[parity].charAt(0)}${stopBits}`,
     flowControl !== 'none' && flowControlNames[flowControl],
     !dtr && 'DTR off',
-    !rts && flowControl !== 'rtsCts' && 'RTS off'
+    !rts && flowControl !== 'rtsCts' && 'RTS off',
+    pasteWaitMilliseconds !== defaultLine.pasteWaitMilliseconds &&
+      `${pasteWaitMilliseconds} ms after each pasted line`
   ]
     .filter(Boolean)
     .join(', ')

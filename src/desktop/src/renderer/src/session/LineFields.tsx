@@ -3,6 +3,7 @@ import { flowControls, parities, type LineSettings } from '../../../shared/sessi
 import { ChoiceField } from '../controls/ChoiceField'
 import { SelectField } from '../controls/SelectField'
 import styles from './LineFields.module.css'
+import { PasteWaitField } from './PasteWaitField'
 import { describeLine, flowControlNames, parityNames } from './words'
 
 const baudRates = [1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600]
@@ -67,6 +68,10 @@ export function LineFields({ line, onChange }: LineFieldsProps): React.JSX.Eleme
         {line.flowControl !== 'rtsCts' && (
           <Check label="RTS on" isOn={line.rts} onChange={(rts) => set({ rts })} />
         )}
+        <PasteWaitField
+          milliseconds={line.pasteWaitMilliseconds}
+          onChange={(pasteWaitMilliseconds) => set({ pasteWaitMilliseconds })}
+        />
       </div>
     </details>
   )

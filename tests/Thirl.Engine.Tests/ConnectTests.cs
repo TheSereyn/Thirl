@@ -1,6 +1,6 @@
-using Thirl.Contracts;
 using System.Diagnostics;
 using System.Text;
+using Thirl.Contracts;
 
 namespace Thirl.Engine.Tests;
 

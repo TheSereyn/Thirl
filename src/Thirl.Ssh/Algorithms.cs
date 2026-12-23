@@ -74,7 +74,7 @@ internal static class Algorithms
     /// <summary>The method that the two sides agreed on.</summary>
     public static KeyExchange KeyExchangeOf(ConnectionInfo connection)
     {
-        var name = connection.CurrentKeyExchangeAlgorithm ?? "";
+        var name = connection.CurrentKeyExchangeAlgorithm ?? throw new InvalidOperationException("The connection has no key exchange yet.");
         return new KeyExchange(name, _postQuantum.Contains(name));
     }
 

@@ -8,6 +8,8 @@ import type { TerminalSize } from '../../../shared/session'
 const CANCEL = '\x18'
 const NORMAL_SCREEN = '\x1b[?1049l'
 const SOFT_RESET = '\x1b[!p'
+/** The palette, and the colours of text, background and cursor. A host can change them all. */
+const OWN_COLOURS = '\x1b]104\x07\x1b]110\x07\x1b]111\x07\x1b]112\x07'
 /** No reports of the mouse, the focus or a paste. */
 const NO_REPORTS = '\x1b[?1000;1002;1003;1004;1006;2004l'
 
@@ -88,7 +90,7 @@ export function openScreen(container: HTMLElement, onLeave: () => void): Screen 
     },
     goBelow: async () => {
       // The last shell can have stopped inside an escape sequence, a full-screen program or a colour.
-      await write(terminal, `${CANCEL}${NORMAL_SCREEN}${SOFT_RESET}`)
+      await write(terminal, `${CANCEL}${NORMAL_SCREEN}${SOFT_RESET}${OWN_COLOURS}`)
       const buffer = terminal.buffer.active
       let row = terminal.rows
       while (row > 0 && isEmptyRow(buffer, row)) row--
@@ -102,7 +104,10 @@ export function openScreen(container: HTMLElement, onLeave: () => void): Screen 
       terminal.options.screenReaderMode = on
     },
     focus: () => terminal.focus(),
-    clear: () => terminal.reset(),
+    clear: () => {
+      terminal.reset()
+      void write(terminal, OWN_COLOURS)
+    },
     dispose: () => {
       observer.disconnect()
       stopPaste()
@@ -124,6 +129,7 @@ function ignoreRequests(terminal: Terminal): void {
 
 /** The keys that are for Thirl. All others go to the host. */
 function handleKeys(terminal: Terminal, onLeave: () => void, hasShell: () => boolean): void {
+  let isCopying = false
   terminal.attachCustomKeyEventHandler((event) => {
     const { ctrlKey, shiftKey, altKey, metaKey, code } = event
     if (altKey || metaKey) return true
@@ -136,10 +142,13 @@ function handleKeys(terminal: Terminal, onLeave: () => void, hasShell: () => boo
       return false
     }
 
-    // Without a selection, Ctrl+C is for the host.
-    const isCopy = code === 'KeyC' && (shiftKey || terminal.hasSelection())
+    // Without a selection, Ctrl+C is for the host. But not while the key that copied is still down.
+    const letter = letterOf(event)
+    if (!event.repeat) isCopying = false
+    const isCopy = letter === 'c' && (shiftKey || isCopying || terminal.hasSelection())
     if (ctrlKey && (isCopy || (code === 'Insert' && !shiftKey))) {
       if (isPressed) {
+        isCopying = true
         event.preventDefault()
         if (terminal.hasSelection()) document.execCommand('copy')
         terminal.clearSelection()
@@ -148,9 +157,14 @@ function handleKeys(terminal: Terminal, onLeave: () => void, hasShell: () => boo
     }
 
     // The browser pastes, and handlePaste gets the text. The page itself may not read the clipboard.
-    const isPaste = ctrlKey ? shiftKey && code === 'KeyV' : shiftKey && code === 'Insert'
+    const isPaste = ctrlKey ? shiftKey && letter === 'v' : shiftKey && code === 'Insert'
     return !isPaste
   })
+}
+
+/** The letter on the key in the user's layout. For a layout without Latin letters, the one on a US keyboard. */
+function letterOf({ key, code }: KeyboardEvent): string {
+  return /^[ -~]$/.test(key) ? key.toLowerCase() : code.replace(/^Key/, '').toLowerCase()
 }
 
 /** Cleans what the user pastes, before xterm.js sends it. */

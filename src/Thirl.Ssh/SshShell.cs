@@ -111,6 +111,9 @@ internal sealed class SshShell : IShell
         await _watching.CancelAsync();
         _watching.Dispose();
 
+        // A host that stopped in the middle of new keys must not hold up the goodbye for ever.
+        _client.ConnectionInfo.Timeout = _goodbyeLimit;
+
         // SSH.NET says goodbye with blocking calls. It goes on in the background when they take too long.
         var goodbye = Task.Run(() =>
         {

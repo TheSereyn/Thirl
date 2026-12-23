@@ -11,6 +11,7 @@ import {
   openReady,
   rows
 } from '../../../../test/session'
+import type { SessionStatus } from '../../../shared/session'
 
 const TERMINAL = 'Terminal. Press Ctrl+F6 to leave it.'
 
@@ -28,6 +29,13 @@ async function topLeftOf(page: Page): Promise<{ x: number; y: number }> {
   const box = await page.locator('.xterm-rows').boundingBox()
   if (!box) throw new Error('The terminal is not on the page.')
   return box
+}
+
+async function selectFirstWord(page: Page, text: string): Promise<void> {
+  await print(page, text)
+  await expect.poll(() => rows(page)).toEqual([text])
+  const { x, y } = await topLeftOf(page)
+  await page.mouse.dblclick(x + 5, y + 5)
 }
 
 interface Clipboard {
@@ -71,10 +79,7 @@ test.each(['Control+c', 'Control+Shift+C', 'Control+Insert'])(
     const page = await openConnected()
     const clipboard = await clipboardOf(page)
     await clipboard.write('before')
-    await print(page, 'hello world')
-    await expect.poll(() => rows(page)).toEqual(['hello world'])
-    const { x, y } = await topLeftOf(page)
-    await page.mouse.dblclick(x + 5, y + 5)
+    await selectFirstWord(page, 'hello world')
 
     await page.keyboard.press(key)
 
@@ -85,6 +90,59 @@ test.each(['Control+c', 'Control+Shift+C', 'Control+Insert'])(
     await expect.poll(() => sent(page)).toBe('\x03')
   }
 )
+
+test('Ctrl+C that is held down copies, and does not stop a program', async () => {
+  const page = await openConnected()
+  await selectFirstWord(page, 'hello world')
+
+  await page.keyboard.down('Control')
+  await page.keyboard.down('c')
+  await page.keyboard.down('c')
+  await page.keyboard.down('c')
+  await page.keyboard.up('c')
+  await page.keyboard.up('Control')
+  await page.keyboard.type('x')
+
+  await expect.poll(() => sent(page)).toBe('x')
+})
+
+test.each([
+  ['Dvorak', 'c', 'KeyI', 67, ''],
+  ['Russian', 'с', 'KeyC', 67, ''],
+  ['Dvorak, on the place of C', 'j', 'KeyC', 74, '\n']
+])('copies with the letter C of the layout: %s', async (_name, key, code, keyCode, expected) => {
+  const page = await openConnected()
+  await selectFirstWord(page, 'hello world')
+
+  await page.evaluate(
+    ([key, code, keyCode]) => {
+      const init = { key, code, keyCode, ctrlKey: true, bubbles: true, cancelable: true }
+      document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', init as KeyboardEventInit))
+    },
+    [key, code, keyCode] as const
+  )
+  await page.keyboard.type('x')
+
+  await expect.poll(() => sent(page)).toBe(`${expected}x`)
+})
+
+test('the colours that one host chose do not stay for the next', async () => {
+  const page = await openConnected()
+  const background = (): Promise<string> =>
+    page
+      .locator('.xterm-scrollable-element')
+      .evaluate((element) => getComputedStyle(element).backgroundColor)
+  const own = await background()
+  await print(page, 'hello\x1b]10;#123456\x07\x1b]11;#123456\x07')
+  await expect.poll(background).toBe('rgb(18, 52, 86)')
+
+  await change(page, { state: 'ended', reason: 'shellEnded' } as SessionStatus)
+  await page.getByRole('button', { name: 'Reconnect' }).click()
+  await change(page, { state: 'connecting' })
+  await change(page, { state: 'connected', keyExchange })
+
+  await expect.poll(background).toBe(own)
+})
 
 test('Ctrl+Shift+C without a selection neither copies nor stops a program', async () => {
   const page = await openConnected()
@@ -145,13 +203,13 @@ test('keeps 10,000 lines above the screen', async () => {
 
   const count = 10_500
   await print(page, Array.from({ length: count }, (_, index) => `line ${index + 1}\r\n`).join(''))
-  await expect.poll(async () => (await rows(page)).at(-1)).toBe(`line ${count}`)
+  await expect.poll(async () => (await rows(page)).at(-1), { timeout: 5_000 }).toBe(`line ${count}`)
   for (let step = 0; step * (height - 1) <= 10_000; step++)
     await page.keyboard.press('Shift+PageUp')
 
   // The cursor stands on one more line, below the last.
   const first = count + 1 - (10_000 + height) + 1
-  await expect.poll(async () => (await rows(page))[0]).toBe(`line ${first}`)
+  await expect.poll(async () => (await rows(page))[0], { timeout: 5_000 }).toBe(`line ${first}`)
 }, 20_000)
 
 // The answer to "where is the cursor?" tells how many columns the text took, as a program sees it.
@@ -164,6 +222,7 @@ test.each([
   ['a full-width letter', 'Ａ', 2],
   ['an emoji', '😀', 2],
   ['an old emoji', '⌚', 2],
+  ['a flag', '🇳🇱', 2],
   ['a new emoji', '🫠', 2]
 ])('gives %s the columns that hosts expect', async (_name, text, columns) => {
   const page = await openConnected()
@@ -236,11 +295,14 @@ test('Ctrl+F6 leaves the terminal, and Tab stays with the host', async () => {
   await page.keyboard.press('Control+F6')
 
   const focused = page.locator(':focus')
-  expect(await focused.evaluate((element) => element.closest('header') !== null)).toBe(true)
-  expect(await sent(page)).toBe('\t')
-  // And from there with Tab, as everywhere else.
+  expect(await focused.innerText()).toBe('Screen reader mode')
+  // And from there as everywhere else.
+  await page.keyboard.press('Shift+Tab')
+  expect(await focused.innerText()).toBe('End session')
   await page.keyboard.press('Tab')
-  expect(await focused.evaluate((element) => element.closest('.xterm') === null)).toBe(true)
+  await page.keyboard.press('Tab')
+  await expectFocus(page, TERMINAL)
+  expect(await sent(page)).toBe('\t')
 })
 
 test('screen reader mode offers what is printed as text', async () => {

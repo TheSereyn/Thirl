@@ -22,6 +22,7 @@ type Width = 0 | 1 | 2
 
 const wideBlocks = [
   [0x1100, 0x115f], // Hangul
+  [0x2329, 0x232a], // Angle brackets
   [0x2e80, 0x303e], // Radicals and punctuation
   [0x3041, 0x33ff], // Kana, and squared words
   [0x3400, 0xa4cf], // Han, Yi
@@ -34,6 +35,7 @@ const wideBlocks = [
   [0xffe0, 0xffe6],
   [0x16fe0, 0x18dff], // Tangut, Khitan
   [0x1aff0, 0x1b2ff],
+  [0x1f200, 0x1f265], // Squared words
   [0x20000, 0x3fffd]
 ] as const
 
@@ -54,6 +56,8 @@ function calculate(codepoint: number): Width {
   // The soft hyphen shows. The vowels and final letters of Hangul join the letter before them.
   if (codepoint !== 0xad && /[\p{Mn}\p{Me}\p{Cf}\u1160-\u11ff\ud7b0-\ud7ff]/u.test(character))
     return 0
+  // Two of these make a flag, so each has half of its columns.
+  if (/\p{Regional_Indicator}/u.test(character)) return 1
   if (/\p{Emoji_Presentation}/u.test(character)) return 2
   return wideBlocks.some(([first, last]) => codepoint >= first && codepoint <= last) ? 2 : 1
 }

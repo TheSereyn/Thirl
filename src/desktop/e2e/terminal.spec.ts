@@ -122,3 +122,29 @@ test('pastes several lines as one, and copies with the keyboard', async () => {
 
   await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe('two')
 })
+
+test('copies and pastes with the menu of the mouse', async () => {
+  // The menu is a window of the system that a test cannot reach, so this chooses from it at once.
+  const choose = (role: string): Promise<void> =>
+    app.evaluate(({ Menu }, role) => {
+      Menu.prototype.popup = function (options) {
+        const item = this.items.find((item) => item.role === role)
+        const window = options?.window as Electron.BrowserWindow
+        if (item?.enabled) item.click(undefined, window, window.webContents)
+      }
+    }, role)
+  const box = await page.locator('.xterm-rows').boundingBox()
+  const word = [box!.x + 5, box!.y + 5] as const
+
+  await page.mouse.dblclick(...word)
+  await choose('copy')
+  await page.mouse.click(...word, { button: 'right' })
+  await expect
+    .poll(() => app.evaluate(({ clipboard }) => clipboard.readText()))
+    .toMatch(/^ready>?$/)
+
+  await app.evaluate(({ clipboard }) => clipboard.writeText('echo $((6 * 7))'))
+  await choose('paste')
+  await page.mouse.click(...word, { button: 'right' })
+  await expect.poll(lastRow).toBe('ready> echo $((6 * 7))')
+})

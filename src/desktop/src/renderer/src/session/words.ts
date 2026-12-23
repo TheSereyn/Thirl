@@ -1,5 +1,5 @@
-import type { EndReason, SessionStatus } from '../../../shared/session'
-import { progressOf, type Progress, type SessionView } from './sessionView'
+import type { EndReason } from '../../../shared/session'
+import { isReconnecting, progressOf, type Progress, type SessionView } from './sessionView'
 
 /** The words for what the engine and the session report. */
 
@@ -22,8 +22,10 @@ export function describeOpenFailure(failure: SessionView['openFailure']): string
 }
 
 /** The state of a session in a few words. Undefined when an ending says it all. */
-export function describeState(address: string, status: SessionStatus): string | undefined {
-  switch (status.state) {
+export function describeState(view: SessionView): string | undefined {
+  const { address, status } = view
+  if (isReconnecting(view)) return `Reconnecting to ${address}…`
+  switch (status?.state) {
     case 'connecting':
       return `Connecting to ${address}…`
     case 'awaitingHostKey':
@@ -35,9 +37,21 @@ export function describeState(address: string, status: SessionStatus): string | 
       return `Signing in to ${address}`
     case 'connected':
       return `Connected to ${address}`
-    case 'ended':
+    default:
       return undefined
   }
+}
+
+/** Why a session that reconnects dropped. */
+export function describeDrop(address: string, reason: EndReason): string {
+  return reason === 'closedByHost' ? `${address} closed the connection.` : 'Connection lost.'
+}
+
+/** That a session dropped, for a screen reader. */
+export function announceDrop(address: string, reason: EndReason): string {
+  return reason === 'closedByHost'
+    ? `${address} closed the connection. Trying again.`
+    : `Lost the connection to ${address}. Trying again.`
 }
 
 /** What a tab is called. Only what the user typed, because a host may not rename it. */
@@ -48,6 +62,7 @@ export function nameOf(address: string): string {
 const progressNames: Record<Progress, string> = {
   notConnected: 'not connected',
   connecting: 'connecting',
+  reconnecting: 'reconnecting',
   needsUser: 'needs you',
   connected: 'connected',
   ended: 'ended'
@@ -95,6 +110,8 @@ export function describeEnd(
       return `You ended the session with ${address}.`
     case 'connectionLost':
       return `The connection to ${address} was lost. Check your network, then reconnect.`
+    case 'gaveUp':
+      return `The connection to ${address} was lost, and Thirl could not connect again within 10 minutes. Check your network, then reconnect.`
     case 'engineStopped':
       return `Part of Thirl, its engine, stopped unexpectedly. The session with ${address} ended with it.`
   }

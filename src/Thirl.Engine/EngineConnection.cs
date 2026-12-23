@@ -36,7 +36,7 @@ internal sealed class EngineConnection : IAsyncDisposable
     private EngineConnection(Stream output, Stream input, string dataFolder, TimeSpan stepLimit, TimeSpan heartBeat)
     {
         var trustedHosts = new TrustedHosts(new TrustedHostsFile(dataFolder));
-        _sessions = new SessionList(new SshTransport(stepLimit, heartBeat), trustedHosts, (session, status) => _changes.Writer.TryWrite(Messages.ToChange(session.Id, status)));
+        _sessions = new SessionList(new SshTransport(stepLimit, heartBeat), trustedHosts, (session, status) => _changes.Writer.TryWrite(Messages.ToChange(session.Id, status)), TimeProvider.System);
         _settings = new SettingsFile(dataFolder);
         _rpc = Create(output, input, new EngineApi(_sessions, _settings));
         _rpc.StartListening();

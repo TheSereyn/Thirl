@@ -50,17 +50,25 @@ public sealed record OutputBatch(ReadOnlyMemory<byte> Data, bool Completed);
 
 public sealed record CloseSessionRequest(string SessionId);
 
+/// <summary>Tries at once, instead of waiting for the next attempt.</summary>
+public sealed record ReconnectNowRequest(string SessionId);
+
+/// <summary>Ends a session that dropped, instead of connecting again.</summary>
+public sealed record StopRetryingRequest(string SessionId);
+
 /// <summary>Tells the interface about every step in the life of a session.</summary>
 /// <param name="SessionId">The session.</param>
 /// <param name="State">Where it is now.</param>
 /// <param name="HostKey">The key to decide on, in <see cref="SessionPhase.AwaitingHostKey"/> and <see cref="SessionPhase.HostKeyChanged"/>.</param>
 /// <param name="TrustedKeys">The keys that are trusted for the host, in <see cref="SessionPhase.HostKeyChanged"/>.</param>
 /// <param name="KeyExchange">The method that protects the session, in <see cref="SessionPhase.Connected"/>.</param>
-/// <param name="Reason">Why it ended, in <see cref="SessionPhase.Ended"/>. A code, such as <c>closedByHost</c>.</param>
+/// <param name="Reason">Why it ended, in <see cref="SessionPhase.Ended"/>, or dropped, in <see cref="SessionPhase.WaitingToReconnect"/>. A code, such as <c>closedByHost</c>.</param>
 /// <param name="SignInMethods">What the host wants, when it ended because Thirl supports none of it. Names from SSH, such as <c>publickey</c>.</param>
 /// <param name="Again">Whether the last answer was wrong, in <see cref="SessionPhase.AwaitingPassword"/> and <see cref="SessionPhase.AwaitingAnswers"/>.</param>
 /// <param name="Instruction">What the host says about its questions, in <see cref="SessionPhase.AwaitingAnswers"/>. Plain text that can be empty.</param>
 /// <param name="Questions">What the host asks, in <see cref="SessionPhase.AwaitingAnswers"/>.</param>
+/// <param name="Attempt">The number of the next attempt, from 1, in <see cref="SessionPhase.WaitingToReconnect"/>.</param>
+/// <param name="DelayMilliseconds">The time until then, in <see cref="SessionPhase.WaitingToReconnect"/>.</param>
 public sealed record SessionChanged(
     string SessionId,
     SessionPhase State,
@@ -71,7 +79,9 @@ public sealed record SessionChanged(
     IReadOnlyList<string>? SignInMethods = null,
     bool? Again = null,
     string? Instruction = null,
-    IReadOnlyList<HostQuestionInfo>? Questions = null);
+    IReadOnlyList<HostQuestionInfo>? Questions = null,
+    int? Attempt = null,
+    int? DelayMilliseconds = null);
 
 /// <param name="Text">The question, in the words of the host.</param>
 /// <param name="IsVisible">Whether the answer may show while the user types it.</param>
@@ -91,5 +101,6 @@ public enum SessionPhase
     AwaitingPassword,
     AwaitingAnswers,
     Connected,
+    WaitingToReconnect,
     Ended,
 }

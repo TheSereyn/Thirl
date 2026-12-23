@@ -136,6 +136,19 @@ internal sealed class EngineClient : IAsyncDisposable
         }
     }
 
+    /// <summary>Reads what the current shell still had to say, to its end.</summary>
+    public async Task ReadToEndAsync(string sessionId, CancellationToken cancellationToken)
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(TimeSpan.FromSeconds(20));
+        JsonElement batch;
+        do
+        {
+            batch = await CallAsync("session/readOutput", new { sessionId }, limit.Token);
+        }
+        while (!batch.GetProperty("completed").GetBoolean());
+    }
+
     public async ValueTask DisposeAsync()
     {
         _client.Dispose();
@@ -156,11 +169,11 @@ internal sealed class EngineClient : IAsyncDisposable
         return new JsonRpc(new HeaderDelimitedMessageHandler(stream, stream, formatter));
     }
 
-    private void OnSessionChanged(string sessionId, string state, JsonElement? hostKey, JsonElement? trustedKeys, JsonElement? keyExchange, string? reason, JsonElement? signInMethods, bool? again, string? instruction, JsonElement? questions)
+    private void OnSessionChanged(string sessionId, string state, JsonElement? hostKey, JsonElement? trustedKeys, JsonElement? keyExchange, string? reason, JsonElement? signInMethods, bool? again, string? instruction, JsonElement? questions, int? attempt, int? delayMilliseconds)
     {
         lock (_changes)
         {
-            _changes.Add(JsonSerializer.SerializeToElement(new { sessionId, state, hostKey, trustedKeys, keyExchange, reason, signInMethods, again, instruction, questions }));
+            _changes.Add(JsonSerializer.SerializeToElement(new { sessionId, state, hostKey, trustedKeys, keyExchange, reason, signInMethods, again, instruction, questions, attempt, delayMilliseconds }));
             _changed.TrySetResult();
             _changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
         }

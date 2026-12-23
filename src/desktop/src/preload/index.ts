@@ -40,6 +40,12 @@ const api = {
       if (batch.ok) setTimeout(() => freeMemoryOf(batch.value.data))
       return batch
     },
+    /** Tries at once, for a session that waits to reconnect. */
+    reconnectNow: (sessionId: string): Promise<Result<void>> =>
+      ipcRenderer.invoke('session:reconnectNow', sessionId),
+    /** Ends a session that dropped, instead of connecting again. */
+    stopRetrying: (sessionId: string): Promise<Result<void>> =>
+      ipcRenderer.invoke('session:stopRetrying', sessionId),
     close: (sessionId: string): Promise<Result<void>> =>
       ipcRenderer.invoke('session:close', sessionId),
     /** Calls back on every change of every session. Returns a function that stops it. */

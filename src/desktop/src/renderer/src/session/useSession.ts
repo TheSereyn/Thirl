@@ -17,6 +17,9 @@ interface SessionControl {
   answerHostKey: (answer: HostKeyAnswer) => void
   answerPassword: (password: string) => void
   answerQuestions: (answers: string[]) => void
+  /** Connects a session that dropped, without waiting any longer. */
+  reconnectNow: () => void
+  stopRetrying: () => void
   end: () => void
 }
 
@@ -54,6 +57,8 @@ export function useSession(
     answerHostKey: (answer) => run((current) => current.answerHostKey(answer)),
     answerPassword: (password) => run((current) => current.answerPassword(password)),
     answerQuestions: (answers) => run((current) => current.answerQuestions(answers)),
+    reconnectNow: () => run((current) => current.reconnectNow()),
+    stopRetrying: () => run((current) => current.stopRetrying()),
     end: () => run((current) => current.end())
   }
 }

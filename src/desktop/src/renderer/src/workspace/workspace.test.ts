@@ -11,15 +11,11 @@ import {
   openReady,
   print,
   rows,
+  said,
   tabs,
   TERMINAL
 } from '../../../../test/session'
 import type { SessionStatus } from '../../../shared/session'
-
-/** What a screen reader was told lately. */
-function said(page: Page): Promise<string[]> {
-  return page.locator('[role=status][aria-atomic=false] p').allTextContents()
-}
 
 function sentTo(page: Page, id: string): Promise<string> {
   return calls(page, 'write').then((all) =>

@@ -74,6 +74,12 @@
     border-radius: var(--radius-full);
 }
 
+/* An open ring. */
+.mark[data-progress='reconnecting'] {
+    border-radius: var(--radius-full);
+    border-inline-end-color: transparent;
+}
+
 .mark[data-progress='needsUser'] {
     border: none;
     background-color: var(--color-text);

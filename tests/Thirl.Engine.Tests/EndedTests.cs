@@ -1,6 +1,6 @@
 namespace Thirl.Engine.Tests;
 
-/// <summary>Every way in which the connection of a session with a shell can end has a reason of its own.</summary>
+/// <summary>Every way in which the connection of a session with a shell can drop has a reason of its own, and Thirl connects again.</summary>
 [RequiresOpenSshServer]
 [ClassDataSource<OpenSshServer>(Shared = SharedType.PerTestSession)]
 public sealed class EndedTests(OpenSshServer server)
@@ -17,7 +17,7 @@ public sealed class EndedTests(OpenSshServer server)
 
         await stopping.DisposeAsync();
 
-        await Assert.That(await EndOfAsync(engine, session, cancellationToken)).IsEqualTo("closedByHost");
+        await Assert.That(await DropOfAsync(engine, session, cancellationToken)).IsEqualTo("closedByHost");
     }
 
     [Test]
@@ -29,7 +29,7 @@ public sealed class EndedTests(OpenSshServer server)
 
         relay.Break();
 
-        await Assert.That(await EndOfAsync(engine, session, cancellationToken)).IsEqualTo("connectionLost");
+        await Assert.That(await DropOfAsync(engine, session, cancellationToken)).IsEqualTo("connectionLost");
     }
 
     [Test]
@@ -42,7 +42,7 @@ public sealed class EndedTests(OpenSshServer server)
 
         relay.FallSilent();
 
-        await Assert.That(await EndOfAsync(engine, session, cancellationToken)).IsEqualTo("connectionLost");
+        await Assert.That(await DropOfAsync(engine, session, cancellationToken)).IsEqualTo("connectionLost");
     }
 
     [Test]
@@ -62,7 +62,7 @@ public sealed class EndedTests(OpenSshServer server)
             _ = engine.WriteAsync(session, new string('x', 1024 * 1024), cancellationToken);
         }
 
-        await Assert.That(await EndOfAsync(engine, session, cancellationToken)).IsEqualTo("connectionLost");
+        await Assert.That(await DropOfAsync(engine, session, cancellationToken)).IsEqualTo("connectionLost");
         await engine.CallAsync("session/close", new { sessionId = session }, cancellationToken).WaitAsync(TimeSpan.FromSeconds(5), cancellationToken);
     }
 
@@ -93,9 +93,51 @@ public sealed class EndedTests(OpenSshServer server)
         await engine.ReadUntilAsync(session, "\n42", cancellationToken);
     }
 
-    private static async Task<string?> EndOfAsync(EngineClient engine, string session, CancellationToken cancellationToken)
+    [Test]
+    public async Task Session_ThatDropped_GetsANewShell(CancellationToken cancellationToken)
     {
+        await using var relay = new Relay(server.Port);
+        await using var engine = new EngineClient();
+        var session = await engine.ConnectAsync(server, cancellationToken, port: relay.Port);
+        await engine.ReadUntilAsync(session, "ready>", cancellationToken);
+
+        relay.Break();
+
+        var waiting = await engine.WaitForAsync(session, "waitingToReconnect", cancellationToken);
+        await Assert.That(waiting.GetProperty("attempt").GetInt32()).IsEqualTo(1);
+        await Assert.That(waiting.GetProperty("delayMilliseconds").GetInt32()).IsBetween(1000, 1100);
+        await engine.CallAsync("session/reconnectNow", new { sessionId = session }, cancellationToken);
+        // Nothing asks about the key again.
+        await engine.WaitForAsync(session, "awaitingPassword", cancellationToken, times: 2);
+        await engine.CallAsync("session/answerPassword", new { sessionId = session, password = server.Password }, cancellationToken);
+        await engine.WaitForAsync(session, "connected", cancellationToken, times: 2);
+        await engine.ReadToEndAsync(session, cancellationToken);
+        await engine.WriteAsync(session, "echo $((6 * 7))\n", cancellationToken);
+        await engine.ReadUntilAsync(session, "42", cancellationToken);
+        await Assert.That(engine.StatesOf(session).Count(state => state == "awaitingHostKey")).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task Session_ThatDropped_EndsWhenTheUserStopsTheRetries(CancellationToken cancellationToken)
+    {
+        const int WrongState = 1003;
+        await using var relay = new Relay(server.Port);
+        await using var engine = new EngineClient();
+        var session = await engine.ConnectAsync(server, cancellationToken, port: relay.Port);
+        await Assert.That(await engine.RefusalAsync("session/reconnectNow", new { sessionId = session }, cancellationToken)).IsEqualTo(WrongState);
+        await Assert.That(await engine.RefusalAsync("session/stopRetrying", new { sessionId = session }, cancellationToken)).IsEqualTo(WrongState);
+        relay.Break();
+        await engine.WaitForAsync(session, "waitingToReconnect", cancellationToken);
+
+        await engine.CallAsync("session/stopRetrying", new { sessionId = session }, cancellationToken);
+
         var ended = await engine.WaitForAsync(session, "ended", cancellationToken);
-        return ended.GetProperty("reason").GetString();
+        await Assert.That(ended.GetProperty("reason").GetString()).IsEqualTo("connectionLost");
+    }
+
+    private static async Task<string?> DropOfAsync(EngineClient engine, string session, CancellationToken cancellationToken)
+    {
+        var dropped = await engine.WaitForAsync(session, "waitingToReconnect", cancellationToken);
+        return dropped.GetProperty("reason").GetString();
     }
 }

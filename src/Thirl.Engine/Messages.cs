@@ -22,7 +22,13 @@ internal static class Messages
                 Instruction: asked.Instruction,
                 Questions: [.. asked.Questions.Select(question => new HostQuestionInfo(question.Text, question.IsVisible))]),
             SessionStatus.Connected(var keyExchange) => new(sessionId, SessionPhase.Connected, KeyExchange: new KeyExchangeInfo(keyExchange.Name, keyExchange.IsPostQuantum)),
-            SessionStatus.Ended(var reason, var methods) => new(sessionId, SessionPhase.Ended, Reason: JsonNamingPolicy.CamelCase.ConvertName(reason.ToString()), SignInMethods: methods),
+            SessionStatus.WaitingToReconnect(var reason, var attempt, var delay) => new(
+                sessionId,
+                SessionPhase.WaitingToReconnect,
+                Reason: ToCode(reason),
+                Attempt: attempt,
+                DelayMilliseconds: (int)delay.TotalMilliseconds),
+            SessionStatus.Ended(var reason, var methods) => new(sessionId, SessionPhase.Ended, Reason: ToCode(reason), SignInMethods: methods),
             _ => throw new ArgumentOutOfRangeException(nameof(status), status, "Unknown status."),
         };
     }
@@ -49,6 +55,11 @@ internal static class Messages
             HostKeyAnswer.Replace => HostKeyDecision.Replace,
             _ => throw new ArgumentOutOfRangeException(nameof(answer), answer, "Unknown answer."),
         };
+    }
+
+    private static string ToCode(EndReason reason)
+    {
+        return JsonNamingPolicy.CamelCase.ConvertName(reason.ToString());
     }
 
     private static HostKeyInfo ToInfo(HostKey key)

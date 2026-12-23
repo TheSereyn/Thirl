@@ -1,5 +1,12 @@
-import { progressOf, showsTerminal, type SessionView } from '../session/sessionView'
-import { describeEnd, describePane, describeState, describeTab, nameOf } from '../session/words'
+import { isReconnecting, progressOf, showsTerminal, type SessionView } from '../session/sessionView'
+import {
+  announceDrop,
+  describeEnd,
+  describePane,
+  describeState,
+  describeTab,
+  nameOf
+} from '../session/words'
 import {
   paneBeside,
   panesOf,
@@ -288,7 +295,7 @@ function show(last: Workspace, id: string, change: (last: SessionView) => Sessio
   const text =
     view.status === before.status && !view.openFailure
       ? undefined
-      : newsOf(view, { isShown, isCurrent: isShown && id === tab.current })
+      : newsOf(before, view, { isShown, isCurrent: isShown && id === tab.current })
   return text ? say(next, text) : next
 }
 
@@ -302,14 +309,20 @@ function closingAfter({ closing, panes }: TabState): Closing | undefined {
 
 /**
  * What to say about a session that changed. Of one that the user does not work in, only what matters now:
- * it ended, or it needs them. A pane that shows says itself how its session ended.
+ * it dropped, reconnected or ended, or it needs them. A pane that shows says itself how its session ended.
  */
 function newsOf(
+  before: SessionView,
   view: SessionView,
   { isShown, isCurrent }: { isShown: boolean; isCurrent: boolean }
 ): string | undefined {
-  const { address, status } = view
-  if (isCurrent) return status && describeState(address, status)
+  const { address, status, hadShell } = view
+  if (status?.state === 'waitingToReconnect') {
+    // Once for each drop, and not at every attempt.
+    return isConnected(before) ? announceDrop(address, status.reason) : undefined
+  }
+  if (status?.state === 'connected' && hadShell) return `Connected to ${address} again.`
+  if (isCurrent) return isReconnecting(view) ? undefined : describeState(view)
   if (status?.state === 'ended') return isShown ? undefined : describeEnd(address, status)
   return progressOf(view) === 'needsUser' ? `${nameOf(address)} needs you.` : undefined
 }

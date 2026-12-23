@@ -40,6 +40,7 @@ export type EndReason =
   | 'closedByHost'
   | 'closedByUser'
   | 'connectionLost'
+  | 'gaveUp'
   /** Reported by the main process, because the engine cannot. */
   | 'engineStopped'
 
@@ -54,6 +55,8 @@ export type SessionStatus =
   /** The host asks questions of its own, such as for a one-time code. */
   | { state: 'awaitingAnswers'; again: boolean; instruction: string; questions: HostQuestion[] }
   | { state: 'connected'; keyExchange: KeyExchange }
+  /** The connection dropped for this reason. The engine connects again after the delay. `attempt` counts from 1. */
+  | { state: 'waitingToReconnect'; reason: EndReason; attempt: number; delayMilliseconds: number }
   /** `signInMethods` are the SSH names of what the host wants, for `noSupportedSignIn`. */
   | { state: 'ended'; reason: EndReason; signInMethods: string[] }
 

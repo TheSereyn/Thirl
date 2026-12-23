@@ -61,6 +61,8 @@ function start(): void {
   handle('session:write', (id, data) => sessions.write(id, data))
   handle('session:resize', (id, size) => sessions.resize(id, size))
   handle('session:readOutput', (id) => sessions.readOutput(id))
+  handle('session:reconnectNow', (id) => sessions.reconnectNow(id))
+  handle('session:stopRetrying', (id) => sessions.stopRetrying(id))
   handle('session:close', (id) => sessions.close(id))
   handle('settings:read', () => settings.read())
   handle('settings:change', (changes) => settings.change(changes))

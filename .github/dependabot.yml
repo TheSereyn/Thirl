@@ -82,3 +82,15 @@ updates:
     groups:
       npm-tools:
         update-types: ["minor", "patch"]
+
+  # The Electron app
+  - package-ecosystem: "npm"
+    directory: "/src/desktop"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      desktop:
+        update-types: ["minor", "patch"]

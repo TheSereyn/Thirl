@@ -1,0 +1,9 @@
+{
+  "extends": "@electron-toolkit/tsconfig/tsconfig.json",
+  "include": ["src/**/*.test.ts", "test/**/*", "e2e/**/*", "src/preload/index.d.ts"],
+  "compilerOptions": {
+    "noImplicitAny": true,
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "types": ["electron-vite/node"]
+  }
+}

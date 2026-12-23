@@ -183,6 +183,7 @@ npm run typecheck
 npm test              # Vitest
 npm run build
 npm audit             # vulnerable packages
+npm run test:app      # Playwright, on the built app; needs dotnet build first
 ```
 
 A change is done when the commands for the half it touches pass with no warnings, and both halves when it changes a contract.

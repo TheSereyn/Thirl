@@ -1,0 +1,17 @@
+.notice {
+    --stack-space: var(--space-xs);
+
+    max-inline-size: var(--measure);
+    padding: var(--space-lg);
+    border: var(--border-width) solid var(--color-danger);
+    border-radius: var(--radius-md);
+    background-color: var(--color-surface-raised);
+}
+
+.title {
+    font-size: var(--font-size-lg);
+}
+
+.quiet {
+    color: var(--color-text-muted);
+}

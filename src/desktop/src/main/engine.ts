@@ -1,0 +1,148 @@
+import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
+import {
+  createMessageConnection,
+  ErrorCodes,
+  ResponseError,
+  StreamMessageReader,
+  StreamMessageWriter,
+  type MessageConnection
+} from 'vscode-jsonrpc/node'
+import type { EngineFailure, EngineStatus } from '../shared/engineStatus'
+
+/** Matches Protocol.Version in Thirl.Contracts. */
+const PROTOCOL_VERSION = 1
+const START_TIMEOUT = 10_000
+const STOP_TIMEOUT = 3_000
+
+/** Errors that vscode-jsonrpc makes itself, when the engine has gone. */
+const connectionErrors: number[] = [
+  ErrorCodes.MessageWriteError,
+  ErrorCodes.PendingResponseRejected,
+  ErrorCodes.ConnectionInactive
+]
+
+export interface EngineOptions {
+  path: string
+  args?: string[]
+  startTimeout?: number
+  stopTimeout?: number
+  onStatus: (status: EngineStatus) => void
+}
+
+class StartError extends Error {
+  constructor(
+    readonly reason: EngineFailure,
+    message: string
+  ) {
+    super(message)
+  }
+}
+
+/** Starts the engine, tells the rest of the app how it is doing, and stops it. */
+export class Engine {
+  readonly #options: EngineOptions
+  #status: EngineStatus = { state: 'starting' }
+  #child?: ChildProcessWithoutNullStreams
+  #stopping = false
+
+  constructor(options: EngineOptions) {
+    this.#options = options
+  }
+
+  get status(): EngineStatus {
+    return this.#status
+  }
+
+  /** Never rejects: a failure to start is a status. */
+  async start(): Promise<void> {
+    const { path, args = [] } = this.#options
+    const child = spawn(path, args, { stdio: 'pipe', shell: false, windowsHide: true })
+    this.#child = child
+    child.stderr.on('data', (chunk: Buffer) => process.stderr.write(chunk))
+
+    const connection = createMessageConnection(
+      new StreamMessageReader(child.stdout),
+      new StreamMessageWriter(child.stdin)
+    )
+    connection.onError(([error]) => console.error('Engine connection error:', error.message))
+    connection.listen()
+
+    try {
+      const version = await this.#greet(child, connection)
+      child.once('exit', () => {
+        connection.dispose()
+        this.#setStatus({ state: 'failed', reason: 'stopped' })
+      })
+      this.#setStatus({ state: 'running', version })
+    } catch (error) {
+      connection.dispose()
+      child.kill('SIGKILL')
+      console.error('The engine did not start:', error instanceof Error ? error.message : error)
+      const reason = error instanceof StartError ? error.reason : 'no-answer'
+      this.#setStatus({ state: 'failed', reason })
+    }
+  }
+
+  /** Closes the engine's stdin, which ends it, and kills it if it does not exit in time. */
+  async stop(): Promise<void> {
+    this.#stopping = true
+    const child = this.#child
+    if (!child?.pid || child.exitCode !== null || child.signalCode !== null) return
+    const exited = new Promise<void>((resolve) => child.once('exit', () => resolve()))
+    child.stdin.end()
+    const timer = setTimeout(() => child.kill('SIGKILL'), this.#options.stopTimeout ?? STOP_TIMEOUT)
+    await exited
+    clearTimeout(timer)
+  }
+
+  /** Compares protocol versions, and returns the engine's own version. */
+  async #greet(
+    child: ChildProcessWithoutNullStreams,
+    connection: MessageConnection
+  ): Promise<string> {
+    let timer: NodeJS.Timeout | undefined
+    const failed = new Promise<never>((_, reject) => {
+      child.once('error', (error) => reject(new StartError('missing', error.message)))
+      child.once('exit', (code) => reject(new StartError('stopped', `It exited with code ${code}`)))
+      timer = setTimeout(
+        () => reject(new StartError('no-answer', 'It did not answer')),
+        this.#options.startTimeout ?? START_TIMEOUT
+      )
+    })
+    const hello = connection
+      .sendRequest('engine/hello', { protocolVersion: PROTOCOL_VERSION })
+      .then(engineVersionFrom, (error: unknown) => {
+        // Any engine of the same version answers this call, so a refusal is a mismatch.
+        if (error instanceof ResponseError && !connectionErrors.includes(error.code)) {
+          throw new StartError('version-mismatch', error.message)
+        }
+        // The connection closed. The exit or error event says why.
+        return failed
+      })
+    try {
+      return await Promise.race([hello, failed])
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
+  #setStatus(status: EngineStatus): void {
+    if (this.#stopping) return
+    this.#status = status
+    this.#options.onStatus(status)
+  }
+}
+
+function engineVersionFrom(answer: unknown): string {
+  if (
+    typeof answer === 'object' &&
+    answer !== null &&
+    'protocolVersion' in answer &&
+    'engineVersion' in answer &&
+    answer.protocolVersion === PROTOCOL_VERSION &&
+    typeof answer.engineVersion === 'string'
+  ) {
+    return answer.engineVersion
+  }
+  throw new StartError('version-mismatch', 'Unexpected answer to the handshake')
+}

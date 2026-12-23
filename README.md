@@ -4,7 +4,7 @@ Thirl is an open-source, dark-themed terminal client for SSH, serial console and
 
 It is for people who look after many servers, network devices and serial consoles, and want them all in one window.
 
-> **Status:** early development. There is no app to run or download yet.
+> **Status:** early development. The app opens and starts its engine, but cannot connect to a host yet. There is nothing to download.
 
 ## Getting started
 
@@ -23,19 +23,36 @@ dotnet build
 dotnet test
 ```
 
-The interface will live in `src/desktop`. Once it exists, run its commands there:
+The interface, from `src/desktop`:
 
 ```bash
 npm ci
 npm run lint
 npm run typecheck
+npx playwright install chromium   # once; the dev container already has it
 npm test
 npm run build
 ```
 
+The whole-app tests start the built app, so build both halves first. From `src/desktop`:
+
+```bash
+npm run test:app                                             # with a display
+ELECTRON_DISABLE_SANDBOX=1 xvfb-run -a npm run test:app      # in the dev container
+```
+
 ### Run
 
-Once the interface exists, start the app from `src/desktop` with `npm run dev`. In the dev container, use the virtual display:
+Build the engine, then start the app:
+
+```bash
+dotnet build
+cd src/desktop
+npm ci
+npm run dev
+```
+
+In the dev container, use the virtual display for the last command:
 
 ```bash
 ELECTRON_DISABLE_SANDBOX=1 xvfb-run -a npm run dev
@@ -45,7 +62,7 @@ Turn the sandbox off only in the container, where the runtime blocks it.
 
 ## Architecture
 
-This project has two halves: an Electron, React and TypeScript interface, and a separate .NET process that holds the business logic in C#. The planned layout is:
+This project has two halves: an Electron, React and TypeScript interface, and a separate .NET process that holds the business logic in C#. The layout, with the feature projects still to come, is:
 
 ```
 src/

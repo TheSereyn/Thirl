@@ -11,9 +11,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- Add shared package versions here as the project grows. Example:
-    <PackageVersion Include="Microsoft.Extensions.Hosting" Version="11.0.1" />
-    <PackageVersion Include="Microsoft.Extensions.Http" Version="11.0.1" />
-    -->
+    <PackageVersion Include="StreamJsonRpc" Version="2.26.154" />
+    <PackageVersion Include="TUnit" Version="1.95.10" />
   </ItemGroup>
 </Project>

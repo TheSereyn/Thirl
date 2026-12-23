@@ -1,0 +1,41 @@
+import type { EngineFailure, EngineStatus } from '../../../shared/engineStatus'
+import styles from './EngineNotice.module.css'
+
+const failures: Record<EngineFailure, { title: string; advice: string }> = {
+  missing: {
+    title: 'Part of Thirl is missing',
+    advice: 'The engine, which makes the connections, could not be started. Reinstall Thirl.'
+  },
+  'no-answer': {
+    title: 'Thirl’s engine did not answer',
+    advice: 'The engine makes the connections. Close Thirl and open it again.'
+  },
+  'version-mismatch': {
+    title: 'Thirl’s parts do not match',
+    advice: 'The window and the engine come from different versions. Reinstall Thirl.'
+  },
+  stopped: {
+    title: 'Thirl’s engine stopped',
+    advice: 'The engine makes the connections. Close Thirl and open it again.'
+  }
+}
+
+export function EngineNotice({ status }: { status: EngineStatus }): React.JSX.Element {
+  if (status.state === 'failed') {
+    const { title, advice } = failures[status.reason]
+    return (
+      <div className={`stack ${styles.notice}`} role="alert">
+        <h2 className={styles.title}>{title}</h2>
+        <p>{advice}</p>
+      </div>
+    )
+  }
+
+  return (
+    <p className={styles.quiet} role="status">
+      {status.state === 'starting'
+        ? 'Starting the engine…'
+        : `Ready. Engine version ${status.version}.`}
+    </p>
+  )
+}

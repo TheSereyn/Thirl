@@ -1,2 +1,9 @@
 <Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Thirl.Contracts/Thirl.Contracts.csproj" />
+    <Project Path="src/Thirl.Engine/Thirl.Engine.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Thirl.Engine.Tests/Thirl.Engine.Tests.csproj" />
+  </Folder>
 </Solution>

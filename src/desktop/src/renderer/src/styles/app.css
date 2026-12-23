@@ -1,0 +1,7 @@
+/* First has the lowest priority. Component styles, outside the layers, win over all of them. */
+@layer tokens, base, compositions, utilities;
+
+@import './_tokens.css' layer(tokens);
+@import './_base.css' layer(base);
+@import './_compositions.css' layer(compositions);
+@import './_utilities.css' layer(utilities);

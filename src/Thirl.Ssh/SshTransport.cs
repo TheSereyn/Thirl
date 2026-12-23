@@ -80,6 +80,7 @@ public sealed partial class SshTransport(TimeSpan stepLimit) : ITransport
     {
         return error switch
         {
+            TransportException { Reason: var reason } => reason,
             SocketException { SocketErrorCode: SocketError.HostNotFound or SocketError.NoData or SocketError.TryAgain or SocketError.NoRecovery } => EndReason.NameNotFound,
             SocketException { SocketErrorCode: SocketError.ConnectionRefused } => EndReason.Refused,
             SocketException { SocketErrorCode: SocketError.TimedOut or SocketError.HostUnreachable or SocketError.HostDown } => EndReason.NoAnswer,

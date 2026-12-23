@@ -31,7 +31,7 @@ public sealed record HostQuestions
     {
         List<HostQuestion> asked = [.. questions.Take(MaxQuestions + 1).Select(question => question with { Text = ToPlain(question.Text) })];
         return asked.Count > MaxQuestions
-            ? throw new TransportException("The host asks too many questions.")
+            ? throw new TransportException("The host asks too many questions.") { Reason = EndReason.SignInFailed }
             : new HostQuestions(ToPlain(instruction ?? ""), asked, again);
     }
 

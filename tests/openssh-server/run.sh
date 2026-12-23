@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs a real OpenSSH server for the tests, on a loopback port and with a temporary account.
 #
-# Usage: sudo run.sh [--port PORT] [--option 'Keyword value']... [--host-key TYPE]... [--questions yes]
+# Usage: sudo run.sh [--port PORT] [--option 'Keyword value']... [--host-key TYPE]... [--questions yes|locked]
 #
 # Prints one line once the server answers:   ready PORT USER PASSWORD
 # The server's own log goes to stderr.
@@ -10,6 +10,7 @@
 #
 # --option goes at the top of sshd_config, where the first value of a keyword wins.
 # --questions makes the server ask for a device (phone), a code (246810) and the password, and take nothing else.
+#   The value locked makes it refuse without a question.
 # --host-key is a type for ssh-keygen. The default is ed25519.
 set -euo pipefail
 
@@ -73,7 +74,7 @@ if [[ -n $questions ]]; then
   source="${BASH_SOURCE[0]%/*}/pam_questions.c"
   gcc -Wall -Wextra -Werror -shared -fPIC -o "$folder/pam_questions.so" "$source"
   cat >"/etc/pam.d/$user" <<EOF
-auth requisite $folder/pam_questions.so
+auth requisite $folder/pam_questions.so $questions
 auth required pam_unix.so nodelay
 account required pam_permit.so
 session required pam_permit.so

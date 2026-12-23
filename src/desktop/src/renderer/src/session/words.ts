@@ -56,9 +56,9 @@ export function describeEnd(
     case 'noSharedAlgorithm':
       return `${address} offers only old encryption that Thirl does not allow, because it is no longer safe. Update the SSH server on the host.`
     case 'signInFailed':
-      return `${address} did not accept the sign-in, and allows no more attempts. Check the username and what you typed, then connect again.`
+      return `${address} did not accept the sign-in, and allows no more attempts. Check the username, and the password or code, then connect again.`
     case 'noSupportedSignIn':
-      return `Thirl can’t sign in to ${address} yet. The host wants ${describeMethods(signInMethods)}, and takes no password.`
+      return `Thirl can’t sign in to ${address} yet. The host asks for ${describeMethods(signInMethods)}, which Thirl does not support.`
     case 'hostKeyChanged':
       return `${address} stays blocked, because its key is not the one you accepted. Nothing was sent, including your password.`
     case 'trustedHostsUnavailable':

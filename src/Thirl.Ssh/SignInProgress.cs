@@ -18,7 +18,9 @@ internal sealed class SignInProgress : IDisposable
     private readonly Timer _limit;
     private readonly Lock _lock = new();
     private Session? _session;
+    private Action? _stopAsking;
     private Turn _turn;
+    private long _deadline;
     private bool _timedOut;
 
     /// <param name="stepLimit">The time that the host has for each verdict.</param>
@@ -61,19 +63,31 @@ internal sealed class SignInProgress : IDisposable
     /// </summary>
     public T Ask<T>(Func<CancellationToken, Task<T>> ask)
     {
+        using var asking = CancellationTokenSource.CreateLinkedTokenSource(_cancellationToken, _lost.Token);
         lock (_lock)
         {
-            if (_turn == Turn.User)
+            if (_stopAsking is not null)
             {
                 throw new SshAuthenticationException("The host asked again before it had an answer.");
             }
+
+            _stopAsking = asking.Cancel;
+            Give(Turn.User);
         }
 
-        Give(Turn.User);
-        using var asking = CancellationTokenSource.CreateLinkedTokenSource(_cancellationToken, _lost.Token);
-        var answer = ask(asking.Token).GetAwaiter().GetResult();
-        Give(Turn.Host);
-        return answer;
+        try
+        {
+            var answer = ask(asking.Token).GetAwaiter().GetResult();
+            Give(Turn.Host);
+            return answer;
+        }
+        finally
+        {
+            lock (_lock)
+            {
+                _stopAsking = null;
+            }
+        }
     }
 
     /// <summary>The host has to act now.</summary>
@@ -82,10 +96,14 @@ internal sealed class SignInProgress : IDisposable
         Give(Turn.Host);
     }
 
-    /// <summary>The host has said yes or no.</summary>
+    /// <summary>The host has said yes or no. A host can do that without waiting for an answer.</summary>
     public void Decided()
     {
-        Give(Turn.Nobody);
+        lock (_lock)
+        {
+            Give(Turn.Nobody);
+            _stopAsking?.Invoke();
+        }
     }
 
     /// <summary>Hangs up while signing in. SSH.NET itself waits for the host until the time is up.</summary>
@@ -136,6 +154,7 @@ internal sealed class SignInProgress : IDisposable
         lock (_lock)
         {
             _turn = turn;
+            _deadline = Environment.TickCount64 + (long)_stepLimit.TotalMilliseconds;
             _limit.Change(turn == Turn.Host ? _stepLimit : Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         }
     }
@@ -144,7 +163,8 @@ internal sealed class SignInProgress : IDisposable
     {
         lock (_lock)
         {
-            if (_turn != Turn.Host)
+            // The timer can fire just as the turn changes. Clocks differ a little, hence the margin.
+            if (_turn != Turn.Host || Environment.TickCount64 < _deadline - 100)
             {
                 return;
             }

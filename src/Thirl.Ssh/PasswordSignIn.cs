@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Renci.SshNet;
 
 namespace Thirl.Ssh;
@@ -10,13 +11,14 @@ internal sealed class PasswordSignIn(string username, SignInProgress progress, F
 {
     public override string Name => "password";
 
+    [SuppressMessage("Reliability", "CA2000", Justification = "SSH.NET can use the method on another thread after it has returned. A disposed one would then crash the engine.")]
     public override AuthenticationResult Authenticate(Session session)
     {
         progress.Follow(session);
         for (var again = false; ; again = true)
         {
             // Held by this attempt only.
-            using var method = new PasswordAuthenticationMethod(Username, progress.Ask(cancellationToken => ask(again, cancellationToken)));
+            var method = new PasswordAuthenticationMethod(Username, progress.Ask(cancellationToken => ask(again, cancellationToken)));
             var result = method.Authenticate(session);
             progress.Decided();
             AllowedAuthentications = method.AllowedAuthentications;

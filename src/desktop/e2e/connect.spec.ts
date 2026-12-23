@@ -50,6 +50,9 @@ test('connects with a password and runs a command, without a mouse', async () =>
 test('answers the questions of a host that takes nothing else', async () => {
   const server = await startOpenSshServer('--questions', 'yes')
   const app = await launchThirl()
+  const logs: string[] = []
+  app.process().stdout?.on('data', (data) => logs.push(String(data)))
+  app.process().stderr?.on('data', (data) => logs.push(String(data)))
   try {
     const page = await readablePage(app)
     await expect(page.getByRole('button', { name: 'Connect' })).toBeEnabled()
@@ -68,6 +71,8 @@ test('answers the questions of a host that takes nothing else', async () => {
     }
 
     await expect(page.locator('.xterm-rows')).toContainText('ready>')
+    expect(logs.join('')).not.toContain('246810')
+    expect(logs.join('')).not.toContain(server.password)
   } finally {
     await app.close()
     await server.stop()

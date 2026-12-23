@@ -33,7 +33,7 @@ internal sealed class QuestionSignIn(string username, SignInProgress progress, F
                 var method = new KeyboardInteractiveAuthenticationMethod(Username);
                 method.AuthenticationPrompt += (_, request) =>
                 {
-                    asked = true;
+                    asked |= request.Prompts.Count > 0;
                     Answer(request, again);
                 };
                 progress.AwaitVerdict();
@@ -41,7 +41,7 @@ internal sealed class QuestionSignIn(string username, SignInProgress progress, F
                 progress.Decided();
                 AllowedAuthentications = method.AllowedAuthentications;
 
-                // A host that refuses without a question would do so for ever.
+                // A host that refuses without a question would do so for ever. Then the next method gets its turn.
                 if (result != AuthenticationResult.Failure || !asked || !AllowedAuthentications.Contains(Name))
                 {
                     return result;
@@ -54,7 +54,7 @@ internal sealed class QuestionSignIn(string username, SignInProgress progress, F
         }
     }
 
-    private void Answer(AuthenticationPromptEventArgs request, bool again)
+    internal void Answer(AuthenticationPromptEventArgs request, bool again)
     {
         var questions = HostQuestions.Create($"{_said}\n{request.Instruction}", request.Prompts.Select(prompt => new HostQuestion(prompt.Request, prompt.IsEchoed)), again);
         // OpenSSH sends an explanation on its own, before the question it belongs to. The answer to that is

@@ -8,4 +8,8 @@
     <PackageReference Include="SSH.NET" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Thirl.Engine.Tests" />
+  </ItemGroup>
+
 </Project>

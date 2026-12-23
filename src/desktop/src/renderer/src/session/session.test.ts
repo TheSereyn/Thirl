@@ -294,7 +294,7 @@ test('names what the host wants when Thirl cannot sign in', async () => {
 
   await page
     .getByRole('alert')
-    .getByText('wants an SSH key or Kerberos or “sm2-key@corp.example”')
+    .getByText('asks for an SSH key or Kerberos or “sm2-key@corp.example”')
     .waitFor()
 })
 

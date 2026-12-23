@@ -29,7 +29,7 @@ function create(options: Omit<EngineOptions, 'onStatus'>): {
   return { engine, statuses }
 }
 
-const answer = `send({ result: { protocolVersion: 1, engineVersion: '1.2.3' } })`
+const answer = `send({ result: { protocolVersion: 2, engineVersion: '1.2.3' } })`
 
 test('an engine that answers is running', async () => {
   const { engine, statuses } = create(standIn(answer))
@@ -44,7 +44,7 @@ test('an engine that answers is running', async () => {
 test.each([
   ['refuses the version', `send({ error: { code: 1001, message: 'no' } })`],
   ['does not know the call', `send({ error: { code: -32601, message: 'no' } })`],
-  ['answers with another version', `send({ result: { protocolVersion: 2, engineVersion: '9' } })`],
+  ['answers with another version', `send({ result: { protocolVersion: 3, engineVersion: '9' } })`],
   ['answers with something else', `send({ result: 'hello' })`]
 ])('an engine that %s does not match', async (_, onMessage) => {
   const { engine } = create(standIn(onMessage))

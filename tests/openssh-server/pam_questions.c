@@ -2,6 +2,8 @@
  * A PAM module for the tests. It explains itself, asks for a name that may show, and then for a code that
  * may not. The modules of the system can ask for a password only. run.sh compiles it.
  *
+ * With the argument "locked" it refuses without a question, as for an account that is locked.
+ *
  * It declares what it uses of PAM itself, so that the tests do not need PAM's development package.
  */
 #include <stdlib.h>
@@ -31,7 +33,11 @@ static char *ask(void *pam, int style, const char *text) {
 }
 
 int pam_sm_authenticate(void *pam, int flags, int count, const char **arguments) {
-  (void)flags, (void)count, (void)arguments;
+  (void)flags;
+  if (count > 0 && !strcmp(arguments[0], "locked")) {
+    free(ask(pam, INFO, "This account is locked."));
+    return AUTH_ERROR;
+  }
   free(ask(pam, INFO, "Use the code from your app."));
   char *name = ask(pam, VISIBLE, "Name of your device: ");
   char *code = ask(pam, HIDDEN, "Code: ");

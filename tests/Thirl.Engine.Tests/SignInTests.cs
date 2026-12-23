@@ -5,7 +5,7 @@ namespace Thirl.Engine.Tests;
 public sealed class SignInTests
 {
     [Test]
-    public async Task Password_AfterAWrongOne_CanBeTriedAgain(CancellationToken cancellationToken)
+    public async Task AnswerPassword_AfterAWrongOne_CanBeTriedAgain(CancellationToken cancellationToken)
     {
         await using var server = await OpenSshServer.StartAsync();
         await using var engine = new EngineClient();
@@ -22,7 +22,7 @@ public sealed class SignInTests
     }
 
     [Test]
-    public async Task Password_WrongUntilTheHostAllowsNoMore_EndsTheAttempt(CancellationToken cancellationToken)
+    public async Task AnswerPassword_WrongUntilTheHostAllowsNoMore_EndsTheAttempt(CancellationToken cancellationToken)
     {
         await using var server = await OpenSshServer.StartAsync("--option", "MaxAuthTries 3");
         await using var engine = new EngineClient();
@@ -40,7 +40,7 @@ public sealed class SignInTests
     }
 
     [Test]
-    public async Task Questions_OfAHostThatTakesNothingElse_AreAskedInOrder(CancellationToken cancellationToken)
+    public async Task AnswerQuestions_OfAHostThatTakesNothingElse_AreAskedInOrder(CancellationToken cancellationToken)
     {
         await using var server = await OpenSshServer.StartAsync("--questions", "yes");
         await using var engine = new EngineClient();
@@ -64,7 +64,7 @@ public sealed class SignInTests
     }
 
     [Test]
-    public async Task Questions_AfterAWrongAnswer_StartAgain(CancellationToken cancellationToken)
+    public async Task AnswerQuestions_AfterAWrongAnswer_StartAgain(CancellationToken cancellationToken)
     {
         await using var server = await OpenSshServer.StartAsync("--questions", "yes");
         await using var engine = new EngineClient();
@@ -88,7 +88,7 @@ public sealed class SignInTests
     }
 
     [Test]
-    public async Task Questions_WhileTheUserThinks_DoNotRunOutOfTime(CancellationToken cancellationToken)
+    public async Task AnswerQuestions_WhileTheUserThinks_DoNotRunOutOfTime(CancellationToken cancellationToken)
     {
         await using var server = await OpenSshServer.StartAsync("--questions", "yes");
         await using var engine = new EngineClient(stepLimit: TimeSpan.FromSeconds(3));
@@ -101,7 +101,7 @@ public sealed class SignInTests
     }
 
     [Test]
-    public async Task Questions_WhenTheHostStopsAfterAnAnswer_EndsInTime(CancellationToken cancellationToken)
+    public async Task AnswerQuestions_WhenTheHostStopsAfterAnAnswer_EndsInTime(CancellationToken cancellationToken)
     {
         await using var server = await OpenSshServer.StartAsync("--questions", "yes");
         await using var relay = new Relay(server.Port);
@@ -115,7 +115,7 @@ public sealed class SignInTests
     }
 
     [Test]
-    public async Task Questions_WhenTheHostStopsWaiting_SayTheConnectionWasLost(CancellationToken cancellationToken)
+    public async Task AnswerQuestions_WhenTheHostStopsWaiting_SayTheConnectionWasLost(CancellationToken cancellationToken)
     {
         await using var server = await OpenSshServer.StartAsync("--questions", "yes", "--option", "LoginGraceTime 2");
         await using var engine = new EngineClient();
@@ -138,6 +138,34 @@ public sealed class SignInTests
         await Assert.That(ended.GetProperty("reason").GetString()).IsEqualTo("noSupportedSignIn");
         await Assert.That(ended.GetProperty("signInMethods").GetRawText()).IsEqualTo("""["publickey"]""");
         await Assert.That(engine.StatesOf(session)).DoesNotContain("awaitingPassword");
+    }
+
+    [Test]
+    public async Task AnswerQuestions_WhenTheHostRefusesWithoutAsking_EndTheAttempt(CancellationToken cancellationToken)
+    {
+        await using var server = await OpenSshServer.StartAsync("--questions", "locked", "--option", "MaxAuthTries 50");
+        await using var engine = new EngineClient();
+        var session = await engine.OpenAsync(server.Address, cancellationToken);
+        await engine.WaitForAsync(session, "awaitingHostKey", cancellationToken);
+        await engine.CallAsync("session/answerHostKey", new { sessionId = session, answer = "once" }, cancellationToken);
+
+        await Assert.That((await engine.WaitForAsync(session, "ended", cancellationToken)).GetProperty("reason").GetString()).IsEqualTo("signInFailed");
+        await server.DisposeAsync();
+        await Assert.That(server.Log.Split("Failed keyboard-interactive").Length - 1).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task AnswerPassword_WhenTheHostAlsoWantsAKey_NamesWhatIsMissing(CancellationToken cancellationToken)
+    {
+        await using var server = await OpenSshServer.StartAsync("--option", "AuthenticationMethods password,publickey");
+        await using var engine = new EngineClient();
+        var session = await engine.OpenToPasswordAsync(server, cancellationToken);
+
+        await AnswerPasswordAsync(engine, session, server.Password, cancellationToken);
+
+        var ended = await engine.WaitForAsync(session, "ended", cancellationToken);
+        await Assert.That(ended.GetProperty("reason").GetString()).IsEqualTo("noSupportedSignIn");
+        await Assert.That(ended.GetProperty("signInMethods").GetRawText()).IsEqualTo("""["publickey"]""");
     }
 
     private static async Task<string> OpenToQuestionsAsync(EngineClient engine, OpenSshServer server, CancellationToken cancellationToken, int? port = null)

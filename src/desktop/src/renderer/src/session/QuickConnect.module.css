@@ -8,6 +8,8 @@
 
 .address {
     flex: 1 1 var(--field-width);
+    /* A field has a width of its own, which can be more than a narrow pane has. */
+    min-inline-size: 0;
     max-inline-size: var(--measure);
 }
 

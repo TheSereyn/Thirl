@@ -28,3 +28,19 @@
 .halves[data-direction='column'] {
     background: linear-gradient(to bottom, transparent 50%, currentcolor 50%);
 }
+
+.lens {
+    inline-size: var(--space-sm);
+    block-size: var(--space-sm);
+    border: var(--focus-width) solid currentcolor;
+    border-radius: var(--radius-full);
+}
+
+.lens::after {
+    content: '';
+    display: block;
+    inline-size: var(--space-2xs);
+    block-size: var(--focus-width);
+    background-color: currentcolor;
+    transform: translate(var(--space-xs), var(--space-xs)) rotate(45deg);
+}

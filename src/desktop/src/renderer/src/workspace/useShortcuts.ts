@@ -46,6 +46,8 @@ function actionOf(event: KeyboardEvent): WorkspaceAction | undefined {
       return { type: 'split', direction: 'row' }
     case 'e':
       return { type: 'split', direction: 'column' }
+    case 'f':
+      return { type: 'search' }
     case 'w':
       return { type: 'close' }
     default:

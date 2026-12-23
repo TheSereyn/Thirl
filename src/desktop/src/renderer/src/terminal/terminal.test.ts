@@ -451,8 +451,8 @@ test('draws with ordinary elements when the page can have no more WebGL', async 
 test('a terminal draws with WebGL only while it shows', async () => {
   const page = await openWithWebgl()
   // xterm.js adds one canvas with a context, and one for links.
-  const alone = await webglUse(page)
-  expect(alone.held).toBe(1)
+  const alone = { drawn: 2, held: 1 }
+  await expect.poll(() => webglUse(page)).toEqual(alone)
 
   for (const address of ['deploy@web-02', 'deploy@web-03']) {
     await openAnother(page, address)

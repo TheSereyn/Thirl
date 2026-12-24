@@ -178,11 +178,11 @@ internal sealed class EngineClient : IAsyncDisposable
         return new JsonRpc(new HeaderDelimitedMessageHandler(stream, stream, formatter));
     }
 
-    private void OnSessionChanged(string sessionId, string state, JsonElement? hostKey, JsonElement? trustedKeys, JsonElement? protection, bool? canBreak, string? reason, JsonElement? signInMethods, bool? again, string? instruction, JsonElement? questions, int? attempt, int? delayMilliseconds)
+    private void OnSessionChanged(string sessionId, string state, JsonElement? hostKey, JsonElement? trustedKeys, JsonElement? protection, bool? canBreak, JsonElement? controlLines, string? reason, JsonElement? signInMethods, JsonElement? portGroup, bool? again, string? instruction, JsonElement? questions, int? attempt, int? delayMilliseconds)
     {
         lock (_changes)
         {
-            _changes.Add(JsonSerializer.SerializeToElement(new { sessionId, state, hostKey, trustedKeys, protection, canBreak, reason, signInMethods, again, instruction, questions, attempt, delayMilliseconds }));
+            _changes.Add(JsonSerializer.SerializeToElement(new { sessionId, state, hostKey, trustedKeys, protection, canBreak, controlLines, reason, signInMethods, portGroup, again, instruction, questions, attempt, delayMilliseconds }));
             _changed.TrySetResult();
             _changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
         }

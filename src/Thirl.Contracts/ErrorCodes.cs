@@ -29,4 +29,7 @@ public static class ErrorCodes
 
     /// <summary>The address has a username, and this kind of session knows none.</summary>
     public const int UnexpectedUsername = 1009;
+
+    /// <summary>The name cannot be that of a serial port.</summary>
+    public const int InvalidSerialPort = 1010;
 }

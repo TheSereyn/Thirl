@@ -1,4 +1,11 @@
-import type { EndReason, SessionKind, Destination } from '../../../shared/session'
+import type {
+  ControlLine,
+  Destination,
+  EndReason,
+  LineSettings,
+  PortGroup,
+  SessionKind
+} from '../../../shared/session'
 import {
   isNotEncrypted,
   isReconnecting,
@@ -19,6 +26,8 @@ export function describeOpenFailure(failure: SessionView['openFailure']): string
       return 'That username can’t be right. Type only a user before the @, such as deploy@web-01.'
     case 'unexpectedUsername':
       return 'Telnet knows no username before it connects. Type only the host, such as console-01 or console-01:2001.'
+    case 'invalidSerialPort':
+      return 'That is not the name of a serial port. Type one such as COM3 or /dev/ttyUSB0.'
     case 'unavailable':
       return 'Thirl could not start the session. Try again.'
     case 'missingUsername':
@@ -121,16 +130,53 @@ export function describePane(view: SessionView): string {
 }
 
 /** What a kind of session is called. */
-export const kindNames: Record<SessionKind, string> = { ssh: 'SSH', telnet: 'Telnet' }
+export const kindNames: Record<SessionKind, string> = {
+  ssh: 'SSH',
+  telnet: 'Telnet',
+  serial: 'Serial'
+}
+
+/** Short for data terminal ready and request to send, which nobody says. */
+export const controlLineNames: Record<ControlLine, string> = { dtr: 'DTR', rts: 'RTS' }
+
+export const parityNames: Record<LineSettings['parity'], string> = {
+  none: 'None',
+  odd: 'Odd',
+  even: 'Even'
+}
+
+export const flowControlNames: Record<LineSettings['flowControl'], string> = {
+  none: 'None',
+  rtsCts: 'RTS/CTS',
+  xonXoff: 'XON/XOFF'
+}
+
+/** How a line is used, in the short way that manuals write it, such as 9600 8N1. */
+export function describeLine(line: LineSettings): string {
+  const { baudRate, dataBits, parity, stopBits, flowControl, dtr, rts } = line
+  return [
+    `${baudRate} ${dataBits}${parityNames[parity].charAt(0)}${stopBits}`,
+    flowControl !== 'none' && flowControlNames[flowControl],
+    !dtr && 'DTR off',
+    !rts && flowControl !== 'rtsCts' && 'RTS off'
+  ]
+    .filter(Boolean)
+    .join(', ')
+}
 
 export function describeEnd(
   { kind, address }: Destination,
-  { reason, signInMethods }: { reason: EndReason; signInMethods: string[] }
+  {
+    reason,
+    signInMethods,
+    portGroup
+  }: { reason: EndReason; signInMethods: string[]; portGroup?: PortGroup }
 ): string {
   switch (reason) {
     case 'failed':
       if (kind === 'telnet')
         return `Could not connect to ${address}. Check the address and the port.`
+      if (kind === 'serial') return `Could not open ${address}. Check that it is a serial port.`
       return `Could not connect to ${address}. The host closed the connection, or did not answer as an SSH server does. Check the port.`
     case 'nameNotFound':
       return `Could not find ${address}. Check the spelling, and whether you need a VPN to look it up.`
@@ -158,6 +204,16 @@ export function describeEnd(
       return `The connection to ${address} was lost. Check your network, then reconnect.`
     case 'gaveUp':
       return `The connection to ${address} was lost, and Thirl could not connect again within 10 minutes. Check your network, then reconnect.`
+    case 'portNotFound':
+      return `There is no serial port called ${address} on this computer. Check that the adapter is connected.`
+    case 'portInUse':
+      return `Could not open ${address}. Another program or another session in Thirl may have it open.`
+    case 'noPermission':
+      return `You have no permission to use ${address}. ${portGroup ? 'See below how to get it.' : 'Ask whoever manages this computer.'}`
+    case 'settingsRefused':
+      return `${address} does not take these settings. Check the baud rate and the other line settings.`
+    case 'deviceRemoved':
+      return `${address} is gone. Connect the adapter again, then reconnect.`
     case 'engineStopped':
       return `Part of Thirl, its engine, stopped unexpectedly. The session with ${address} ended with it.`
   }

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { parseChange, parseOutput, parseSessionId } from './messages'
+import { parseChange, parseOutput, parsePorts, parseSessionId } from './messages'
 
 test('parseOutput keeps the bytes of a split character', () => {
   const batch = parseOutput({
@@ -55,6 +55,31 @@ test('parseChange keeps only what belongs to the state', () => {
   expect(parseChange({ ...change, ...asked })).toEqual({ sessionId: 's', status: asked })
 })
 
+test('parseChange keeps what belongs to a serial port', () => {
+  const change = { sessionId: 's', portGroup: null, controlLines: null }
+  const connected = { state: 'connected', protection: { kind: 'localSerial' }, canBreak: true }
+  const ended = { state: 'ended', reason: 'noPermission', signInMethods: [] }
+  const portGroup = { name: 'dialout', isOnlyInSystemFile: true, hasUser: false }
+
+  expect(parseChange({ ...change, ...connected }).status).toEqual(connected)
+  const controlLines = { dtr: true, rts: false }
+  expect(parseChange({ ...change, ...connected, controlLines }).status).toEqual({
+    ...connected,
+    controlLines
+  })
+  expect(
+    parseChange({ ...change, ...connected, controlLines: { dtr: true, rts: null } }).status
+  ).toEqual({ ...connected, controlLines: { dtr: true } })
+  expect(parseChange({ ...change, ...ended }).status).toEqual(ended)
+  expect(parseChange({ ...change, ...ended, portGroup }).status).toEqual({ ...ended, portGroup })
+})
+
+test('parsePorts accepts only names', () => {
+  expect(parsePorts({ ports: ['COM3'] })).toEqual(['COM3'])
+  expect(() => parsePorts({ ports: [3] })).toThrow()
+  expect(() => parsePorts(null)).toThrow()
+})
+
 test.each([
   null,
   {},
@@ -64,6 +89,20 @@ test.each([
   { sessionId: 's', state: 'connected', protection: { kind: 'encrypted' }, canBreak: false },
   { sessionId: 's', state: 'connected', protection: { kind: 'secret' }, canBreak: false },
   { sessionId: 's', state: 'connected', protection: { kind: 'notEncrypted' } },
+  {
+    sessionId: 's',
+    state: 'connected',
+    protection: { kind: 'localSerial' },
+    canBreak: true,
+    controlLines: { dtr: 'on', rts: null }
+  },
+  {
+    sessionId: 's',
+    state: 'ended',
+    reason: 'noPermission',
+    signInMethods: [],
+    portGroup: { name: 'dialout' }
+  },
   { sessionId: 's', state: 'ended', reason: 'toString', signInMethods: [] },
   { sessionId: 's', state: 'ended', reason: 'noSupportedSignIn', signInMethods: [1] },
   { sessionId: 's', state: 'waitingToReconnect', reason: 'connectionLost', attempt: 1 },

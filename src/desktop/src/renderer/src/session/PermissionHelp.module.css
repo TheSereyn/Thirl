@@ -1,0 +1,17 @@
+.help {
+    --stack-space: var(--space-xs);
+}
+
+.title {
+    font-size: var(--font-size-body);
+}
+
+.commands {
+    padding: var(--space-xs);
+    border: var(--border-width) solid var(--color-border);
+    background-color: var(--color-surface);
+    font-family: var(--font-family-mono);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    user-select: text;
+}

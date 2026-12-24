@@ -1,5 +1,6 @@
 using StreamJsonRpc;
 using Thirl.Contracts;
+using Thirl.Serial;
 using Thirl.Sessions;
 
 namespace Thirl.Engine;
@@ -37,6 +38,10 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings)
             case SessionKind.Telnet:
                 problem = TelnetAddress.Parse(request.Address, out var telnetHost);
                 session = telnetHost is null ? null : sessions.Open(telnetHost, size);
+                break;
+            case SessionKind.Serial:
+                problem = SerialAddress.Parse(request.Address, SettingsOf(request.Line), out var port);
+                session = port is null ? null : sessions.Open(port, size);
                 break;
             default:
                 throw RefuseValue("The kind of session is not known.");
@@ -101,6 +106,16 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings)
         });
     }
 
+    [JsonRpcMethod("session/setControlLine", UseSingleObjectParameterDeserialization = true)]
+    public Task SetControlLineAsync(SetControlLineRequest request, CancellationToken cancellationToken)
+    {
+        return InStateAsync(async () =>
+        {
+            await Find(request.SessionId).SetControlLineAsync(Messages.ToLine(request.Line), request.IsOn, cancellationToken);
+            return true;
+        });
+    }
+
     [JsonRpcMethod("session/resize", UseSingleObjectParameterDeserialization = true)]
     public void Resize(ResizeRequest request)
     {
@@ -138,6 +153,12 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings)
         }
     }
 
+    [JsonRpcMethod("serial/listPorts")]
+    public static async Task<ListPortsResponse> ListPortsAsync(CancellationToken cancellationToken)
+    {
+        return new ListPortsResponse(await Task.Run(SerialTransport.ListPorts, cancellationToken));
+    }
+
     [JsonRpcMethod("settings/read")]
     public Task<ReadSettingsResponse> ReadSettingsAsync(CancellationToken cancellationToken)
     {
@@ -172,6 +193,18 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings)
     private Session Find(string sessionId)
     {
         return sessions.TryGet(sessionId, out var session) ? session : throw UnknownSession();
+    }
+
+    private static LineSettings SettingsOf(LineSettingsInfo? line)
+    {
+        try
+        {
+            return Messages.ToSettings(line ?? throw RefuseValue("The settings of the serial line are missing."));
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            throw RefuseValue("The settings of the serial line are not valid.");
+        }
     }
 
     private static TerminalSize SizeOf(int columns, int rows)

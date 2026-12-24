@@ -1,18 +1,23 @@
 import type { MessageConnection } from 'vscode-jsonrpc/node'
 import type { Result } from '../shared/result'
-import type {
-  HostKeyAnswer,
-  OutputBatch,
-  SessionChange,
-  SessionKind,
-  SessionStatus,
-  Destination,
-  TerminalSize
+import {
+  controlLines,
+  flowControls,
+  isBaudRate,
+  parities,
+  type Destination,
+  type HostKeyAnswer,
+  type LineSettings,
+  type OutputBatch,
+  type SessionChange,
+  type SessionKind,
+  type SessionStatus,
+  type TerminalSize
 } from '../shared/session'
 import { callsTo, invalid, nothing, type Call } from './calls'
-import { parseOutput, parseSessionId } from './messages'
+import { parseOutput, parsePorts, parseSessionId } from './messages'
 
-const kinds: SessionKind[] = ['ssh', 'telnet']
+const kinds: SessionKind[] = ['ssh', 'telnet', 'serial']
 
 const hostKeyAnswers: HostKeyAnswer[] = ['cancel', 'once', 'trust', 'replace']
 
@@ -89,6 +94,17 @@ export class Sessions {
     return this.#call('session/sendBreak', { sessionId: checkId(sessionId) }, nothing)
   }
 
+  setControlLine(sessionId: unknown, line: unknown, isOn: unknown): Promise<Result<void>> {
+    if (!controlLines.some((known) => known === line)) throw invalid()
+    const request = { sessionId: checkId(sessionId), line, isOn: checkFlag(isOn) }
+    return this.#call('session/setControlLine', request, nothing)
+  }
+
+  /** The names of the serial ports that this computer has now. */
+  listPorts(): Promise<Result<string[]>> {
+    return this.#call('serial/listPorts', undefined, parsePorts)
+  }
+
   resize(sessionId: unknown, size: unknown): Promise<Result<void>> {
     const request = { sessionId: checkId(sessionId), ...checkSize(size) }
     return this.#call('session/resize', request, nothing)
@@ -126,7 +142,34 @@ function checkDestination(value: unknown): Destination {
   }
   const kind = kinds.find((known) => known === value.kind)
   if (!kind) throw invalid()
-  return { kind, address: checkText(value.address, 1024) }
+  const address = checkText(value.address, 1024)
+  return kind === 'serial'
+    ? { kind, address, line: checkLine('line' in value ? value.line : undefined) }
+    : { kind, address }
+}
+
+function checkLine(value: unknown): LineSettings {
+  if (typeof value !== 'object' || value === null) throw invalid()
+  const { baudRate, dataBits, parity, stopBits, flowControl, dtr, rts }: Partial<LineSettings> =
+    value
+  const knownParity = parities.find((known) => known === parity)
+  const knownFlowControl = flowControls.find((known) => known === flowControl)
+  if (!isBaudRate(baudRate) || !isCount(dataBits) || !isCount(stopBits)) throw invalid()
+  if (!knownParity || !knownFlowControl) throw invalid()
+  return {
+    baudRate,
+    dataBits,
+    parity: knownParity,
+    stopBits,
+    flowControl: knownFlowControl,
+    dtr: checkFlag(dtr),
+    rts: checkFlag(rts)
+  }
+}
+
+function checkFlag(value: unknown): boolean {
+  if (typeof value !== 'boolean') throw invalid()
+  return value
 }
 
 function checkSize(value: unknown): TerminalSize {

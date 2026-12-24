@@ -1,0 +1,9 @@
+.other {
+    flex: 1 1 var(--field-width);
+    min-inline-size: 0;
+    max-inline-size: var(--field-width);
+}
+
+.other[inputmode='numeric'] {
+    flex-basis: var(--count-width);
+}

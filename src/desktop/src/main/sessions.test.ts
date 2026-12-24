@@ -1,6 +1,6 @@
 import { ResponseError, type MessageConnection } from 'vscode-jsonrpc/node'
 import { expect, test } from 'vitest'
-import type { SessionStatus } from '../shared/session'
+import { defaultLine, type SessionStatus } from '../shared/session'
 import { Sessions } from './sessions'
 
 /** Sessions on a connection that records what it is asked, and answers each request the same way. */
@@ -17,6 +17,13 @@ function sessionsThatAnswer(answer: () => unknown): { sessions: Sessions; sent: 
 const ssh = { kind: 'ssh', address: 'deploy@web-01' }
 const size = { columns: 80, rows: 24 }
 
+const serial = { kind: 'serial', address: 'COM3', line: defaultLine }
+
+/** Asks for a port with one setting that is wrong. */
+function openWith(sessions: Sessions, wrong: object): unknown {
+  return sessions.open({ ...serial, line: { ...defaultLine, ...wrong } }, size)
+}
+
 test.each<[string, (sessions: Sessions) => unknown]>([
   ['an address that is not text', (s) => s.open({ kind: 'ssh', address: 42 }, size)],
   ['a very long address', (s) => s.open({ kind: 'ssh', address: 'a'.repeat(1025) }, size)],
@@ -24,6 +31,17 @@ test.each<[string, (sessions: Sessions) => unknown]>([
   ['an address without a kind', (s) => s.open({ address: 'deploy@web-01' }, size)],
   ['an unknown kind', (s) => s.open({ kind: 'rlogin', address: 'web-01' }, size)],
   ['a destination that is text', (s) => s.open('deploy@web-01', size)],
+  ['a port without settings', (s) => s.open({ kind: 'serial', address: 'COM3' }, size)],
+  ['a port with settings that are null', (s) => s.open({ ...serial, line: null }, size)],
+  ['a baud rate that is not whole', (s) => openWith(s, { baudRate: 9600.5 })],
+  ['a baud rate of zero', (s) => openWith(s, { baudRate: 0 })],
+  ['data bits that are text', (s) => openWith(s, { dataBits: '8' })],
+  ['an unknown parity', (s) => openWith(s, { parity: 'mark' })],
+  ['missing stop bits', (s) => openWith(s, { stopBits: undefined })],
+  ['an unknown flow control', (s) => openWith(s, { flowControl: 'toString' })],
+  ['a control line that is neither on nor off', (s) => openWith(s, { dtr: 1 })],
+  ['an unknown control line', (s) => s.setControlLine('id', 'cts', true)],
+  ['a control line without a state', (s) => s.setControlLine('id', 'dtr', undefined)],
   ['a break without a session', (s) => s.sendBreak(null)],
   ['a size of zero', (s) => s.resize('id', { columns: 0, rows: 24 })],
   ['a size that is not whole', (s) => s.resize('id', { columns: 80.5, rows: 24 })],
@@ -50,6 +68,28 @@ test('passes on what to connect to, and nothing else', async () => {
   await sessions.open({ kind: 'telnet', address: 'console-01', extra: 1 }, size)
 
   expect(sent).toEqual([['session/open', { kind: 'telnet', address: 'console-01', ...size }]])
+})
+
+test('passes on the settings of a serial port, and nothing else', async () => {
+  const { sessions, sent } = sessionsThatAnswer(() => ({ sessionId: 'id' }))
+
+  await sessions.open({ ...serial, line: { ...defaultLine, extra: 1 } }, size)
+
+  expect(sent).toEqual([
+    ['session/open', { kind: 'serial', address: 'COM3', line: defaultLine, ...size }]
+  ])
+})
+
+test('switches a control line, and lists the ports', async () => {
+  const { sessions, sent } = sessionsThatAnswer(() => ({ ports: ['COM3'] }))
+
+  await sessions.setControlLine('id', 'rts', false)
+  expect(await sessions.listPorts()).toEqual({ ok: true, value: ['COM3'] })
+
+  expect(sent).toEqual([
+    ['session/setControlLine', { sessionId: 'id', line: 'rts', isOn: false }],
+    ['serial/listPorts']
+  ])
 })
 
 test('gives the page the code of a refusal, and not its message', async () => {

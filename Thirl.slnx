@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/Thirl.Contracts/Thirl.Contracts.csproj" />
     <Project Path="src/Thirl.Engine/Thirl.Engine.csproj" />
+    <Project Path="src/Thirl.Serial/Thirl.Serial.csproj" />
     <Project Path="src/Thirl.Sessions/Thirl.Sessions.csproj" />
     <Project Path="src/Thirl.Ssh/Thirl.Ssh.csproj" />
     <Project Path="src/Thirl.Telnet/Thirl.Telnet.csproj" />

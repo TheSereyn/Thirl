@@ -3,10 +3,11 @@ import { freeMemoryOf } from '../shared/freeMemory'
 import type { EngineStatus } from '../shared/engineStatus'
 import type { Result } from '../shared/result'
 import type {
+  ControlLine,
+  Destination,
   HostKeyAnswer,
   OutputBatch,
   SessionChange,
-  Destination,
   TerminalSize
 } from '../shared/session'
 import type { Settings, StoredSettings } from '../shared/settings'
@@ -37,6 +38,9 @@ const api = {
     /** Interrupts a device, over a session that can do that. */
     sendBreak: (sessionId: string): Promise<Result<void>> =>
       ipcRenderer.invoke('session:sendBreak', sessionId),
+    /** Switches a line of a serial port, over a session that has it. */
+    setControlLine: (sessionId: string, line: ControlLine, isOn: boolean): Promise<Result<void>> =>
+      ipcRenderer.invoke('session:setControlLine', sessionId, line, isOn),
     resize: (sessionId: string, size: TerminalSize): Promise<Result<void>> =>
       ipcRenderer.invoke('session:resize', sessionId, size),
     /**
@@ -63,6 +67,10 @@ const api = {
       ipcRenderer.on('session:change', listener)
       return () => ipcRenderer.off('session:change', listener)
     }
+  },
+  serial: {
+    /** The names of the ports that this computer has now. */
+    listPorts: (): Promise<Result<string[]>> => ipcRenderer.invoke('serial:listPorts')
   },
   settings: {
     read: (): Promise<Result<StoredSettings>> => ipcRenderer.invoke('settings:read'),

@@ -1,12 +1,41 @@
 namespace Thirl.Contracts;
 
-/// <summary>Starts to connect to an address, such as <c>deploy@web-01:2222</c> for SSH or <c>console-01</c> for Telnet.</summary>
-public sealed record OpenSessionRequest(SessionKind Kind, string Address, int Columns, int Rows);
+/// <summary>
+/// Starts to connect to an address, such as <c>deploy@web-01:2222</c> for SSH, <c>console-01</c> for Telnet, or
+/// <c>/dev/ttyUSB0</c> for a serial port.
+/// </summary>
+/// <param name="Line">How to use a serial port, and only for that.</param>
+public sealed record OpenSessionRequest(SessionKind Kind, string Address, int Columns, int Rows, LineSettingsInfo? Line = null);
+
+/// <param name="BaudRate">Any that the port can do.</param>
+/// <param name="DataBits">From 5 to 8.</param>
+/// <param name="StopBits">1 or 2.</param>
+/// <param name="Dtr">Whether DTR is on from the start.</param>
+/// <param name="Rts">Whether RTS is on from the start. Without a meaning when flow control uses it.</param>
+public sealed record LineSettingsInfo(int BaudRate, int DataBits, LineParity Parity, int StopBits, LineFlowControl FlowControl, bool Dtr, bool Rts);
+
+public enum LineParity
+{
+    None,
+    Odd,
+    Even,
+}
+
+public enum LineFlowControl
+{
+    None,
+    RtsCts,
+    XonXoff,
+}
+
+/// <summary>The names of the serial ports that this computer has now.</summary>
+public sealed record ListPortsResponse(IReadOnlyList<string> Ports);
 
 public enum SessionKind
 {
     Ssh,
     Telnet,
+    Serial,
 }
 
 public sealed record OpenSessionResponse(string SessionId);
@@ -50,6 +79,15 @@ public sealed record WriteRequest(string SessionId, ReadOnlyMemory<byte> Data);
 /// <summary>Interrupts a device that takes no other input. Only for a session that says it can.</summary>
 public sealed record SendBreakRequest(string SessionId);
 
+/// <summary>Switches a control line of a serial port. Only for one that the session says it has.</summary>
+public sealed record SetControlLineRequest(string SessionId, SerialControlLine Line, bool IsOn);
+
+public enum SerialControlLine
+{
+    Dtr,
+    Rts,
+}
+
 public sealed record ResizeRequest(string SessionId, int Columns, int Rows);
 
 public sealed record ReadOutputRequest(string SessionId);
@@ -72,8 +110,10 @@ public sealed record StopRetryingRequest(string SessionId);
 /// <param name="TrustedKeys">The keys that are trusted for the host, in <see cref="SessionPhase.HostKeyChanged"/>.</param>
 /// <param name="Protection">What protects the session on its way to the host, in <see cref="SessionPhase.Connected"/>.</param>
 /// <param name="CanBreak">Whether it can send a break, likewise.</param>
+/// <param name="ControlLines">The control lines that the user can switch, when it is on a serial port that has them, likewise.</param>
 /// <param name="Reason">Why it ended, in <see cref="SessionPhase.Ended"/>, or dropped, in <see cref="SessionPhase.WaitingToReconnect"/>. A code, such as <c>closedByHost</c>.</param>
 /// <param name="SignInMethods">What the host wants, when it ended because Thirl supports none of it. Names from SSH, such as <c>publickey</c>.</param>
+/// <param name="PortGroup">Whose members may use the serial port, when it ended because the user may not and this is known.</param>
 /// <param name="Again">Whether the last answer was wrong, in <see cref="SessionPhase.AwaitingPassword"/> and <see cref="SessionPhase.AwaitingAnswers"/>.</param>
 /// <param name="Instruction">What the host says about its questions, in <see cref="SessionPhase.AwaitingAnswers"/>. Plain text that can be empty.</param>
 /// <param name="Questions">What the host asks, in <see cref="SessionPhase.AwaitingAnswers"/>.</param>
@@ -86,8 +126,10 @@ public sealed record SessionChanged(
     IReadOnlyList<HostKeyInfo>? TrustedKeys = null,
     ProtectionInfo? Protection = null,
     bool? CanBreak = null,
+    ControlLinesInfo? ControlLines = null,
     string? Reason = null,
     IReadOnlyList<string>? SignInMethods = null,
+    PortGroupInfo? PortGroup = null,
     bool? Again = null,
     string? Instruction = null,
     IReadOnlyList<HostQuestionInfo>? Questions = null,
@@ -97,6 +139,15 @@ public sealed record SessionChanged(
 /// <param name="Text">The question, in the words of the host.</param>
 /// <param name="IsVisible">Whether the answer may show while the user types it.</param>
 public sealed record HostQuestionInfo(string Text, bool IsVisible);
+
+/// <param name="Rts">Null while flow control uses it.</param>
+public sealed record ControlLinesInfo(bool Dtr, bool? Rts);
+
+/// <summary>A group of Linux.</summary>
+/// <param name="Name">Safe to use in a command.</param>
+/// <param name="IsOnlyInSystemFile">Only /usr/lib/group has it, where nobody can be added.</param>
+/// <param name="HasUser">The user is a member already, and only has to log in again.</param>
+public sealed record PortGroupInfo(string Name, bool IsOnlyInSystemFile, bool HasUser);
 
 public sealed record HostKeyInfo(string Type, string Fingerprint);
 
@@ -108,6 +159,9 @@ public enum ProtectionKind
 {
     Encrypted,
     NotEncrypted,
+
+    /// <summary>A cable from this computer to the device.</summary>
+    LocalSerial,
 }
 
 /// <param name="Name">The method's name in SSH, such as <c>mlkem768x25519-sha256</c>.</param>

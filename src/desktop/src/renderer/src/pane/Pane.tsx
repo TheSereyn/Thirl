@@ -1,9 +1,11 @@
 import { memo, useCallback, useRef, type CSSProperties } from 'react'
 import type { EngineStatus } from '../../../shared/engineStatus'
 import { ChangedKeyPrompt } from '../session/ChangedKeyPrompt'
+import { ControlLineButtons } from '../session/ControlLineButtons'
 import { EndedNotice } from '../session/EndedNotice'
 import { HostKeyPrompt } from '../session/HostKeyPrompt'
 import { ProtectionBadge } from '../session/ProtectionBadge'
+import { PermissionHelp } from '../session/PermissionHelp'
 import { NewSession } from '../session/NewSession'
 import { PasswordPrompt } from '../session/PasswordPrompt'
 import { QuestionsPrompt } from '../session/QuestionsPrompt'
@@ -62,7 +64,7 @@ export const Pane = memo(function Pane(props: PaneProps): React.JSX.Element {
   const { id, tab, view, place, isSplit, isShown, searching, ending, isTabClosing, turn } = props
   const { engine, forScreenReader, dispatch, onLeave } = props
   const closing = ending > 0
-  const { kind, address, status, openFailure } = view
+  const { address, status, openFailure } = view
   const onView = useCallback(
     (change: (last: SessionView) => SessionView) => dispatch({ type: 'view', id, change }),
     [dispatch, id]
@@ -79,6 +81,9 @@ export const Pane = memo(function Pane(props: PaneProps): React.JSX.Element {
   const connected = status?.state === 'connected'
   const problem =
     status?.state === 'ended' ? describeEnd(view, status) : describeOpenFailure(openFailure)
+  const help = status?.state === 'ended' && status.portGroup && (
+    <PermissionHelp group={status.portGroup} />
+  )
   const canBreak = connected && status.canBreak
   const noUsername = openFailure === 'missingUsername'
   const showTerminal = showsTerminal(view)
@@ -134,6 +139,12 @@ export const Pane = memo(function Pane(props: PaneProps): React.JSX.Element {
                     Send a break
                   </button>
                 )}
+                {connected && status.controlLines && (
+                  <ControlLineButtons
+                    lines={status.controlLines}
+                    onSwitch={session.setControlLine}
+                  />
+                )}
                 {!reconnecting && (
                   <button onClick={end}>{connected ? 'End session' : 'Cancel'}</button>
                 )}
@@ -145,8 +156,7 @@ export const Pane = memo(function Pane(props: PaneProps): React.JSX.Element {
                 {isNotEncrypted(view) && <ProtectionBadge protection={{ kind: 'notEncrypted' }} />}
                 <QuickConnect
                   ready={engine.state === 'running'}
-                  kind={kind}
-                  address={address}
+                  destination={view}
                   autoFocus={false}
                   onConnect={open}
                 />
@@ -168,6 +178,7 @@ export const Pane = memo(function Pane(props: PaneProps): React.JSX.Element {
               onReconnect={session.reconnect}
             />
           )}
+          {isOver && help && <div className={styles.help}>{help}</div>}
           {reconnecting && (
             <ReconnectNotice
               address={address}
@@ -209,8 +220,8 @@ export const Pane = memo(function Pane(props: PaneProps): React.JSX.Element {
             {!live && !isOver && !noUsername && (
               <NewSession
                 engine={engine}
-                kind={kind}
-                address={address}
+                destination={view}
+                help={help}
                 problem={problem}
                 onConnect={open}
               />

@@ -67,6 +67,8 @@ function start(): void {
   handle('session:answerQuestions', (id, answers) => sessions.answerQuestions(id, answers))
   handle('session:write', (id, data) => sessions.write(id, data))
   handle('session:sendBreak', (id) => sessions.sendBreak(id))
+  handle('session:setControlLine', (id, line, isOn) => sessions.setControlLine(id, line, isOn))
+  handle('serial:listPorts', () => sessions.listPorts())
   handle('session:resize', (id, size) => sessions.resize(id, size))
   handle('session:readOutput', (id) => sessions.readOutput(id))
   handle('session:reconnectNow', (id) => sessions.reconnectNow(id))

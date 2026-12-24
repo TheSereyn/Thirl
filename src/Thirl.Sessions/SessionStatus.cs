@@ -26,7 +26,8 @@ public abstract record SessionStatus
 
     /// <param name="Protection">What protects it on its way to the host.</param>
     /// <param name="CanBreak">Whether it can send a break.</param>
-    public sealed record Connected(Protection Protection, bool CanBreak) : SessionStatus;
+    /// <param name="ControlLines">The lines of a serial port that the user can switch, or null.</param>
+    public sealed record Connected(Protection Protection, bool CanBreak, ControlLines? ControlLines = null) : SessionStatus;
 
     /// <summary>The connection dropped, and Thirl connects again by itself.</summary>
     /// <param name="Reason">Why it dropped.</param>
@@ -36,7 +37,8 @@ public abstract record SessionStatus
 
     /// <param name="Reason">Why.</param>
     /// <param name="SignInMethods">What the host wants, for <see cref="EndReason.NoSupportedSignIn"/>. Otherwise empty.</param>
-    public sealed record Ended(EndReason Reason, IReadOnlyList<string> SignInMethods) : SessionStatus;
+    /// <param name="PortGroup">Who may use the port, for <see cref="EndReason.NoPermission"/>, when that is known.</param>
+    public sealed record Ended(EndReason Reason, IReadOnlyList<string> SignInMethods, PortGroup? PortGroup = null) : SessionStatus;
 }
 
 /// <summary>Why a session ended. The interface turns each reason into words.</summary>
@@ -82,4 +84,19 @@ public enum EndReason
 
     /// <summary>The connection dropped, and no attempt to connect again succeeded in time.</summary>
     GaveUp,
+
+    /// <summary>There is no serial port with this name.</summary>
+    PortNotFound,
+
+    /// <summary>Something else has the serial port open. Windows cannot tell that from a lack of permission.</summary>
+    PortInUse,
+
+    /// <summary>The user may not use the serial port.</summary>
+    NoPermission,
+
+    /// <summary>The serial port cannot do what the settings ask for.</summary>
+    SettingsRefused,
+
+    /// <summary>The serial port has gone, for example because its adapter was unplugged.</summary>
+    DeviceRemoved,
 }

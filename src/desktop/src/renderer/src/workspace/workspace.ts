@@ -1,5 +1,11 @@
 import type { Destination } from '../../../shared/session'
-import { isReconnecting, progressOf, showsTerminal, type SessionView } from '../session/sessionView'
+import {
+  destinationOf,
+  isReconnecting,
+  progressOf,
+  showsTerminal,
+  type SessionView
+} from '../session/sessionView'
 import {
   announceDrop,
   describeEnd,
@@ -216,8 +222,8 @@ function newTab(number: number): TabState {
   return { id: `tab-${number}`, panes: [pane], layout: pane.id, current: pane.id }
 }
 
-function newPane(number: number, { kind, address }: Destination): PaneState {
-  return { id: `pane-${number}`, view: { kind, address }, searching: 0, hasUnseenEnd: false }
+function newPane(number: number, destination: Destination): PaneState {
+  return { id: `pane-${number}`, view: destination, searching: 0, hasUnseenEnd: false }
 }
 
 function isConnected(view: SessionView): boolean {
@@ -310,7 +316,7 @@ function split(last: Workspace, id: string, direction: Direction): Workspace {
   const tab = tabWith(last, id)
   if (!tab) return last
   const count = last.count + 1
-  const pane = newPane(count, paneIn(tab, id).view)
+  const pane = newPane(count, destinationOf(paneIn(tab, id).view))
   const added = { id: `split-${count}`, direction, pane: pane.id }
   const layout = splitPane(tab.layout, id, added)
   const next = changeTab({ ...last, count }, tab.id, { panes: [...tab.panes, pane], layout })

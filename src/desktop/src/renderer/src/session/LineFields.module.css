@@ -1,0 +1,24 @@
+/* Below the port and its button. */
+.line {
+    flex-basis: 100%;
+    order: 1;
+}
+
+.fields {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: var(--space-xs) var(--space-sm);
+    padding-block-start: var(--space-xs);
+}
+
+.check {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+    padding-block: var(--space-2xs);
+}
+
+.check input {
+    accent-color: var(--color-primary);
+}

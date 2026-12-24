@@ -4,7 +4,7 @@ Thirl is an open-source, dark-themed terminal client for SSH, serial console and
 
 It is for people who look after many servers, network devices and serial consoles, and want them all in one window.
 
-> **Status:** early development. The app connects to hosts over SSH, with a password or a code, and over Telnet. Sessions open in tabs and split panes, and connect again when they drop. It remembers the hosts you trust. There is nothing to download yet.
+> **Status:** early development. The app connects to hosts over SSH, with a password or a code, over Telnet, and to serial ports. Sessions open in tabs and split panes, and connect again when they drop, except on a serial port. It remembers the hosts you trust. There is nothing to download yet.
 
 ## Getting started
 
@@ -105,6 +105,7 @@ src/
 ├── Thirl.Engine/           # .NET process: message handling, composition root
 ├── Thirl.Sessions/         # Sessions: addresses, trusted hosts, status and output. No infrastructure
 ├── Thirl.Ssh/              # The SSH connection behind a session, with SSH.NET
+├── Thirl.Serial/           # The serial port behind a session, with System.IO.Ports
 ├── Thirl.Telnet/           # The Telnet connection behind a session, with a client of our own
 ├── Thirl.<Feature>/        # One per feature to come
 └── Thirl.Contracts/        # Records exchanged with the interface

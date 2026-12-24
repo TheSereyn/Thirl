@@ -15,6 +15,7 @@ internal sealed class EngineClient : IAsyncDisposable
     private readonly string _dataFolder;
     private readonly bool _ownsDataFolder;
     private readonly List<JsonElement> _changes = [];
+    private readonly List<(string Session, JsonElement Progress)> _pastes = [];
     private TaskCompletionSource _changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     /// <param name="dataFolder">The folder for what Thirl remembers. Without one, the client has a new one of its own.</param>
@@ -28,6 +29,7 @@ internal sealed class EngineClient : IAsyncDisposable
         _engine = EngineConnection.Open(engineSide, engineSide, _dataFolder, stepLimit, heartBeat);
         _client = CreateClient(clientSide);
         _client.AddLocalRpcMethod("session/changed", OnSessionChanged);
+        _client.AddLocalRpcMethod("session/pasteChanged", OnPasteChanged);
         _client.StartListening();
     }
 
@@ -108,6 +110,37 @@ internal sealed class EngineClient : IAsyncDisposable
         }
     }
 
+    /// <summary>Everything the engine told about pastes into a session, in order. Null is the end of one.</summary>
+    public IReadOnlyList<JsonElement> PastesOf(string sessionId)
+    {
+        lock (_changes)
+        {
+            return [.. _pastes.Where(paste => paste.Session == sessionId).Select(paste => paste.Progress)];
+        }
+    }
+
+    /// <summary>Waits until the engine told something about a paste into a session.</summary>
+    public async Task WaitForPasteAsync(string sessionId, Predicate<JsonElement> isWanted, CancellationToken cancellationToken)
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(TimeSpan.FromSeconds(20));
+        while (true)
+        {
+            Task changed;
+            lock (_changes)
+            {
+                changed = _changed.Task;
+            }
+
+            if (PastesOf(sessionId).Any(paste => isWanted(paste)))
+            {
+                return;
+            }
+
+            await changed.WaitAsync(limit.Token);
+        }
+    }
+
     /// <summary>Makes a call that the engine must refuse, and returns the code of the refusal.</summary>
     public async Task<int> RefusalAsync(string method, object request, CancellationToken cancellationToken)
     {
@@ -176,6 +209,16 @@ internal sealed class EngineClient : IAsyncDisposable
             JsonSerializerOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web),
         };
         return new JsonRpc(new HeaderDelimitedMessageHandler(stream, stream, formatter));
+    }
+
+    private void OnPasteChanged(string sessionId, JsonElement? progress)
+    {
+        lock (_changes)
+        {
+            _pastes.Add((sessionId, JsonSerializer.SerializeToElement(progress)));
+            _changed.TrySetResult();
+            _changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
     }
 
     private void OnSessionChanged(string sessionId, string state, JsonElement? hostKey, JsonElement? trustedKeys, JsonElement? protection, bool? canBreak, JsonElement? controlLines, string? reason, JsonElement? signInMethods, JsonElement? portGroup, bool? again, string? instruction, JsonElement? questions, int? attempt, int? delayMilliseconds)

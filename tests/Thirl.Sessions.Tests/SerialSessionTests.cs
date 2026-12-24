@@ -55,7 +55,7 @@ public sealed class SerialSessionTests : SessionScenario
 
     private Session Open()
     {
-        SerialAddress.Parse("COM3", new LineSettings(9600, 8, Parity.None, 1, FlowControl.None, dtr: true, rts: true), out var address);
+        SerialAddress.Parse("COM3", new LineSettings(9600, 8, Parity.None, 1, FlowControl.None, dtr: true, rts: true, TimeSpan.FromMilliseconds(50)), out var address);
         return Sessions.Open(address ?? throw new InvalidOperationException("The port is not valid."), new TerminalSize(80, 24));
     }
 }

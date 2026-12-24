@@ -43,6 +43,11 @@ internal static class Messages
         };
     }
 
+    public static PasteChanged ToChange(string sessionId, PasteProgress? progress)
+    {
+        return new PasteChanged(sessionId, progress is null ? null : new PasteProgressInfo(progress.Sent, progress.Lines));
+    }
+
     public static int ToCode(AddressProblem problem)
     {
         return problem switch
@@ -86,7 +91,7 @@ internal static class Messages
             LineFlowControl.XonXoff => FlowControl.XonXoff,
             _ => throw new ArgumentOutOfRangeException(nameof(line), line.FlowControl, "Unknown flow control."),
         };
-        return new LineSettings(line.BaudRate, line.DataBits, parity, line.StopBits, flowControl, line.Dtr, line.Rts);
+        return new LineSettings(line.BaudRate, line.DataBits, parity, line.StopBits, flowControl, line.Dtr, line.Rts, TimeSpan.FromMilliseconds(line.PasteWaitMilliseconds));
     }
 
     public static ControlLine ToLine(SerialControlLine line)

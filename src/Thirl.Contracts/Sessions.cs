@@ -12,7 +12,8 @@ public sealed record OpenSessionRequest(SessionKind Kind, string Address, int Co
 /// <param name="StopBits">1 or 2.</param>
 /// <param name="Dtr">Whether DTR is on from the start.</param>
 /// <param name="Rts">Whether RTS is on from the start. Without a meaning when flow control uses it.</param>
-public sealed record LineSettingsInfo(int BaudRate, int DataBits, LineParity Parity, int StopBits, LineFlowControl FlowControl, bool Dtr, bool Rts);
+/// <param name="PasteWaitMilliseconds">The wait after each pasted line, from 0 to 1000.</param>
+public sealed record LineSettingsInfo(int BaudRate, int DataBits, LineParity Parity, int StopBits, LineFlowControl FlowControl, bool Dtr, bool Rts, int PasteWaitMilliseconds);
 
 public enum LineParity
 {
@@ -75,6 +76,24 @@ public sealed record AnswerQuestionsRequest(string SessionId, IReadOnlyList<stri
 
 /// <summary>What the user typed. The bytes travel as base64.</summary>
 public sealed record WriteRequest(string SessionId, ReadOnlyMemory<byte> Data);
+
+/// <summary>What the user pasted into a serial session, which goes to the device line by line. Answered when it was sent or stopped.</summary>
+public sealed record PasteRequest(string SessionId, ReadOnlyMemory<byte> Data);
+
+/// <summary>Sends nothing more of what was pasted.</summary>
+public sealed record StopPasteRequest(string SessionId);
+
+/// <summary>Changes the wait after each pasted line, also for a paste that is under way.</summary>
+/// <param name="Milliseconds">From 0 to 1000.</param>
+public sealed record SetPasteWaitRequest(string SessionId, int Milliseconds);
+
+/// <summary>Tells the interface how far a paste into a serial session is. Only for one that takes a while.</summary>
+/// <param name="Progress">Null once it is over. The one before that tells whether all of it was sent.</param>
+public sealed record PasteChanged(string SessionId, PasteProgressInfo? Progress);
+
+/// <param name="Sent">The lines that were sent.</param>
+/// <param name="Lines">All of them.</param>
+public sealed record PasteProgressInfo(int Sent, int Lines);
 
 /// <summary>Interrupts a device that takes no other input. Only for a session that says it can.</summary>
 public sealed record SendBreakRequest(string SessionId);

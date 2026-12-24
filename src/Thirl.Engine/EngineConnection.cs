@@ -29,7 +29,7 @@ internal sealed class EngineConnection : IAsyncDisposable
     private static readonly TimeSpan _defaultHeartBeat = TimeSpan.FromSeconds(15);
 
     /// <summary>Changes wait here for their turn, so that they are sent in the order they happened.</summary>
-    private readonly Channel<SessionChanged> _changes = Channel.CreateUnbounded<SessionChanged>();
+    private readonly Channel<(string Method, object Change)> _changes = Channel.CreateUnbounded<(string Method, object Change)>();
     private readonly SessionList _sessions;
     private readonly SettingsFile _settings;
     private readonly JsonRpc _rpc;
@@ -41,7 +41,13 @@ internal sealed class EngineConnection : IAsyncDisposable
         _settings = new SettingsFile(dataFolder);
         var passwords = new PasswordKeeping(new KeyGuard(), IsKeepingWantedAsync);
         var transports = new Transports(new SshTransport(stepLimit, heartBeat), new TelnetTransport(stepLimit, heartBeat), new SerialTransport());
-        _sessions = new SessionList(transports, trustedHosts, (session, status) => _changes.Writer.TryWrite(Messages.ToChange(session.Id, status)), TimeProvider.System, passwords);
+        _sessions = new SessionList(
+            transports,
+            trustedHosts,
+            (session, status) => _changes.Writer.TryWrite(("session/changed", Messages.ToChange(session.Id, status))),
+            (session, progress) => _changes.Writer.TryWrite(("session/pasteChanged", Messages.ToChange(session.Id, progress))),
+            TimeProvider.System,
+            passwords);
         _rpc = Create(output, input, new EngineApi(_sessions, _settings));
         _rpc.StartListening();
         _sending = SendChangesAsync();
@@ -85,11 +91,11 @@ internal sealed class EngineConnection : IAsyncDisposable
 
     private async Task SendChangesAsync()
     {
-        await foreach (var change in _changes.Reader.ReadAllAsync())
+        await foreach (var (method, change) in _changes.Reader.ReadAllAsync())
         {
             try
             {
-                await _rpc.NotifyWithParameterObjectAsync("session/changed", change);
+                await _rpc.NotifyWithParameterObjectAsync(method, change);
             }
             catch (Exception error) when (error is ConnectionLostException or ObjectDisposedException)
             {

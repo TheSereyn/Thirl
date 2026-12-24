@@ -1,0 +1,15 @@
+.field {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-xs);
+}
+
+.number {
+    inline-size: var(--count-width);
+}
+
+/* During a paste there is nothing to press that would say so. */
+.number:invalid {
+    border-color: var(--color-danger);
+}

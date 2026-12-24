@@ -60,6 +60,8 @@ public sealed class Session : IAsyncDisposable
         }
     }
 
+    private PacedShell Serial => _shell as PacedShell ?? throw new WrongStateException("The session has no open serial port.");
+
     private SshLink Ssh => _link as SshLink ?? throw new WrongStateException("Only an SSH session asks for this.");
 
     /// <summary>The user's decision on the host's key.</summary>
@@ -92,6 +94,32 @@ public sealed class Session : IAsyncDisposable
         return shell.WriteAsync(input, cancellationToken);
     }
 
+    /// <summary>
+    /// Sends pasted text to a serial port, line by line. What the user types meanwhile is sent after it. Completes
+    /// when it was sent or stopped.
+    /// </summary>
+    /// <exception cref="WrongStateException">The session has no open serial port, or it has gone.</exception>
+    public Task PasteAsync(ReadOnlyMemory<byte> text)
+    {
+        return Serial.PasteAsync(text);
+    }
+
+    /// <summary>Sends nothing more of what was pasted.</summary>
+    /// <exception cref="WrongStateException">The session has no open serial port.</exception>
+    public Task StopPasteAsync()
+    {
+        return Serial.StopPasteAsync();
+    }
+
+    /// <summary>Changes the wait after each pasted line, also for a paste that is under way.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The wait is not from 0 to 1 second.</exception>
+    /// <exception cref="WrongStateException">The session has no open serial port.</exception>
+    public void SetPasteWait(TimeSpan wait)
+    {
+        LineSettings.CheckPasteWait(wait);
+        Serial.SetPasteWait(wait);
+    }
+
     /// <summary>Sends a break, which interrupts a device that otherwise takes no input.</summary>
     /// <exception cref="WrongStateException">There is no shell, or it cannot send a break.</exception>
     public Task SendBreakAsync(CancellationToken cancellationToken)
@@ -105,7 +133,7 @@ public sealed class Session : IAsyncDisposable
     /// <exception cref="WrongStateException">There is no such line, or flow control uses it.</exception>
     public Task SetControlLineAsync(ControlLine line, bool isOn, CancellationToken cancellationToken)
     {
-        return _shell is ISerialShell { ControlLines: { } lines } shell && (line == ControlLine.Dtr || lines.Rts is not null)
+        return _shell is PacedShell { ControlLines: { } lines } shell && (line == ControlLine.Dtr || lines.Rts is not null)
             ? shell.SetControlLineAsync(line, isOn, cancellationToken)
             : throw new WrongStateException("The session has no such line to switch.");
     }
@@ -237,7 +265,7 @@ public sealed class Session : IAsyncDisposable
 
             LetNextTry();
             _connected = _retries.Now;
-            Change(new SessionStatus.Connected(shell.Protection, shell.CanBreak, (shell as ISerialShell)?.ControlLines));
+            Change(new SessionStatus.Connected(shell.Protection, shell.CanBreak, (shell as PacedShell)?.ControlLines));
             try
             {
                 return Ended(await shell.Ended.WaitAsync(_closing.Token));

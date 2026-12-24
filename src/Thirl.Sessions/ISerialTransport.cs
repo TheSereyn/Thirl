@@ -14,6 +14,12 @@ public interface ISerialShell : IShell
     /// <summary>How the control lines were when the port was opened. Null when it has none.</summary>
     ControlLines? ControlLines { get; }
 
+    /// <summary>
+    /// Sends input, and completes when it has left this computer. When cancelled, what has not left never will.
+    /// </summary>
+    /// <exception cref="WrongStateException">The port did not take it.</exception>
+    Task SendOutAsync(ReadOnlyMemory<byte> input, CancellationToken cancellationToken);
+
     /// <summary>Only for a line that <see cref="ControlLines"/> has.</summary>
     /// <exception cref="WrongStateException">The port did not take it.</exception>
     Task SetControlLineAsync(ControlLine line, bool isOn, CancellationToken cancellationToken);

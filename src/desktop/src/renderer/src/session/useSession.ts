@@ -1,8 +1,14 @@
 import { useCallback, useRef } from 'react'
-import type { ControlLine, Destination, HostKeyAnswer } from '../../../shared/session'
+import type {
+  ControlLine,
+  Destination,
+  HostKeyAnswer,
+  PasteProgress
+} from '../../../shared/session'
 import type { Screen } from '../terminal/screen'
 import { SessionRunner } from './sessionRunner'
 import { destinationOf, type SessionView } from './sessionView'
+import { countLines, describePasteEnd } from './words'
 
 interface SessionControl {
   /** Gives the session its terminal, or takes it away. */
@@ -21,15 +27,22 @@ interface SessionControl {
   sendBreak: (onSent: () => void) => void
   /** Switches a control line of a serial port. The view then shows it. Tells whether the port took it. */
   setControlLine: (line: ControlLine, isOn: boolean, onDone: (ok: boolean) => void) => void
+  stopPaste: () => void
+  /** Changes the wait after each line pasted into a serial port. */
+  setPasteWait: (milliseconds: number) => void
   /** Connects a session that dropped, without waiting any longer. */
   reconnectNow: () => void
   stopRetrying: () => void
   end: () => void
 }
 
-/** @param onView Gets what the pane has to show, made from what it showed last. */
+/**
+ * @param onView Gets what the pane has to show, made from what it showed last.
+ * @param say Tells a screen reader something.
+ */
 export function useSession(
-  onView: (change: (last: SessionView) => SessionView) => void
+  onView: (change: (last: SessionView) => SessionView) => void,
+  say: (text: string) => void
 ): SessionControl {
   const runner = useRef<SessionRunner>(null)
 
@@ -47,9 +60,21 @@ export function useSession(
   const attach = useCallback(
     (screen: Screen | null) => {
       run((current) => current.dispose())
-      runner.current = screen && new SessionRunner(screen, (view) => onView(() => view))
+      let last: PasteProgress | undefined
+      const onPaste = (progress: PasteProgress | undefined): void => {
+        if (progress && !last) say(`Pasting ${countLines(progress.lines)}.`)
+        if (!progress && last) say(describePasteEnd(last))
+        last = progress
+        onView((view) => ({ ...view, paste: progress }))
+      }
+      const onStatus = (view: SessionView): void => {
+        // It takes the paste with it, also when nobody is left to tell of the end.
+        last = undefined
+        onView(() => view)
+      }
+      runner.current = screen && new SessionRunner(screen, onStatus, onPaste)
     },
-    [run, onView]
+    [run, onView, say]
   )
 
   return {
@@ -77,6 +102,11 @@ export function useSession(
           return { ...last, status: { ...status, controlLines } }
         })
       }),
+    stopPaste: () => run((current) => current.stopPaste()),
+    setPasteWait: (pasteWaitMilliseconds) => {
+      onView((last) => ({ ...last, line: last.line && { ...last.line, pasteWaitMilliseconds } }))
+      run((current) => current.setPasteWait(pasteWaitMilliseconds))
+    },
     reconnectNow: () => run((current) => current.reconnectNow()),
     stopRetrying: () => run((current) => current.stopRetrying()),
     end: () => run((current) => current.end())

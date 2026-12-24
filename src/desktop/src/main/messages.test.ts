@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { parseChange, parseOutput, parsePorts, parseSessionId } from './messages'
+import { parseChange, parseOutput, parsePasteChange, parsePorts, parseSessionId } from './messages'
 
 test('parseOutput keeps the bytes of a split character', () => {
   const batch = parseOutput({
@@ -72,6 +72,14 @@ test('parseChange keeps what belongs to a serial port', () => {
   ).toEqual({ ...connected, controlLines: { dtr: true } })
   expect(parseChange({ ...change, ...ended }).status).toEqual(ended)
   expect(parseChange({ ...change, ...ended, portGroup }).status).toEqual({ ...ended, portGroup })
+})
+
+test('parsePasteChange tells how far a paste is, or that it is over', () => {
+  const progress = { sent: 3, lines: 10 }
+  expect(parsePasteChange({ sessionId: 's', progress })).toEqual({ sessionId: 's', progress })
+  expect(parsePasteChange({ sessionId: 's', progress: null })).toEqual({ sessionId: 's' })
+  expect(() => parsePasteChange({ sessionId: 's', progress: { sent: 3 } })).toThrow()
+  expect(() => parsePasteChange({ progress })).toThrow()
 })
 
 test('parsePorts accepts only names', () => {

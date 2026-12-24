@@ -3,6 +3,7 @@ import type {
   ControlLine,
   Destination,
   HostKeyAnswer,
+  PasteProgress,
   SessionStatus
 } from '../../../shared/session'
 import type { Screen } from '../terminal/screen'
@@ -30,6 +31,7 @@ interface Current {
 export class SessionRunner {
   readonly #screen: Screen
   readonly #onView: (view: SessionView) => void
+  readonly #onPaste: (progress: PasteProgress | undefined) => void
   #destination: Destination = { kind: 'ssh', address: '' }
   #step = 0
   /** Set from the first shell until the terminal is cleared. */
@@ -39,9 +41,15 @@ export class SessionRunner {
   #endOnceOpen = false
   #current?: Current
 
-  constructor(screen: Screen, onView: (view: SessionView) => void) {
+  /** @param onPaste Gets how far a paste is, and undefined once it is over. */
+  constructor(
+    screen: Screen,
+    onView: (view: SessionView) => void,
+    onPaste: (progress: PasteProgress | undefined) => void
+  ) {
     this.#screen = screen
     this.#onView = onView
+    this.#onPaste = onPaste
   }
 
   /** Opens a session in an empty terminal. */
@@ -77,7 +85,10 @@ export class SessionRunner {
         printed: Promise.resolve()
       }
       this.#current = session
-      return (status) => this.#onStatus(session, status)
+      return {
+        onStatus: (status) => this.#onStatus(session, status),
+        onPaste: this.#onPaste
+      }
     })
     this.#opening = false
     if (!result.ok) {
@@ -115,6 +126,18 @@ export class SessionRunner {
   async setControlLine(line: ControlLine, isOn: boolean): Promise<boolean> {
     const { sessions } = window.api
     return !!this.#current && (await sessions.setControlLine(this.#current.id, line, isOn)).ok
+  }
+
+  async stopPaste(): Promise<void> {
+    if (this.#current) await window.api.sessions.stopPaste(this.#current.id)
+  }
+
+  /** Changes the wait after each pasted line, for this session and when it is opened again. */
+  async setPasteWait(pasteWaitMilliseconds: number): Promise<void> {
+    const { line } = this.#destination
+    if (!line || !this.#current) return
+    this.#destination = { ...this.#destination, line: { ...line, pasteWaitMilliseconds } }
+    await window.api.sessions.setPasteWait(this.#current.id, pasteWaitMilliseconds)
   }
 
   // Both are refused only when the session has just moved on, and then the engine reports that.
@@ -164,11 +187,16 @@ export class SessionRunner {
   /** Lets the user type in the shell. */
   #startTyping(session: Current): void {
     // Both are refused only when the shell has just ended, and then the engine reports that.
-    const { write, resize } = window.api.sessions
-    const stopInput = this.#screen.onInput((input) => {
+    const { write, paste, resize } = window.api.sessions
+    const isSerial = this.#destination.kind === 'serial'
+    const stopInput = this.#screen.onInput((input, isPaste) => {
+      const isPaced = isSerial && isPaste
+      const send = isPaced ? paste : write
       // In pieces, because the engine refuses a message that is too long.
-      for (let start = 0; start < input.length; start += maxWrite) {
-        void write(session.id, input.subarray(start, start + maxWrite))
+      for (let start = 0; start < input.length;) {
+        const end = isPaced ? endOfLines(input, start) : start + maxWrite
+        void send(session.id, input.subarray(start, end))
+        start = end
       }
     })
     const stopResize = this.#screen.onResize((size) => void resize(session.id, size))
@@ -224,6 +252,15 @@ export class SessionRunner {
       step: ++this.#step
     })
   }
+}
+
+/** Where to cut a paste, so that no line and no mark at its end is in two pieces. */
+function endOfLines(input: Uint8Array, start: number): number {
+  const longest = start + maxWrite
+  if (input.length <= longest) return input.length
+  // The terminal pastes every end of a line as a carriage return.
+  const end = input.lastIndexOf(0x0d, longest - 1) + 1
+  return end > start ? end : longest
 }
 
 function openFailureOf(code: number): OpenFailure {

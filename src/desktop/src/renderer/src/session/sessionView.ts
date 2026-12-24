@@ -1,4 +1,4 @@
-import type { Destination, SessionStatus } from '../../../shared/session'
+import type { Destination, PasteProgress, SessionStatus } from '../../../shared/session'
 
 export type OpenFailure =
   | 'invalidHost'
@@ -15,6 +15,8 @@ export interface SessionView extends Destination {
   status?: SessionStatus
   /** Counts the changes of status, to tell a question from the same one asked again. */
   step?: number
+  /** How far a paste is, while one takes long. */
+  paste?: PasteProgress
   /** The terminal still shows what the last session printed, so it can go on there. */
   hasOutput?: boolean
   /** The session had a shell before, so whatever happens now is part of a reconnect. */

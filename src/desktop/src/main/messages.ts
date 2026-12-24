@@ -5,6 +5,7 @@ import type {
   HostQuestion,
   KeyExchange,
   OutputBatch,
+  PasteChange,
   PortGroup,
   Protection,
   SessionChange,
@@ -143,6 +144,16 @@ function parseProtection(value: unknown): Protection {
       return { kind }
     default:
       throw unexpected()
+  }
+}
+
+export function parsePasteChange(value: unknown): PasteChange {
+  const { sessionId, progress } = asRecord(value)
+  if (!isThere(progress)) return { sessionId: asString(sessionId) }
+  const { sent, lines } = asRecord(progress)
+  return {
+    sessionId: asString(sessionId),
+    progress: { sent: asCount(sent), lines: asCount(lines) }
   }
 }
 

@@ -35,8 +35,8 @@ export interface Screen {
   readonly size: TerminalSize
   /** Prints what the host sent. Resolves once the terminal has handled it. */
   print: (output: Uint8Array) => Promise<void>
-  /** Calls back with what the user types. Returns a function that stops it. */
-  onInput: (callback: (input: Uint8Array) => void) => () => void
+  /** Calls back with what the user types or pastes. Returns a function that stops it. */
+  onInput: (callback: (input: Uint8Array, isPaste: boolean) => void) => () => void
   /** Calls back when the size changes. Returns a function that stops it. */
   onResize: (callback: (size: TerminalSize) => void) => () => void
   /** Goes to the first empty line below the output, for a new shell. */
@@ -75,7 +75,7 @@ export function openScreen(container: HTMLElement, look: Look, onLeave: () => vo
   ignoreRequests(terminal)
   let hasShell = false
   handleKeys(terminal, onLeave, () => hasShell)
-  const stopPaste = handlePaste(terminal, container)
+  const paste = handlePaste(terminal, container)
   terminal.open(container)
   const drawing = drawLess(terminal)
   /** The look that it should have. A hidden one gets it when it shows, because 100 would hold up the page. */
@@ -111,10 +111,15 @@ export function openScreen(container: HTMLElement, look: Look, onLeave: () => vo
     },
     onInput: (callback) => {
       hasShell = true
-      const text = terminal.onData((data) => callback(new TextEncoder().encode(data)))
+      const text = terminal.onData((data) =>
+        callback(new TextEncoder().encode(data), paste.isPasting())
+      )
       // Reports of the mouse, which are bytes and not text.
       const bytes = terminal.onBinary((data) =>
-        callback(Uint8Array.from(data, (character) => character.charCodeAt(0)))
+        callback(
+          Uint8Array.from(data, (character) => character.charCodeAt(0)),
+          false
+        )
       )
       return () => {
         hasShell = false
@@ -167,7 +172,7 @@ export function openScreen(container: HTMLElement, look: Look, onLeave: () => vo
     },
     dispose: () => {
       stopFitting()
-      stopPaste()
+      paste.stop()
       stopWebgl?.()
       terminal.dispose()
     }
@@ -273,16 +278,32 @@ function handleKeys(terminal: Terminal, onLeave: () => void, hasShell: () => boo
   })
 }
 
+interface PasteHandler {
+  /** What xterm.js sends right now is pasted, and not typed. */
+  isPasting: () => boolean
+  stop: () => void
+}
+
 /** Cleans what the user pastes, before xterm.js sends it. */
-function handlePaste(terminal: Terminal, container: HTMLElement): () => void {
+function handlePaste(terminal: Terminal, container: HTMLElement): PasteHandler {
+  let isPasting = false
   const onPaste = (event: ClipboardEvent): void => {
     event.preventDefault()
     event.stopPropagation()
-    terminal.paste(withoutControls(event.clipboardData?.getData('text/plain') ?? ''))
+    // It sends the text before this returns.
+    isPasting = true
+    try {
+      terminal.paste(withoutControls(event.clipboardData?.getData('text/plain') ?? ''))
+    } finally {
+      isPasting = false
+    }
   }
   // Before xterm.js, which listens further inside.
   container.addEventListener('paste', onPaste, { capture: true })
-  return () => container.removeEventListener('paste', onPaste, { capture: true })
+  return {
+    isPasting: () => isPasting,
+    stop: () => container.removeEventListener('paste', onPaste, { capture: true })
+  }
 }
 
 /**

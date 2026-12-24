@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { spawn } from 'node:child_process'
 import { launchThirl, readablePage } from './thirl'
 
@@ -28,6 +28,15 @@ async function plugIn(): Promise<Device> {
   }
 }
 
+/** Without the clipboard, because all apps on a display share that, and other tests run beside this one. */
+async function paste(page: Page, text: string): Promise<void> {
+  await page.locator('.xterm-helper-textarea').evaluate((field, text) => {
+    const clipboardData = new DataTransfer()
+    clipboardData.setData('text/plain', text)
+    field.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true }))
+  }, text)
+}
+
 test('works on the console of a device until it is unplugged', async () => {
   test.skip(process.platform === 'win32', 'Windows has no pseudo-terminal that is a serial port.')
   const device = await plugIn()
@@ -52,6 +61,23 @@ test('works on the console of a device until it is unplugged', async () => {
     await page.keyboard.type('enable')
     await page.keyboard.press('Enter')
     await expect.poll(device.received).toBe('enable\r')
+
+    // A paste goes out line by line, and what is typed meanwhile comes after it.
+    const lines = Array.from({ length: 20 }, (_, index) => `interface ${index}`)
+    await paste(page, lines.join('\n') + '\n')
+    await page.keyboard.type('exit')
+    await expect(page.getByRole('group', { name: 'Paste' })).toContainText('of 20 lines sent')
+    await expect.poll(device.received).toBe(`enable\r${lines.join('\r')}\rexit`)
+    await expect(page.getByRole('group', { name: 'Paste' })).toHaveCount(0)
+
+    // After Stop, nothing more of it arrives.
+    await paste(page, lines.join('\n') + '\n')
+    await page.getByRole('button', { name: 'Stop the paste' }).click()
+    await expect(page.getByRole('group', { name: 'Paste' })).toHaveCount(0)
+    await expect(terminal).toBeVisible()
+    await page.keyboard.type('END')
+    await expect.poll(device.received).toMatch(/END$/)
+    expect(device.received().match(/interface 19/g)).toHaveLength(1)
 
     device.unplug()
     await expect(page.getByRole('alert')).toContainText(`${device.port} is gone`)

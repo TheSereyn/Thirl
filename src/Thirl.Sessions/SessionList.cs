@@ -10,9 +10,10 @@ public sealed record Transports(ISshTransport Ssh, ITelnetTransport Telnet, ISer
 /// <param name="transports">Reach the hosts.</param>
 /// <param name="trustedHosts">The hosts that the user trusts.</param>
 /// <param name="onChange">Gets every change of every session, in the order of that session.</param>
-/// <param name="time">The clock for the waits before a session connects again.</param>
+/// <param name="onPaste">Gets how far a paste into a serial port is, if it takes a while, and null at its end.</param>
+/// <param name="time">The clock for the waits before a session connects again, and in a paste.</param>
 /// <param name="passwords">Whether and how sessions keep their password for that.</param>
-public sealed class SessionList(Transports transports, TrustedHosts trustedHosts, Action<Session, SessionStatus> onChange, TimeProvider time, PasswordKeeping passwords) : IAsyncDisposable
+public sealed class SessionList(Transports transports, TrustedHosts trustedHosts, Action<Session, SessionStatus> onChange, Action<Session, PasteProgress?> onPaste, TimeProvider time, PasswordKeeping passwords) : IAsyncDisposable
 {
     private readonly Retries _retries = new(time);
 
@@ -46,7 +47,7 @@ public sealed class SessionList(Transports transports, TrustedHosts trustedHosts
     /// <summary>Starts to open a serial port, likewise.</summary>
     public Session Open(SerialAddress address, TerminalSize size)
     {
-        return Open(session => new SerialLink(session, transports.Serial, address), size);
+        return Open(session => new SerialLink(session, transports.Serial, address, time, progress => onPaste(session, progress)), size);
     }
 
     public bool TryGet(string id, [NotNullWhen(true)] out Session? session)

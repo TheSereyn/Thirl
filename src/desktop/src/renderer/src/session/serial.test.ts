@@ -12,7 +12,8 @@ const usual = {
   stopBits: 1,
   flowControl: 'none',
   dtr: true,
-  rts: true
+  rts: true,
+  pasteWaitMilliseconds: 50
 }
 
 /** Opens the interface on a computer with these ports, and chooses Serial. */
@@ -171,7 +172,10 @@ test('every setting can be changed, and the summary says how the line is used', 
   await page.getByLabel('Flow control').selectOption('XON/XOFF')
   await page.getByLabel('DTR on').uncheck()
   await page.getByLabel('RTS on').uncheck()
-  await page.getByText('115200 7E2, XON/XOFF, DTR off, RTS off').waitFor()
+  await page.getByLabel('Wait after each pasted line').fill('200')
+  await page
+    .getByText('115200 7E2, XON/XOFF, DTR off, RTS off, 200 ms after each pasted line')
+    .waitFor()
   await connect(page)
 
   await expect
@@ -183,7 +187,8 @@ test('every setting can be changed, and the summary says how the line is used', 
       stopBits: 2,
       flowControl: 'xonXoff',
       dtr: false,
-      rts: false
+      rts: false,
+      pasteWaitMilliseconds: 200
     })
 })
 

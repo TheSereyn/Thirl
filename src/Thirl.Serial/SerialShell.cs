@@ -9,6 +9,9 @@ internal sealed class SerialShell : ISerialShell
     /// <summary>Long enough for every device. Linux has a length of its own.</summary>
     private static readonly TimeSpan _breakLength = TimeSpan.FromMilliseconds(250);
 
+    /// <summary>How often to look whether all was sent. No system tells it.</summary>
+    private static readonly TimeSpan _lookEvery = TimeSpan.FromMilliseconds(5);
+
     private readonly SerialPort _port;
     private readonly Stream _stream;
     private readonly OutputBuffer _output = new();
@@ -43,17 +46,25 @@ internal sealed class SerialShell : ISerialShell
 
     public Task WriteAsync(ReadOnlyMemory<byte> input, CancellationToken cancellationToken)
     {
-        return InTurnAsync(
+        return SendInTurnAsync(stop => _stream.WriteAsync(input, stop).AsTask(), cancellationToken);
+    }
+
+    public Task SendOutAsync(ReadOnlyMemory<byte> input, CancellationToken cancellationToken)
+    {
+        return SendInTurnAsync(
             async stop =>
             {
+                // First what was sent before, because discarding would take that too.
+                await UntilAllLeftAsync(stop);
                 try
                 {
-                    await _stream.WriteAsync(input, stop);
+                    // Windows cannot cancel this, but discarding ends it.
+                    await _stream.WriteAsync(input, stop).AsTask().WaitAsync(stop);
+                    await UntilAllLeftAsync(stop);
                 }
-                catch (Exception error) when (IsEnd(error) && !stop.IsCancellationRequested)
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
-                    // Reading does not notice it, while it waits for room for the output.
-                    await EndAsync(EndReason.DeviceRemoved);
+                    await DiscardOutputAsync();
                     throw;
                 }
             },
@@ -126,6 +137,46 @@ internal sealed class SerialShell : ISerialShell
         _port.Dispose();
         _closing.Dispose();
         _writing.Dispose();
+    }
+
+    private async Task UntilAllLeftAsync(CancellationToken cancellationToken)
+    {
+        while (_port.BytesToWrite > 0)
+        {
+            await Task.Delay(_lookEvery, cancellationToken);
+        }
+    }
+
+    private async Task DiscardOutputAsync()
+    {
+        try
+        {
+            _port.DiscardOutBuffer();
+        }
+        catch (Exception error) when (IsEnd(error))
+        {
+            await EndAsync(EndReason.DeviceRemoved);
+        }
+    }
+
+    /// <summary>Sends something in turn, and ends the session when the port has gone.</summary>
+    private Task SendInTurnAsync(Func<CancellationToken, Task> send, CancellationToken cancellationToken)
+    {
+        return InTurnAsync(
+            async stop =>
+            {
+                try
+                {
+                    await send(stop);
+                }
+                catch (Exception error) when (IsEnd(error) && !stop.IsCancellationRequested)
+                {
+                    // Reading does not notice it, while it waits for room for the output.
+                    await EndAsync(EndReason.DeviceRemoved);
+                    throw;
+                }
+            },
+            cancellationToken);
     }
 
     /// <summary>Does one thing after another, in the order in which they were asked for.</summary>

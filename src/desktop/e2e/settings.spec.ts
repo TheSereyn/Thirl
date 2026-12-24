@@ -17,6 +17,8 @@ test('keeps the settings after a restart, and starts with a damaged file', async
   await firstPage.getByRole('radio', { name: 'Dracula' }).check()
   await firstPage.getByLabel('Font size').fill('20')
   await expect.poll(() => readFileSync(file, 'utf8')).toContain('"terminalFontSize": 20')
+  await firstPage.getByLabel('Line spacing').fill('1.5')
+  await expect.poll(() => readFileSync(file, 'utf8')).toContain('"terminalLineHeight": 1.5')
   await first.close()
 
   const second = await launchThirl()
@@ -26,6 +28,7 @@ test('keeps the settings after a restart, and starts with a damaged file', async
   await page.getByRole('button', { name: 'Settings' }).click()
   await expect(page.getByRole('radio', { name: 'Dracula' })).toBeChecked()
   await expect(page.getByLabel('Font size')).toHaveValue('20')
+  await expect(page.getByLabel('Line spacing')).toHaveValue('1.5')
   await second.close()
 
   writeFileSync(file, '{ damaged')

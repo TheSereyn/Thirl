@@ -4,6 +4,8 @@ export type TerminalSchemeName = (typeof terminalSchemes)[number]
 
 /** In pixels. */
 export const fontSizes = { smallest: 8, largest: 32 }
+/** As multiples of the height of the font. */
+export const lineHeights = { smallest: 1, largest: 2 }
 /** The longest name of a font, in characters. */
 export const longestFontName = 100
 
@@ -18,6 +20,8 @@ export interface Settings {
   terminalFont: string
   /** In pixels. */
   terminalFontSize: number
+  /** The height of a row, as a multiple of the height of the font. */
+  terminalLineHeight: number
 }
 
 export const defaultSettings: Settings = {
@@ -25,7 +29,8 @@ export const defaultSettings: Settings = {
   keepPasswords: true,
   terminalScheme: 'thirl',
   terminalFont: '',
-  terminalFontSize: 14
+  terminalFontSize: 14,
+  terminalLineHeight: 1.2
 }
 
 export interface StoredSettings {
@@ -45,4 +50,9 @@ export function isFontName(value: unknown): value is string {
 export function isFontSize(value: unknown): value is number {
   const { smallest, largest } = fontSizes
   return Number.isInteger(value) && Number(value) >= smallest && Number(value) <= largest
+}
+
+export function isLineHeight(value: unknown): value is number {
+  const { smallest, largest } = lineHeights
+  return typeof value === 'number' && value >= smallest && value <= largest
 }

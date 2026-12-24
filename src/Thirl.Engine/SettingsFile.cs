@@ -15,8 +15,10 @@ internal sealed class SettingsFile(string dataFolder) : IAsyncDisposable
     private const string TerminalScheme = "terminalScheme";
     private const string TerminalFont = "terminalFont";
     private const string TerminalFontSize = "terminalFontSize";
+    private const string TerminalLineHeight = "terminalLineHeight";
 
     private const int DefaultFontSize = 14;
+    private const double DefaultLineHeight = 1.2;
     private const int LongestFontName = 100;
 
     private static readonly JsonSerializerOptions _format = new() { WriteIndented = true };
@@ -54,6 +56,11 @@ internal sealed class SettingsFile(string dataFolder) : IAsyncDisposable
         if (request.TerminalFontSize is { } size && !IsFontSize(size))
         {
             throw new ArgumentException("The size of the font is not valid.", nameof(request));
+        }
+
+        if (request.TerminalLineHeight is { } lineHeight && !IsLineHeight(lineHeight))
+        {
+            throw new ArgumentException("The height of a line is not valid.", nameof(request));
         }
 
         var change = WriteAsync(request, cancellationToken);
@@ -103,6 +110,11 @@ internal sealed class SettingsFile(string dataFolder) : IAsyncDisposable
                     values[TerminalFontSize] = size;
                 }
 
+                if (request.TerminalLineHeight is { } lineHeight)
+                {
+                    values[TerminalLineHeight] = lineHeight;
+                }
+
                 return values.ToJsonString(_format) + "\n";
             },
             cancellationToken,
@@ -118,7 +130,8 @@ internal sealed class SettingsFile(string dataFolder) : IAsyncDisposable
             Find<bool?>(values, KeepPasswords) ?? true,
             Enum.GetValues<Contracts.TerminalScheme>().FirstOrDefault(one => NameOf(one) == scheme),
             Find<string>(values, TerminalFont) is { } font && IsFontName(font) ? font : "",
-            Find<int>(values, TerminalFontSize) is var size && IsFontSize(size) ? size : DefaultFontSize);
+            Find<int>(values, TerminalFontSize) is var size && IsFontSize(size) ? size : DefaultFontSize,
+            Find<double>(values, TerminalLineHeight) is var lineHeight && IsLineHeight(lineHeight) ? lineHeight : DefaultLineHeight);
     }
 
     private static T? Find<T>(JsonObject values, string name)
@@ -139,6 +152,11 @@ internal sealed class SettingsFile(string dataFolder) : IAsyncDisposable
     private static bool IsFontSize(int size)
     {
         return size is >= 8 and <= 32;
+    }
+
+    private static bool IsLineHeight(double lineHeight)
+    {
+        return lineHeight is >= 1 and <= 2;
     }
 
     private static JsonObject Parse(string? text)

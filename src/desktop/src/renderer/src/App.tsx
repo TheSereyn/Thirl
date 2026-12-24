@@ -23,8 +23,16 @@ export function App(): React.JSX.Element {
   const isSplit = (tabs.find(({ id }) => id === current)?.panes.length ?? 0) > 1
   useShortcuts(dispatch, isSplit)
 
-  const { terminalScheme: scheme, terminalFont: font, terminalFontSize: fontSize } = settings
-  const look = useMemo(() => ({ scheme, font, fontSize }), [scheme, font, fontSize])
+  const {
+    terminalScheme: scheme,
+    terminalFont: font,
+    terminalFontSize: fontSize,
+    terminalLineHeight: lineHeight
+  } = settings
+  const look = useMemo(
+    () => ({ scheme, font, fontSize, lineHeight }),
+    [scheme, font, fontSize, lineHeight]
+  )
 
   // To the tab of the pane, from where every other tab and button is near.
   const leaveTerminal = useCallback(

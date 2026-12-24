@@ -17,7 +17,8 @@ const stored = {
   keepPasswords: false,
   terminalScheme: 'dracula',
   terminalFont: 'Fira Code',
-  terminalFontSize: 20
+  terminalFontSize: 20,
+  terminalLineHeight: 1.5
 }
 
 test('passes on what the engine remembers, and nothing that it does not know', async () => {
@@ -39,7 +40,9 @@ test.each([
   { settings: { ...stored, keepPasswords: undefined }, isUnreadable: false },
   { settings: { ...stored, terminalScheme: 'solarized' }, isUnreadable: false },
   { settings: { ...stored, terminalFont: 'a\nb' }, isUnreadable: false },
-  { settings: { ...stored, terminalFontSize: 7 }, isUnreadable: false }
+  { settings: { ...stored, terminalFontSize: 7 }, isUnreadable: false },
+  { settings: { ...stored, terminalLineHeight: 2.1 }, isUnreadable: false },
+  { settings: { ...stored, terminalLineHeight: undefined }, isUnreadable: false }
 ])('takes no answer like %j', async (answer) => {
   const { settings } = settingsThatAnswer(() => answer)
 
@@ -73,7 +76,11 @@ test.each([
   { terminalFont: 'a'.repeat(101) },
   { terminalFontSize: 33 },
   { terminalFontSize: 14.5 },
-  { terminalFontSize: '14' }
+  { terminalFontSize: '14' },
+  { terminalLineHeight: 0.9 },
+  { terminalLineHeight: 2.1 },
+  { terminalLineHeight: NaN },
+  { terminalLineHeight: '1.2' }
 ])('refuses the change %j, and sends nothing', (changes) => {
   const { settings, sent } = settingsThatAnswer(() => null)
 

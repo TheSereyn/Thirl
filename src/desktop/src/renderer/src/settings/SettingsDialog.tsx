@@ -2,6 +2,8 @@ import { useId, useLayoutEffect, useRef, useState, type CSSProperties } from 're
 import {
   fontSizes,
   isFontSize,
+  isLineHeight,
+  lineHeights,
   terminalSchemes,
   type Settings,
   type TerminalSchemeName
@@ -29,12 +31,16 @@ interface SettingsDialogProps {
 /** Lies at the side, so that the user sees what a change does to the terminal. */
 export function SettingsDialog(props: SettingsDialogProps): React.JSX.Element {
   const { settings, onChange, children, onClose } = props
-  const { screenReaderMode, keepPasswords, terminalScheme, terminalFont, terminalFontSize } =
-    settings
+  const {
+    screenReaderMode,
+    keepPasswords,
+    terminalScheme,
+    terminalFont,
+    terminalFontSize,
+    terminalLineHeight
+  } = settings
   const dialog = useRef<HTMLDialogElement>(null)
   const id = useId()
-  /** What the user types, which can be no size yet. */
-  const [typedSize, setTypedSize] = useState<string>()
 
   useLayoutEffect(() => {
     if (!dialog.current || dialog.current.open) return
@@ -82,24 +88,25 @@ export function SettingsDialog(props: SettingsDialogProps): React.JSX.Element {
           onUse={(font) => onChange({ terminalFont: font })}
         />
 
-        <label className="cluster">
-          Font size
-          <input
-            type="number"
-            min={fontSizes.smallest}
-            max={fontSizes.largest}
-            value={typedSize ?? terminalFontSize}
-            onChange={(event) => {
-              setTypedSize(event.target.value)
-              const size = event.target.valueAsNumber
-              if (isFontSize(size)) onChange({ terminalFontSize: size })
-            }}
-            onBlur={() => setTypedSize(undefined)}
-          />
-          <span className={styles.hint}>
-            {fontSizes.smallest} to {fontSizes.largest} pixels
-          </span>
-        </label>
+        <NumberField
+          label="Font size"
+          unit="pixels"
+          limits={fontSizes}
+          step={1}
+          value={terminalFontSize}
+          isValid={isFontSize}
+          onChange={(size) => onChange({ terminalFontSize: size })}
+        />
+
+        <NumberField
+          label="Line spacing"
+          unit="times the height of the font"
+          limits={lineHeights}
+          step={0.1}
+          value={terminalLineHeight}
+          isValid={isLineHeight}
+          onChange={(height) => onChange({ terminalLineHeight: height })}
+        />
 
         <label className={styles.check}>
           <input
@@ -127,6 +134,44 @@ export function SettingsDialog(props: SettingsDialogProps): React.JSX.Element {
         </div>
       </div>
     </dialog>
+  )
+}
+
+interface NumberFieldProps {
+  label: string
+  unit: string
+  limits: { smallest: number; largest: number }
+  step: number
+  value: number
+  isValid: (value: number) => boolean
+  onChange: (value: number) => void
+}
+
+function NumberField(props: NumberFieldProps): React.JSX.Element {
+  const { label, unit, limits, step, value, isValid, onChange } = props
+  /** What the user types, which can be no valid number yet. */
+  const [typed, setTyped] = useState<string>()
+
+  return (
+    <label className="cluster">
+      {label}
+      <input
+        type="number"
+        min={limits.smallest}
+        max={limits.largest}
+        step={step}
+        value={typed ?? value}
+        onChange={(event) => {
+          setTyped(event.target.value)
+          const number = event.target.valueAsNumber
+          if (isValid(number)) onChange(number)
+        }}
+        onBlur={() => setTyped(undefined)}
+      />
+      <span className={styles.hint}>
+        {limits.smallest} to {limits.largest} {unit}
+      </span>
+    </label>
   )
 }
 

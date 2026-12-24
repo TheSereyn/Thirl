@@ -44,7 +44,7 @@ export interface Screen {
   /** Takes the screen and the mouse back from a program that has gone, so that the output can be read and selected. */
   release: () => void
   setForScreenReader: (on: boolean) => void
-  /** Changes its colours and font. One that does not show gets its new size when it does. */
+  /** Changes its colours, font and line spacing. One that does not show gets its new size when it does. */
   setLook: (look: Look) => void
   /** Tells whether it can be seen. Only then does it use the graphics card. */
   setShown: (shown: boolean) => void
@@ -358,6 +358,6 @@ function isEmptyRow(buffer: IBuffer, row: number): boolean {
   return !buffer.getLine(buffer.baseY + row - 1)?.translateToString(true)
 }
 
-function optionsFor({ scheme, font, fontSize }: Look): ITerminalOptions {
-  return { theme: schemes[scheme], fontFamily: fontFamilyOf(font), fontSize }
+function optionsFor({ scheme, font, fontSize, lineHeight }: Look): ITerminalOptions {
+  return { theme: schemes[scheme], fontFamily: fontFamilyOf(font), fontSize, lineHeight }
 }

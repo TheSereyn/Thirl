@@ -80,7 +80,8 @@ export function installFakeApi(): void {
         keepPasswords: true,
         terminalScheme: 'thirl',
         terminalFont: '',
-        terminalFontSize: 14
+        terminalFontSize: 14,
+        terminalLineHeight: 1.2
       },
       isUnreadable: false
     },

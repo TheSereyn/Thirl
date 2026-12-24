@@ -11,7 +11,13 @@ import type {
   SessionChange,
   SessionStatus
 } from '../shared/session'
-import { isFontName, isFontSize, isTerminalScheme, type StoredSettings } from '../shared/settings'
+import {
+  isFontName,
+  isFontSize,
+  isLineHeight,
+  isTerminalScheme,
+  type StoredSettings
+} from '../shared/settings'
 
 /** What arrives from the engine is unknown until it is checked here. */
 
@@ -36,12 +42,19 @@ export function parseChange(value: unknown): SessionChange {
 
 export function parseSettings(value: unknown): StoredSettings {
   const { settings, isUnreadable } = asRecord(value)
-  const { screenReaderMode, keepPasswords, terminalScheme, terminalFont, terminalFontSize } =
-    asRecord(settings)
+  const {
+    screenReaderMode,
+    keepPasswords,
+    terminalScheme,
+    terminalFont,
+    terminalFontSize,
+    terminalLineHeight
+  } = asRecord(settings)
   if (
     !isTerminalScheme(terminalScheme) ||
     !isFontName(terminalFont) ||
-    !isFontSize(terminalFontSize)
+    !isFontSize(terminalFontSize) ||
+    !isLineHeight(terminalLineHeight)
   ) {
     throw unexpected()
   }
@@ -51,7 +64,8 @@ export function parseSettings(value: unknown): StoredSettings {
       keepPasswords: asBoolean(keepPasswords),
       terminalScheme,
       terminalFont,
-      terminalFontSize
+      terminalFontSize,
+      terminalLineHeight
     },
     isUnreadable: asBoolean(isUnreadable)
   }

@@ -38,6 +38,14 @@ function look(
     })
 }
 
+/** The height of a row in the terminal that shows, in pixels. */
+function rowHeight(page: Page): Promise<number> {
+  return page
+    .locator('.xterm-rows')
+    .filter({ visible: true })
+    .evaluate((rows) => rows.firstElementChild!.getBoundingClientRect().height)
+}
+
 const thirl = 'rgb(13, 21, 34)'
 const dracula = 'rgb(40, 42, 54)'
 
@@ -137,6 +145,44 @@ test('takes no font size outside the limits', async () => {
   expect(await size.inputValue()).toBe('14')
   expect(await calls(page, 'change')).toEqual([])
   expect((await look(page)).size).toBe('14px')
+})
+
+test('more line spacing gives higher rows, and the host hears that fewer fit', async () => {
+  const page = await openConnected()
+  await openSettings(page)
+  const spacing = page.getByLabel('Line spacing')
+  const rows = async (): Promise<number> =>
+    ((await calls(page, 'resize')).at(-1)![2] as { rows: number }).rows
+  expect(await spacing.inputValue()).toBe('1.2')
+  const usual = await rowHeight(page)
+
+  await spacing.fill('1')
+  await expect.poll(() => rowHeight(page)).toBeLessThan(usual)
+  const tight = await rowHeight(page)
+  const most = await rows()
+  await spacing.fill('2')
+
+  await expect.poll(() => rowHeight(page)).toBeCloseTo(2 * tight, 0)
+  await expect.poll(rows).toBeLessThanOrEqual(Math.ceil(most / 2))
+  expect((await look(page)).size).toBe('14px')
+  expect(await calls(page, 'change')).toEqual([
+    ['change', { terminalLineHeight: 1 }],
+    ['change', { terminalLineHeight: 2 }]
+  ])
+})
+
+test('takes no line spacing outside the limits', async () => {
+  const page = await openConnected()
+  await openSettings(page)
+  const spacing = page.getByLabel('Line spacing')
+  const before = await rowHeight(page)
+
+  for (const wrong of ['0.9', '2.1', '']) await spacing.fill(wrong)
+  await spacing.press('Tab')
+
+  expect(await spacing.inputValue()).toBe('1.2')
+  expect(await calls(page, 'change')).toEqual([])
+  expect(await rowHeight(page)).toBe(before)
 })
 
 test('shows a font before it is used, and says when it is not installed', async () => {

@@ -3,6 +3,7 @@ import type { Result } from '../shared/result'
 import {
   isFontName,
   isFontSize,
+  isLineHeight,
   isTerminalScheme,
   type Settings,
   type StoredSettings
@@ -49,6 +50,10 @@ function checkChanges(value: unknown): Partial<Settings> {
   if ('terminalFontSize' in value) {
     if (!isFontSize(value.terminalFontSize)) throw invalid()
     changes.terminalFontSize = value.terminalFontSize
+  }
+  if ('terminalLineHeight' in value) {
+    if (!isLineHeight(value.terminalLineHeight)) throw invalid()
+    changes.terminalLineHeight = value.terminalLineHeight
   }
   return changes
 }

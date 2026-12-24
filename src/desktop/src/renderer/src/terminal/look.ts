@@ -1,19 +1,22 @@
 import { createContext } from 'react'
 import { defaultSettings, type TerminalSchemeName } from '../../../shared/settings'
 
-/** The colours and font of every terminal. */
+/** The colours, font and line spacing of every terminal. */
 export interface Look {
   scheme: TerminalSchemeName
   /** The name of an installed font. Empty for the one that comes with Thirl. */
   font: string
   /** In pixels. */
   fontSize: number
+  /** As a multiple of the height of the font. */
+  lineHeight: number
 }
 
 export const TerminalLook = createContext<Look>({
   scheme: defaultSettings.terminalScheme,
   font: defaultSettings.terminalFont,
-  fontSize: defaultSettings.terminalFontSize
+  fontSize: defaultSettings.terminalFontSize,
+  lineHeight: defaultSettings.terminalLineHeight
 })
 
 /** The font for CSS. Those of Thirl follow, for when it is not installed and for the characters it lacks. */

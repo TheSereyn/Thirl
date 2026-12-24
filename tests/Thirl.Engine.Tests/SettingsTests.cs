@@ -177,35 +177,35 @@ public sealed class SettingsTests : IDisposable
     [Test]
     public async Task Read_WithoutAFile_GivesTheLookOfThirl(CancellationToken cancellationToken)
     {
-        await Assert.That(await ReadLookAsync(cancellationToken)).IsEqualTo(("thirl", "", 14));
+        await Assert.That(await ReadLookAsync(cancellationToken)).IsEqualTo(("thirl", "", 14, 1.2));
     }
 
     [Test]
-    [Arguments("thirl", "Fira Code", 8)]
-    [Arguments("gruvboxDark", "", 14)]
-    [Arguments("dracula", "Iosevka Term, 'SS04'", 32)]
-    [Arguments("highContrast", "等距更纱黑体", 20)]
-    public async Task Change_OfTheLook_IsRemembered(string terminalScheme, string terminalFont, int terminalFontSize, CancellationToken cancellationToken)
+    [Arguments("thirl", "Fira Code", 8, 1.0)]
+    [Arguments("gruvboxDark", "", 14, 1.2)]
+    [Arguments("dracula", "Iosevka Term, 'SS04'", 32, 2.0)]
+    [Arguments("highContrast", "等距更纱黑体", 20, 1.35)]
+    public async Task Change_OfTheLook_IsRemembered(string terminalScheme, string terminalFont, int terminalFontSize, double terminalLineHeight, CancellationToken cancellationToken)
     {
         await using (var engine = new EngineClient(_dataFolder))
         {
-            await engine.CallAsync("settings/change", new { terminalScheme, terminalFont, terminalFontSize }, cancellationToken);
+            await engine.CallAsync("settings/change", new { terminalScheme, terminalFont, terminalFontSize, terminalLineHeight }, cancellationToken);
         }
 
-        await Assert.That(await ReadLookAsync(cancellationToken)).IsEqualTo((terminalScheme, terminalFont, terminalFontSize));
+        await Assert.That(await ReadLookAsync(cancellationToken)).IsEqualTo((terminalScheme, terminalFont, terminalFontSize, terminalLineHeight));
     }
 
     [Test]
-    [Arguments("""{"terminalScheme": "solarized", "terminalFont": 5, "terminalFontSize": 7}""")]
-    [Arguments("""{"terminalScheme": 1, "terminalFont": "a\u0007b", "terminalFontSize": 33}""")]
-    [Arguments("""{"terminalScheme": "1", "terminalFont": null, "terminalFontSize": 14.5}""")]
-    [Arguments("""{"terminalScheme": {}, "terminalFont": [], "terminalFontSize": "20"}""")]
-    [Arguments("""{"terminalScheme": "thirl, dracula", "terminalFontSize": 99999999999}""")]
+    [Arguments("""{"terminalScheme": "solarized", "terminalFont": 5, "terminalFontSize": 7, "terminalLineHeight": 0.9}""")]
+    [Arguments("""{"terminalScheme": 1, "terminalFont": "a\u0007b", "terminalFontSize": 33, "terminalLineHeight": 2.1}""")]
+    [Arguments("""{"terminalScheme": "1", "terminalFont": null, "terminalFontSize": 14.5, "terminalLineHeight": null}""")]
+    [Arguments("""{"terminalScheme": {}, "terminalFont": [], "terminalFontSize": "20", "terminalLineHeight": "1.5"}""")]
+    [Arguments("""{"terminalScheme": "thirl, dracula", "terminalFontSize": 99999999999, "terminalLineHeight": 1e999}""")]
     public async Task Read_OfALookOutOfRange_GivesTheDefaults(string text, CancellationToken cancellationToken)
     {
         await File.WriteAllTextAsync(SettingsFile, text, cancellationToken);
 
-        await Assert.That(await ReadLookAsync(cancellationToken)).IsEqualTo(("thirl", "", 14));
+        await Assert.That(await ReadLookAsync(cancellationToken)).IsEqualTo(("thirl", "", 14, 1.2));
         await Assert.That((await ReadAsync(cancellationToken)).GetProperty("isUnreadable").GetBoolean()).IsFalse();
     }
 
@@ -214,7 +214,7 @@ public sealed class SettingsTests : IDisposable
     {
         await File.WriteAllTextAsync(SettingsFile, $$"""{"terminalFont": "{{new string('a', 101)}}", "terminalFontSize": 20}""", cancellationToken);
 
-        await Assert.That(await ReadLookAsync(cancellationToken)).IsEqualTo(("thirl", "", 20));
+        await Assert.That(await ReadLookAsync(cancellationToken)).IsEqualTo(("thirl", "", 20, 1.2));
     }
 
     [Test]
@@ -225,6 +225,8 @@ public sealed class SettingsTests : IDisposable
 
         await Assert.That(await engine.RefusalAsync("settings/change", new { terminalFontSize = 7 }, cancellationToken)).IsEqualTo(InvalidParams);
         await Assert.That(await engine.RefusalAsync("settings/change", new { terminalFontSize = 33 }, cancellationToken)).IsEqualTo(InvalidParams);
+        await Assert.That(await engine.RefusalAsync("settings/change", new { terminalLineHeight = 0.9 }, cancellationToken)).IsEqualTo(InvalidParams);
+        await Assert.That(await engine.RefusalAsync("settings/change", new { terminalLineHeight = 2.1 }, cancellationToken)).IsEqualTo(InvalidParams);
         await Assert.That(await engine.RefusalAsync("settings/change", new { terminalFont = "a\nb" }, cancellationToken)).IsEqualTo(InvalidParams);
         await Assert.That(await engine.RefusalAsync("settings/change", new { terminalFont = new string('a', 101), screenReaderMode = true }, cancellationToken)).IsEqualTo(InvalidParams);
         await engine.RefusalAsync("settings/change", new { terminalScheme = "solarized" }, cancellationToken);
@@ -232,10 +234,10 @@ public sealed class SettingsTests : IDisposable
         await Assert.That(File.Exists(SettingsFile)).IsFalse();
     }
 
-    private async Task<(string? Scheme, string? Font, int Size)> ReadLookAsync(CancellationToken cancellationToken)
+    private async Task<(string? Scheme, string? Font, int Size, double LineHeight)> ReadLookAsync(CancellationToken cancellationToken)
     {
         var settings = (await ReadAsync(cancellationToken)).GetProperty("settings");
-        return (settings.GetProperty("terminalScheme").GetString(), settings.GetProperty("terminalFont").GetString(), settings.GetProperty("terminalFontSize").GetInt32());
+        return (settings.GetProperty("terminalScheme").GetString(), settings.GetProperty("terminalFont").GetString(), settings.GetProperty("terminalFontSize").GetInt32(), settings.GetProperty("terminalLineHeight").GetDouble());
     }
 
     private async Task<JsonElement> ReadAsync(CancellationToken cancellationToken)

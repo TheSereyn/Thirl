@@ -4,7 +4,14 @@ namespace Thirl.Contracts;
 /// <param name="KeepPasswords">Whether a session keeps its password in memory, to sign in again after a drop.</param>
 /// <param name="TerminalFont">The name of an installed font. Empty for the one that comes with Thirl.</param>
 /// <param name="TerminalFontSize">In pixels.</param>
-public sealed record SettingsInfo(bool ScreenReaderMode, bool KeepPasswords, TerminalScheme TerminalScheme, string TerminalFont, int TerminalFontSize);
+/// <param name="TerminalLineHeight">The height of a row, as a multiple of the height of the font.</param>
+public sealed record SettingsInfo(
+    bool ScreenReaderMode,
+    bool KeepPasswords,
+    TerminalScheme TerminalScheme,
+    string TerminalFont,
+    int TerminalFontSize,
+    double TerminalLineHeight);
 
 /// <summary>The colours of the terminal. The interface has their values.</summary>
 public enum TerminalScheme
@@ -25,4 +32,5 @@ public sealed record ChangeSettingsRequest(
     bool? KeepPasswords = null,
     TerminalScheme? TerminalScheme = null,
     string? TerminalFont = null,
-    int? TerminalFontSize = null);
+    int? TerminalFontSize = null,
+    double? TerminalLineHeight = null);

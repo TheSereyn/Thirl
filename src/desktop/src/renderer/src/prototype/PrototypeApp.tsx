@@ -1,9 +1,10 @@
-// PROTOTYPE. Three answers to "How should the library look and behave", in the real window.
-// Switch with the bar at the bottom, with Alt+1, Alt+2 and Alt+3, or with #a, #b and #c in the address.
+// PROTOTYPE. The library as agreed on 26 December 2026, in the real window. The three variants that it was
+// chosen from are in the first commit of this branch.
 import {
   useCallback,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useMemo,
   useReducer,
   useRef,
@@ -19,10 +20,10 @@ import { Attention } from '../workspace/Attention'
 import { TabPanel } from '../workspace/TabPanel'
 import { TabStrip } from '../workspace/TabStrip'
 import { useShortcuts } from '../workspace/useShortcuts'
-import { changeWorkspace, currentPane, emptyWorkspace } from '../workspace/workspace'
+import { changeWorkspace, emptyWorkspace } from '../workspace/workspace'
 import { LibraryContext, type Dialog, type LibraryTools } from './context'
 import { Dialogs } from './dialogs'
-import { noSuggestions, PaneExtras } from './extras'
+import { PaneExtras } from './extras'
 import {
   changeLibrary,
   connectionFrom,
@@ -34,30 +35,23 @@ import {
 } from './model'
 import { useSuggestions } from './parts'
 import styles from './prototype.module.css'
-import { SidePanel } from './VariantA'
-import { LibraryPage } from './VariantB'
-import { Finder } from './VariantC'
+import { SidePanel } from './SidePanel'
 
-const variants = { a: 'Side panel', b: 'Library page', c: 'Finder' }
-type Variant = keyof typeof variants
 const engine = { state: 'running', version: '1.0' } as const
 
-const variantInAddress = (): Variant => {
-  const name = location.hash.slice(1)
-  return name === 'b' || name === 'c' ? name : 'a'
-}
-
 export function PrototypeApp(): React.JSX.Element {
-  const [variant, setVariant] = useState(variantInAddress)
   const [size, setSize] = useState<LibrarySize>('small')
   const [workspace, dispatch] = useReducer(changeWorkspace, emptyWorkspace)
   const [library, change] = useReducer(changeLibrary, undefined, libraries.small)
   const [dialog, setDialog] = useState<Dialog>()
   const [hasPanel, setHasPanel] = useState(true)
-  const [isFinding, setFinding] = useState(false)
   const [heard, setHeard] = useState('')
   const { tabs, current, turn } = workspace
   const strip = useRef<HTMLElement>(null)
+  const newest = useRef(library)
+  useLayoutEffect(() => {
+    newest.current = library
+  }, [library])
   const isSplit = (tabs.find(({ id }) => id === current)?.panes.length ?? 0) > 1
   useShortcuts(dispatch, isSplit)
 
@@ -76,10 +70,14 @@ export function PrototypeApp(): React.JSX.Element {
     change,
     running,
     dialog,
-    show: setDialog,
+    show: (next) => {
+      if (next?.kind !== 'edit') return setDialog(next)
+      dispatch({ type: 'edit', draft: next.draft, pane: next.pane })
+    },
     say: (text) => dispatch({ type: 'say', text }),
     open: (ids, where, pane) => {
-      const found = resolve(library, ids)
+      // The newest, because an editor opens what it has just saved.
+      const found = resolve(newest.current, ids)
       // Without a place, the user has said yes already.
       if (where && found.length > 10) return setDialog({ kind: 'openMany', ids, pane })
       dispatch({
@@ -101,48 +99,25 @@ export function PrototypeApp(): React.JSX.Element {
   }
 
   const onSave = useCallback((pane: string, view: SessionView) => {
-    setDialog({ kind: 'edit', draft: connectionFrom(view), pane })
+    dispatch({ type: 'edit', draft: connectionFrom(view), pane })
   }, [])
-  const extras = useMemo(
-    () => ({
-      onSave,
-      StartPage: variant === 'b' ? LibraryPage : undefined,
-      useSuggestions: variant === 'b' ? noSuggestions : useSuggestions
-    }),
-    [variant, onSave]
-  )
+  const extras = useMemo(() => ({ onSave, useSuggestions }), [onSave])
 
-  const go = (next: Variant): void => {
-    history.replaceState(null, '', `#${next}`)
-    setVariant(next)
-    setFinding(false)
-    setDialog(undefined)
-  }
-
-  /** Ctrl+Shift+L always leads to the library, wherever the variant has it. */
+  /** Ctrl+Shift+L shows the library and goes to it, and from there hides it. */
   const toLibrary = (): void => {
-    if (variant === 'a') {
-      const panel = document.querySelector<HTMLElement>('aside')
-      if (hasPanel && panel?.contains(document.activeElement)) {
-        setHasPanel(false)
-        dispatch({ type: 'return' })
-      } else {
-        setHasPanel(true)
-        setTimeout(() => document.getElementById('library-search')?.focus())
-      }
+    const panel = document.querySelector<HTMLElement>('aside')
+    if (hasPanel && panel?.contains(document.activeElement)) {
+      setHasPanel(false)
+      dispatch({ type: 'return' })
+    } else {
+      setHasPanel(true)
+      setTimeout(() => {
+        const search = document.getElementById('library-search')
+        ;(search ?? document.querySelector<HTMLElement>('aside button'))?.focus()
+      })
     }
-    if (variant === 'b') {
-      const free = tabs.find((tab) => !currentPane(tab).view.status && !currentPane(tab).start)
-      dispatch(free ? { type: 'select', tab: free.id } : { type: 'open' })
-    }
-    if (variant === 'c') setFinding(true)
   }
   const onKey = useEffectEvent((event: KeyboardEvent) => {
-    const picked = (['a', 'b', 'c'] as const)[['Digit1', 'Digit2', 'Digit3'].indexOf(event.code)]
-    if (event.altKey && picked) {
-      event.preventDefault()
-      return go(picked)
-    }
     if (!event.ctrlKey || !event.shiftKey || letterOf(event) !== 'l') return
     event.preventDefault()
     event.stopPropagation()
@@ -200,16 +175,14 @@ export function PrototypeApp(): React.JSX.Element {
         <div className={`${app.app} ${styles.window}`}>
           <h1 className="visually-hidden">Thirl</h1>
           <header ref={strip} className={app.strip}>
-            {variant !== 'b' && (
-              <button
-                className={app.newTab}
-                aria-pressed={variant === 'a' ? hasPanel : undefined}
-                title="Ctrl+Shift+L"
-                onClick={() => (variant === 'a' && hasPanel ? setHasPanel(false) : toLibrary())}
-              >
-                {variant === 'a' ? 'Library' : 'Find or connect'}
-              </button>
-            )}
+            <button
+              className={app.newTab}
+              aria-pressed={hasPanel}
+              title="Ctrl+Shift+L"
+              onClick={() => (hasPanel ? setHasPanel(false) : toLibrary())}
+            >
+              Library
+            </button>
             <TabStrip tabs={tabs} current={current} dispatch={dispatch} />
             <button
               className={app.newTab}
@@ -226,7 +199,7 @@ export function PrototypeApp(): React.JSX.Element {
             </button>
           </header>
           <div className={styles.middle}>
-            {variant === 'a' && hasPanel && (
+            {hasPanel && (
               <SidePanel
                 key={size}
                 onHide={() => {
@@ -251,28 +224,10 @@ export function PrototypeApp(): React.JSX.Element {
               </TerminalLook>
             </main>
           </div>
-          {variant === 'c' && isFinding && (
-            <Finder
-              onClose={() => setFinding(false)}
-              onConnect={(kind, address) => {
-                const connection = connectionFrom({ kind, address })
-                dispatch({
-                  type: 'openConnections',
-                  where: 'tab',
-                  items: [{ destination: destinationFor(connection) }]
-                })
-              }}
-            />
-          )}
-          <Dialogs editor={variant === 'a' ? 'side' : variant === 'b' ? 'inline' : 'centre'} />
+          <Dialogs />
           <Announcements workspace={workspace} dispatch={dispatch} />
           <footer className={styles.switcher}>
             <strong>Prototype</strong>
-            {Object.entries(variants).map(([key, name]) => (
-              <button key={key} aria-pressed={variant === key} onClick={() => go(key as Variant)}>
-                {key.toUpperCase()}: {name}
-              </button>
-            ))}
             <label>
               Library{' '}
               <select

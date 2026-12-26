@@ -1,4 +1,4 @@
-// PROTOTYPE. A: the library is a panel beside the tabs. A tree of folders, which a search turns into a flat list.
+// PROTOTYPE. The library beside the tabs. A tree of folders, which a search or a tag turns into a flat list.
 import { useState } from 'react'
 import { useLibrary, useSelection } from './context'
 import { folderLabel } from './dialogs'
@@ -6,9 +6,11 @@ import {
   allIn,
   blank,
   countText,
+  describeSelection,
   directlyIn,
   foldersIn,
   isFolderId,
+  refuseMove,
   search,
   tagsOf,
   titleOf,
@@ -33,10 +35,14 @@ function treeRows(library: Library, open: Set<string>, parent?: string, depth = 
 }
 
 export function SidePanel({ onHide }: { onHide: () => void }): React.JSX.Element {
-  const { library, show } = useLibrary()
+  const { library, show, change, say } = useLibrary()
   const [text, setText] = useState('')
+  const [tags, setTags] = useState<string[]>([])
+  const [width, setWidth] = useState(22)
+  const [over, setOver] = useState<string>()
   const [opened, setOpened] = useState(new Set<string>())
-  const found = text.trim() ? search(library, text) : undefined
+  const tagged = library.connections.filter((each) => tags.every((tag) => each.tags.includes(tag)))
+  const found = text.trim() || tags.length ? search(library, text, tagged) : undefined
   const rows = found ? found.map(({ id }) => ({ id, depth: 0 })) : treeRows(library, opened)
   const itemOf = (id: string): string => {
     const connection = library.connections.find((each) => each.id === id)
@@ -84,16 +90,57 @@ export function SidePanel({ onHide }: { onHide: () => void }): React.JSX.Element
       }
     }
   )
-  const { active } = list
+  // Only what the user selected, and not the first row, says where something new goes.
+  const active = list.selected.at(-1)
   const near = active
     ? isFolderId(active)
       ? active
       : library.connections.find(({ id }) => id === active)?.folder
     : undefined
+  /** What makes a folder, or the top level, take what is dragged onto it. */
+  const drop = (to?: string): React.HTMLAttributes<HTMLElement> => ({
+    onDragOver: (event) => {
+      event.stopPropagation()
+      if (refuseMove(library, list.targets, to)) return setOver(undefined)
+      event.preventDefault()
+      setOver(to ?? 'top')
+    },
+    onDragLeave: () => setOver(undefined),
+    onDrop: (event) => {
+      event.preventDefault()
+      event.stopPropagation()
+      setOver(undefined)
+      change({ type: 'move', ids: list.targets, to })
+      say(`Moved ${describeSelection(library, list.targets)}.`)
+    }
+  })
+  const resize = (next: number): void => setWidth(Math.max(14, Math.min(36, next)))
   const isEmpty = !library.connections.length && !library.folders.length
 
   return (
-    <aside className={styles.side} aria-label="Library">
+    <aside
+      className={styles.side}
+      aria-label="Library"
+      style={{ '--width': `${width}rem` } as React.CSSProperties}
+    >
+      <div
+        className={styles.edge}
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Width of the library"
+        aria-valuenow={width}
+        aria-valuemin={14}
+        aria-valuemax={36}
+        tabIndex={0}
+        onPointerDown={(event) => event.currentTarget.setPointerCapture(event.pointerId)}
+        onPointerMove={(event) => {
+          if (event.currentTarget.hasPointerCapture(event.pointerId)) resize(event.clientX / 16)
+        }}
+        onKeyDown={({ key }) => {
+          if (key === 'ArrowLeft') resize(width - 1)
+          if (key === 'ArrowRight') resize(width + 1)
+        }}
+      />
       <header className={styles.sideHeader}>
         <h2 className={styles.title}>Library</h2>
         <button onClick={() => show({ kind: 'edit', draft: blank(found ? undefined : near) })}>
@@ -127,7 +174,7 @@ export function SidePanel({ onHide }: { onHide: () => void }): React.JSX.Element
               id="library-search"
               type="search"
               aria-label="Search the library"
-              placeholder="Search names, hosts, tags, notes"
+              placeholder="Search"
               value={text}
               onChange={(event) => setText(event.target.value)}
               onKeyDown={(event) => {
@@ -142,18 +189,34 @@ export function SidePanel({ onHide }: { onHide: () => void }): React.JSX.Element
               }}
             />
             <select
-              aria-label="Add a tag to the search"
+              aria-label="Show only a tag"
               value=""
-              onChange={(event) => setText(`${text} ${event.target.value}`.trim())}
+              onChange={(event) => setTags([...tags, event.target.value])}
             >
               <option value="">Tags</option>
-              {tagsOf(library).map(({ tag, uses }) => (
-                <option key={tag} value={tag}>
-                  {tag} ({uses})
-                </option>
-              ))}
+              {tagsOf(library)
+                .filter(({ tag }) => !tags.includes(tag))
+                .map(({ tag, uses }) => (
+                  <option key={tag} value={tag}>
+                    {tag} ({uses})
+                  </option>
+                ))}
             </select>
           </div>
+          {tags.length > 0 && (
+            <div className={styles.chips}>
+              {tags.map((tag) => (
+                <button
+                  key={tag}
+                  className={styles.tag}
+                  aria-label={`Stop showing only the tag ${tag}`}
+                  onClick={() => setTags(tags.filter((each) => each !== tag))}
+                >
+                  {tag} ×
+                </button>
+              ))}
+            </div>
+          )}
           {found && (
             <p className={styles.count} role="status">
               {found.length ? `${countText(found.length)} found` : 'Nothing matches.'}
@@ -164,12 +227,19 @@ export function SidePanel({ onHide }: { onHide: () => void }): React.JSX.Element
             role={found ? 'listbox' : 'tree'}
             aria-label={found ? 'Results' : 'Connections'}
             aria-multiselectable
+            data-over={over === 'top' || undefined}
+            {...(found ? {} : drop())}
           >
             {rows.map(({ id, depth }) => {
               const folder = library.folders.find((each) => each.id === id)
               const props = {
                 ...list.rowProps(id),
                 className: styles.row,
+                draggable: true,
+                // Dragging something that is not selected drags only that.
+                onDragStart: () => {
+                  if (!list.selected.includes(id)) list.setActive(id)
+                },
                 style: { '--depth': depth } as React.CSSProperties
               }
               if (folder) {
@@ -177,6 +247,8 @@ export function SidePanel({ onHide }: { onHide: () => void }): React.JSX.Element
                   <div
                     key={id}
                     {...props}
+                    {...drop(id)}
+                    data-over={over === id || undefined}
                     role="treeitem"
                     aria-level={depth + 1}
                     aria-expanded={opened.has(id)}

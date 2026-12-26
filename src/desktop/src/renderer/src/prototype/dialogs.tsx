@@ -1,17 +1,12 @@
 // PROTOTYPE. The editor, and the questions that every variant asks.
 import { useId, useLayoutEffect, useRef, useState } from 'react'
-import type { SessionKind } from '../../../shared/session'
 import { PrimaryButton } from '../controls/PrimaryButton'
 import { SelectField } from '../controls/SelectField'
-import { LineFields } from '../session/LineFields'
-import { kindNames } from '../session/words'
 import { useLibrary, type Dialog } from './context'
 import {
-  addressOf,
   allIn,
   blank,
   countText,
-  defaultPorts,
   describeSelection,
   foldersIn,
   isFolderId,
@@ -22,8 +17,6 @@ import {
   resolve,
   same,
   tagsOf,
-  titleOf,
-  type Connection,
   type Library
 } from './model'
 import styles from './prototype.module.css'
@@ -97,7 +90,7 @@ export function FolderSelect(props: {
   )
 }
 
-function TagField(props: {
+export function TagField(props: {
   tags: string[]
   onChange: (tags: string[]) => void
 }): React.JSX.Element {
@@ -152,219 +145,14 @@ function TagField(props: {
   )
 }
 
-/** The fields of a connection. Each variant puts them somewhere else. */
-export function Editor(props: {
-  draft: Connection
-  pane?: string
-  onDone: () => void
-}): React.JSX.Element {
-  const { draft, pane, onDone } = props
-  const { library, save, open } = useLibrary()
-  const [now, setNow] = useState(draft)
-  const [isLeaving, setLeaving] = useState(false)
-  const form = useRef<HTMLFormElement>(null)
-  // An editor in the page gets the focus as well. A dialog does this by itself.
-  useLayoutEffect(() => {
-    const first = form.current?.querySelector<HTMLInputElement>('[data-first]')
-    first?.focus()
-    first?.select()
-  }, [])
-  const set = (change: Partial<Connection>): void => setNow((last) => ({ ...last, ...change }))
-  const { kind } = now
-  const twin = library.connections.find(
-    (each) =>
-      each.id !== now.id && now.host && each.kind === kind && same(addressOf(each), addressOf(now))
-  )
-  const isChanged = JSON.stringify(now) !== JSON.stringify(draft)
-
-  const store = (opens: boolean): void => {
-    if (!form.current?.reportValidity()) return
-    const made = { ...now, name: now.name.trim(), host: now.host.trim(), id: now.id || newId('c') }
-    if (kind !== 'ssh') made.username = ''
-    save(made, pane)
-    onDone()
-    if (opens) setTimeout(() => open([made.id]))
-  }
-  const leave = (): void => (isChanged && !isLeaving ? setLeaving(true) : onDone())
-
-  return (
-    <form
-      ref={form}
-      className={`stack ${styles.editor}`}
-      onSubmit={(event) => {
-        event.preventDefault()
-        store(false)
-      }}
-      onKeyDown={(event) => {
-        if (event.key !== 'Escape') return
-        event.preventDefault()
-        event.stopPropagation()
-        if (isLeaving) setLeaving(false)
-        else leave()
-      }}
-    >
-      <div className={styles.kinds} role="radiogroup" aria-label="Type">
-        {Object.entries(kindNames).map(([value, name]) => (
-          <label key={value}>
-            <input
-              type="radio"
-              name="kind"
-              checked={kind === value}
-              onChange={() => {
-                const next = value as SessionKind
-                const isDefault = now.port === defaultPorts[kind]
-                set({ kind: next, port: isDefault || !now.port ? defaultPorts[next] : now.port })
-              }}
-            />
-            {name}
-          </label>
-        ))}
-      </div>
-      {kind === 'serial' ? (
-        <>
-          <label className={styles.field}>
-            Serial port
-            <input
-              data-first={!draft.host || undefined}
-              value={now.host}
-              list="ports"
-              required
-              onChange={(event) => set({ host: event.target.value })}
-            />
-            <datalist id="ports">
-              {['/dev/ttyUSB0', '/dev/ttyUSB1', '/dev/ttyACM0'].map((port) => (
-                <option key={port} value={port} />
-              ))}
-            </datalist>
-          </label>
-          <div>
-            <LineFields line={now.line} onChange={(line) => set({ line })} />
-          </div>
-        </>
-      ) : (
-        <>
-          <div className={styles.hostRow}>
-            <label className={styles.field}>
-              Host
-              <input
-                data-first={!draft.host || undefined}
-                value={now.host}
-                required
-                spellCheck={false}
-                onChange={(event) => set({ host: event.target.value })}
-              />
-            </label>
-            <label className={styles.field}>
-              Port
-              <input
-                type="number"
-                min={1}
-                max={65535}
-                required
-                value={now.port || ''}
-                onChange={(event) => set({ port: Number(event.target.value) })}
-              />
-            </label>
-          </div>
-          {kind === 'ssh' && (
-            <label className={styles.field}>
-              Username
-              <input
-                value={now.username}
-                placeholder="Asks each time"
-                spellCheck={false}
-                onChange={(event) => set({ username: event.target.value })}
-              />
-            </label>
-          )}
-          {kind === 'telnet' && (
-            <p className={styles.hint}>Telnet is not encrypted. Anybody on the way can read it.</p>
-          )}
-        </>
-      )}
-      <label className={styles.field}>
-        Name
-        <input
-          data-first={draft.host ? true : undefined}
-          value={now.name}
-          maxLength={100}
-          placeholder={addressOf(now) || 'Shows the address'}
-          onChange={(event) => set({ name: event.target.value })}
-        />
-      </label>
-      <FolderSelect label="Folder" value={now.folder} onChange={(folder) => set({ folder })} />
-      <TagField tags={now.tags} onChange={(tags) => set({ tags })} />
-      <label className={styles.field}>
-        Notes
-        <textarea
-          rows={3}
-          maxLength={10000}
-          value={now.notes}
-          onChange={(event) => set({ notes: event.target.value })}
-        />
-        <span className={styles.hint}>Notes are not encrypted. Do not put passwords here.</span>
-      </label>
-      {twin && (
-        <p className={styles.notice} role="status">
-          “{titleOf(twin)}” has the same address. You can still save this one.
-        </p>
-      )}
-      {isLeaving ? (
-        <div className={styles.notice} role="alertdialog" aria-label="Discard your changes?">
-          <p>Discard your changes?</p>
-          <div className="cluster">
-            <button
-              type="button"
-              ref={(button) => button?.focus()}
-              onClick={() => setLeaving(false)}
-            >
-              Keep editing
-            </button>
-            <button type="button" onClick={onDone}>
-              Discard
-            </button>
-          </div>
-        </div>
-      ) : (
-        <div className="cluster">
-          <PrimaryButton>Save</PrimaryButton>
-          {!pane && (
-            <button type="button" onClick={() => store(true)}>
-              Save and open
-            </button>
-          )}
-          <button type="button" onClick={leave}>
-            Cancel
-          </button>
-        </div>
-      )}
-    </form>
-  )
-}
-
-export function editorTitle({ draft, pane }: { draft: Connection; pane?: string }): string {
-  if (pane) return 'Save this session as a connection'
-  return draft.id ? `Edit ${titleOf(draft)}` : 'New connection'
-}
-
-/** Everything that opens over the window. The variant says where the editor goes, or shows it itself. */
-export function Dialogs({ editor }: { editor: 'side' | 'centre' | 'inline' }): React.ReactNode {
+/** Everything that opens over the window. */
+export function Dialogs(): React.ReactNode {
   const { dialog, show } = useLibrary()
   const close = (): void => show(undefined)
   if (!dialog) return null
   switch (dialog.kind) {
     case 'edit':
-      // An inline editor has no place while the user works in a terminal.
-      return editor === 'inline' && !dialog.pane ? null : (
-        <Modal
-          key={dialog.draft.id}
-          title={editorTitle(dialog)}
-          place={editor === 'centre' ? 'centre' : 'side'}
-          onClose={close}
-        >
-          <Editor draft={dialog.draft} pane={dialog.pane} onDone={close} />
-        </Modal>
-      )
+      return null
     case 'folder':
       return <FolderDialog dialog={dialog} onClose={close} />
     case 'move':

@@ -47,6 +47,7 @@ interface PaneProps {
   view: SessionView
   start?: PaneState['start']
   connection?: string
+  title?: string
   /** Where it is in its tab. */
   place: Place
   /** Its tab has other panes. */
@@ -89,7 +90,7 @@ export const Pane = memo(function Pane(props: PaneProps): React.JSX.Element {
     if (!turn) dispatch({ type: 'enter', pane: id })
   }
   const { attach, open, answerHostKey, answerPassword, end } = session
-  const { start, connection } = props
+  const { start, connection, title } = props
   const extras = useContext(PaneExtras)
   const begin = useEffectEvent((destination: SessionView) => open(destination))
   useEffect(() => {
@@ -143,7 +144,13 @@ export const Pane = memo(function Pane(props: PaneProps): React.JSX.Element {
           <header className={styles.bar}>
             {live ? (
               <>
-                <span className={styles.state}>{describeState(view)}</span>
+                {connected && title && title !== address ? (
+                  <span className={styles.state}>
+                    <strong>{title}</strong> {address}
+                  </span>
+                ) : (
+                  <span className={styles.state}>{describeState(view)}</span>
+                )}
                 {(connected || isNotEncrypted(view)) && (
                   <ProtectionBadge
                     protection={connected ? status.protection : { kind: 'notEncrypted' }}
@@ -248,16 +255,7 @@ export const Pane = memo(function Pane(props: PaneProps): React.JSX.Element {
                 onCancel={session.backToAddress}
               />
             )}
-            {!live && !isOver && !noUsername && extras.StartPage && !start && (
-              <extras.StartPage
-                pane={id}
-                engine={engine}
-                view={view}
-                problem={problem}
-                onConnect={open}
-              />
-            )}
-            {!live && !isOver && !noUsername && !(extras.StartPage && !start) && (
+            {!live && !isOver && !noUsername && (
               <NewSession
                 engine={engine}
                 destination={view}

@@ -46,10 +46,11 @@
     font-size: 0.875rem;
 }
 
-/* A: the panel */
+/* The panel */
 .side {
     flex: none;
-    inline-size: min(22rem, 45%);
+    position: relative;
+    inline-size: min(var(--width), 50%);
     display: flex;
     flex-direction: column;
     border-inline-end: var(--border-width) solid var(--color-border);
@@ -99,14 +100,11 @@
     cursor: default;
 }
 
-.row:hover,
-.tableRow:hover,
-.place:hover {
+.row:hover {
     background-color: var(--color-surface-raised);
 }
 
-.row[aria-selected='true'],
-.tableRow[aria-selected='true'] {
+.row[aria-selected='true'] {
     background-color: var(--color-selection);
 }
 
@@ -115,9 +113,7 @@
     outline-offset: calc(-1 * var(--focus-width));
 }
 
-.row:focus-visible,
-.tableRow:focus-visible,
-.place:focus-visible {
+.row:focus-visible {
     outline-offset: calc(-1 * var(--focus-width));
 }
 
@@ -181,184 +177,6 @@
 
 .bar span {
     margin-inline-end: auto;
-}
-
-/* B: the page */
-.page {
-    display: flex;
-    flex-direction: column;
-    container: page / inline-size;
-    background-color: var(--color-surface);
-}
-
-.pageConnect {
-    padding: var(--space-sm);
-    border-block-end: var(--border-width) solid var(--color-border);
-}
-
-.columns {
-    flex: 1;
-    min-block-size: 0;
-    display: flex;
-}
-
-.places {
-    flex: none;
-    inline-size: 14rem;
-    overflow: auto;
-    padding-block: var(--space-xs);
-    border-inline-end: var(--border-width) solid var(--color-border);
-}
-
-.places h3 {
-    padding: var(--space-sm) var(--space-sm) var(--space-2xs);
-    font-size: 0.875rem;
-    color: var(--color-text-muted);
-}
-
-.place {
-    display: flex;
-    inline-size: 100%;
-    padding-inline-start: calc(var(--space-sm) + var(--depth, 0) * var(--space-md));
-    border: 0;
-    background: none;
-    text-align: start;
-    font-weight: var(--font-weight-body);
-}
-
-.place[aria-current='true'],
-.place[aria-pressed='true'] {
-    background-color: var(--color-selection);
-}
-
-.table {
-    flex: 1;
-    min-inline-size: 0;
-    display: flex;
-    flex-direction: column;
-    padding-block-start: var(--space-sm);
-}
-
-.tableHead,
-.tableRow {
-    display: grid;
-    grid-template-columns: 1.2fr 1.6fr 4rem 1fr 1.2fr;
-    gap: var(--space-sm);
-    align-items: center;
-    padding: var(--space-2xs) var(--space-sm);
-}
-
-.tableHead {
-    position: sticky;
-    inset-block-start: 0;
-    background-color: var(--color-surface);
-    border-block-end: var(--border-width) solid var(--color-border);
-    color: var(--color-text-muted);
-    font-size: 0.875rem;
-}
-
-.tableRow > span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.tableRow > span:not(:first-child) {
-    color: var(--color-text-muted);
-    font-size: 0.875rem;
-}
-
-.detailPane {
-    flex: none;
-    inline-size: 22rem;
-    overflow: auto;
-    padding: var(--space-sm) var(--space-md);
-    border-inline-start: var(--border-width) solid var(--color-border);
-    background-color: var(--color-surface-raised);
-}
-
-.narrowOnly {
-    display: none;
-}
-
-.columns:has(.detailPane) .tableHead,
-.columns:has(.detailPane) .tableRow {
-    grid-template-columns: 1fr 1.4fr 4rem;
-}
-
-.columns:has(.detailPane) .tableHead > :nth-child(n + 4),
-.columns:has(.detailPane) .tableRow > :nth-child(n + 4) {
-    display: none;
-}
-
-@container page (inline-size < 50rem) {
-    .places {
-        display: none;
-    }
-
-    .narrowOnly {
-        display: block;
-        max-inline-size: 12rem;
-    }
-
-    .searchRow {
-        flex-wrap: wrap;
-    }
-
-    .tableHead,
-    .tableRow {
-        grid-template-columns: 1fr 1.4fr 4rem;
-    }
-
-    .tableHead > :nth-child(n + 4),
-    .tableRow > :nth-child(n + 4) {
-        display: none;
-    }
-
-    .detailPane {
-        position: absolute;
-        inset: 0;
-        inline-size: auto;
-    }
-}
-
-/* C: the finder */
-.finder {
-    display: flex;
-    flex-direction: column;
-    max-block-size: 70vh;
-}
-
-.finder .searchRow {
-    padding: 0;
-}
-
-.finderField {
-    font-size: var(--font-size-lg);
-    padding: var(--space-xs) var(--space-sm);
-}
-
-.finder .list {
-    margin-block: var(--space-xs);
-}
-
-.finderFoot {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-xs);
-}
-
-.finderFoot > :first-child {
-    margin-inline-end: auto;
-}
-
-.crumbs button {
-    padding-inline: var(--space-2xs);
-}
-
-.tick {
-    inline-size: var(--space-md);
 }
 
 /* The editor and the questions */
@@ -435,8 +253,65 @@
     border-block-start: var(--border-width) solid var(--color-border);
 }
 
+/* On the edge between the panel and the tabs. */
+.edge {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: calc(-0.5 * var(--size-divider));
+    inline-size: var(--size-divider);
+    z-index: 1;
+    cursor: col-resize;
+    touch-action: none;
+}
+
+.edge:hover,
+.edge:focus-visible {
+    background-color: var(--color-primary);
+}
+
+.chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2xs);
+    padding: 0 var(--space-sm) var(--space-xs);
+}
+
+[data-over] {
+    outline: var(--focus-width) dashed var(--color-primary);
+    outline-offset: calc(-1 * var(--focus-width));
+}
+
+.editorTab {
+    position: absolute;
+    inset: 0;
+    overflow: auto;
+    container: editor / inline-size;
+}
+
+.editorTitle {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2xs) var(--space-lg);
+}
+
+.fields {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-sm);
+    align-items: start;
+}
+
+@container editor (inline-size < 40rem) {
+    .fields {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
 .editor {
-    --stack-space: var(--space-sm);
+    max-inline-size: 60rem;
+    padding: var(--space-lg);
+    --stack-space: var(--space-md);
 }
 
 .kinds {
@@ -458,6 +333,7 @@
 
 .field {
     flex: 1;
+    min-inline-size: 0;
     display: grid;
     gap: var(--space-2xs);
 }
@@ -475,12 +351,6 @@
     color: inherit;
     font: inherit;
     resize: vertical;
-}
-
-.hostRow {
-    display: grid;
-    grid-template-columns: 1fr 6.5rem;
-    gap: var(--space-xs);
 }
 
 .tagField {

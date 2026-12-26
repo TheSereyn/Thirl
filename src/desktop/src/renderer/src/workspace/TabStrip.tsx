@@ -48,9 +48,11 @@ export function TabStrip({ tabs, current, dispatch }: TabStripProps): React.JSX.
     <div ref={strip} className={styles.strip} role="tablist" aria-label="Sessions">
       {tabs.map((tab) => {
         const { id, panes } = tab
-        const { view, title } = currentPane(tab)
+        const { view, title, editing } = currentPane(tab)
         const name = title ?? nameOf(view.address)
-        const label = describeTab({ ...view, address: title ?? view.address }, panes.length)
+        const label = editing
+          ? name
+          : describeTab({ ...view, address: title ?? view.address }, panes.length)
         return (
           <div key={id} className={styles.tab} role="presentation" data-current={id === current}>
             <button
@@ -68,7 +70,9 @@ export function TabStrip({ tabs, current, dispatch }: TabStripProps): React.JSX.
               onClick={() => dispatch({ type: 'select', tab: id })}
               onKeyDown={(event) => onKeyDown(event, id)}
             >
-              <span className={styles.mark} data-progress={progressOf(view)} aria-hidden="true" />
+              {!editing && (
+                <span className={styles.mark} data-progress={progressOf(view)} aria-hidden="true" />
+              )}
               <span className={styles.address}>{name}</span>
               {isNotEncrypted(view) && <span className={styles.notEncrypted}>Not encrypted</span>}
               {panes.length > 1 && <span className={styles.count}>{panes.length}</span>}

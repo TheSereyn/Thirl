@@ -11,7 +11,7 @@ A remote machine or device that Thirl connects to.
 _Avoid_: Server, target; also never the .NET process
 
 **Connection**:
-A saved entry in the library that says how to reach one host over SSH or Telnet, or one serial port.
+A saved entry in the library that says how to reach one host over SSH or Telnet, or one serial port. Its name is optional and need not be unique. Changing or deleting it does not affect how its running sessions work.
 _Avoid_: Profile, host, bookmark, saved session
 
 **Library**:
@@ -19,11 +19,15 @@ All of the user's connections, with their folders, tags and broadcast groups.
 _Avoid_: Connection store, address book
 
 **Folder**:
-A place in the library that holds connections and other folders.
+A place in the library that holds connections and other folders. A connection is in one folder, or at the top level.
 _Avoid_: Group
 
+**Tag**:
+A word that the user puts on connections to find them across folders. A connection can have several, and a tag exists only while a connection uses it.
+_Avoid_: Label, category
+
 **Quick connect**:
-Opening a session from a typed address or a chosen serial port, without saving a connection.
+Opening a session from a typed address or a chosen serial port, without saving a connection. The session can be saved as a connection afterwards.
 
 **Trusted host**:
 A host whose key the user chose to remember. Thirl blocks it when it offers another key.

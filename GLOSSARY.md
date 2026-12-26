@@ -44,7 +44,7 @@ The part of a tab that shows one session.
 _Avoid_: Split, window
 
 **Tab**:
-One or more panes shown together.
+One or more panes shown together, or the editor of one connection.
 
 ### Broadcast
 

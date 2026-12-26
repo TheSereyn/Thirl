@@ -12,6 +12,8 @@
     "dev": "electron-vite dev",
     "build": "npm run typecheck && electron-vite build",
     "postinstall": "install-electron",
+    "prototype": "vite src/renderer --config vite.renderer.config.ts --open /prototype.html",
+    "prototype:build": "node prototype.build.mjs",
     "test": "vitest run",
     "test:app": "playwright test",
     "measure": "dotnet build ../Thirl.Engine -c Release && npm run typecheck && electron-vite build --mode measure && playwright test --config playwright.measure.config.ts",

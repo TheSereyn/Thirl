@@ -62,6 +62,18 @@ export interface PaneState {
   searching: number
   /** Its session ended unexpectedly, and the user has not been here since. */
   hasUnseenEnd: boolean
+  /** PROTOTYPE. The connection that its session belongs to, and what that is called. */
+  connection?: string
+  title?: string
+  /** PROTOTYPE. What to connect to as soon as the pane is there. A new object starts again. */
+  start?: { destination: Destination }
+}
+
+/** PROTOTYPE. */
+export interface Opening {
+  connection?: string
+  title?: string
+  destination: Destination
 }
 
 export interface Closing {
@@ -78,6 +90,10 @@ export interface Message {
 
 export type WorkspaceAction =
   | { type: 'open' }
+  /** PROTOTYPE. Opens connections in tabs, or one of them in a pane. A pane without a session is used first. */
+  | { type: 'openConnections'; items: Opening[]; where: 'tab' | Direction; pane?: string }
+  /** PROTOTYPE. */
+  | { type: 'link'; pane?: string; connection: string; title: string }
   | { type: 'select'; tab: string }
   /** Goes to the next tab, or to the one before. The first follows the last. */
   | { type: 'step'; by: 1 | -1 }
@@ -162,6 +178,40 @@ function change(last: Workspace, action: WorkspaceAction): Workspace {
       const tab = newTab(last.count + 1)
       return goTo({ ...last, tabs: [...last.tabs, tab], count: last.count + 1 }, tab.id)
     }
+    case 'openConnections': {
+      const { items, where } = action
+      const tab = action.pane ? tabWith(last, action.pane)! : tabInUse(last)
+      const free = paneIn(tab, action.pane ?? tab.current)
+      const isFree = !free.view.status && !free.start
+      let next = last
+      let first: string | undefined
+      items.forEach(({ connection, title, destination }, index) => {
+        let pane: string
+        if (index === 0 && isFree) {
+          pane = free.id
+          next = enter(next, pane)
+        } else if (where === 'tab') {
+          const tab = newTab(next.count + 1)
+          next = { ...next, tabs: [...next.tabs, tab], count: next.count + 1 }
+          pane = tab.current
+        } else {
+          next = split(next, tab.current, where)
+          pane = tabInUse(next).current
+        }
+        first ??= pane
+        next = changePane(next, pane, { connection, title, start: { destination } })
+      })
+      return first ? goTo(next, tabWith(next, first)!.id) : last
+    }
+    case 'link':
+      return changeTabs(last, (tab) => ({
+        ...tab,
+        panes: tab.panes.map((pane) =>
+          (action.pane ? pane.id === action.pane : pane.connection === action.connection)
+            ? { ...pane, connection: action.connection, title: action.title }
+            : pane
+        )
+      }))
     case 'select':
       return goTo(last, action.tab)
     case 'step': {

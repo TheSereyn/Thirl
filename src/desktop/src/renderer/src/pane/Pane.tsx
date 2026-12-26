@@ -1,4 +1,12 @@
-import { memo, useCallback, useRef, type CSSProperties } from 'react'
+import {
+  memo,
+  useCallback,
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  type CSSProperties
+} from 'react'
 import type { EngineStatus } from '../../../shared/engineStatus'
 import { ChangedKeyPrompt } from '../session/ChangedKeyPrompt'
 import { ControlLineButtons } from '../session/ControlLineButtons'
@@ -25,7 +33,8 @@ import { isBreakKey } from '../terminal/keys'
 import { TerminalView } from '../terminal/TerminalView'
 import type { Place } from '../workspace/layout'
 import { insetOf } from '../workspace/place'
-import type { WorkspaceAction } from '../workspace/workspace'
+import { PaneExtras } from '../prototype/extras'
+import type { PaneState, WorkspaceAction } from '../workspace/workspace'
 import { ClosePrompt } from './ClosePrompt'
 import styles from './Pane.module.css'
 import { PaneActions } from './PaneActions'
@@ -36,6 +45,8 @@ interface PaneProps {
   /** The id of its tab. */
   tab: string
   view: SessionView
+  start?: PaneState['start']
+  connection?: string
   /** Where it is in its tab. */
   place: Place
   /** Its tab has other panes. */
@@ -78,6 +89,12 @@ export const Pane = memo(function Pane(props: PaneProps): React.JSX.Element {
     if (!turn) dispatch({ type: 'enter', pane: id })
   }
   const { attach, open, answerHostKey, answerPassword, end } = session
+  const { start, connection } = props
+  const extras = useContext(PaneExtras)
+  const begin = useEffectEvent((destination: SessionView) => open(destination))
+  useEffect(() => {
+    if (start) begin(start.destination)
+  }, [start])
 
   const live = status && status.state !== 'ended'
   const connected = status?.state === 'connected'
@@ -146,6 +163,9 @@ export const Pane = memo(function Pane(props: PaneProps): React.JSX.Element {
                     lines={status.controlLines}
                     onSwitch={session.setControlLine}
                   />
+                )}
+                {connected && !connection && (
+                  <button onClick={() => extras.onSave(id, view)}>Save connection</button>
                 )}
                 {!reconnecting && (
                   <button onClick={end}>{connected ? 'End session' : 'Cancel'}</button>
@@ -228,7 +248,16 @@ export const Pane = memo(function Pane(props: PaneProps): React.JSX.Element {
                 onCancel={session.backToAddress}
               />
             )}
-            {!live && !isOver && !noUsername && (
+            {!live && !isOver && !noUsername && extras.StartPage && !start && (
+              <extras.StartPage
+                pane={id}
+                engine={engine}
+                view={view}
+                problem={problem}
+                onConnect={open}
+              />
+            )}
+            {!live && !isOver && !noUsername && !(extras.StartPage && !start) && (
               <NewSession
                 engine={engine}
                 destination={view}

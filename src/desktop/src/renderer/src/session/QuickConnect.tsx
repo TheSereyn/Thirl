@@ -1,4 +1,5 @@
-import { useCallback, useId, useRef, useState } from 'react'
+import { useCallback, useContext, useId, useRef, useState } from 'react'
+import { PaneExtras } from '../prototype/extras'
 import { defaultLine, type Destination, type SessionKind } from '../../../shared/session'
 import { PrimaryButton } from '../controls/PrimaryButton'
 import { usePaneFocus } from '../pane/paneFocus'
@@ -37,6 +38,8 @@ export function QuickConnect(props: QuickConnectProps): React.JSX.Element {
     field.current = element
   }, [])
   const problemId = useId()
+  const { useSuggestions } = useContext(PaneExtras)
+  const suggestions = useSuggestions(address)
 
   // On the first view, and whenever there is something to correct or connect again.
   usePaneFocus(field, problem, autoFocus)
@@ -84,9 +87,11 @@ export function QuickConnect(props: QuickConnectProps): React.JSX.Element {
           autoComplete="off"
           spellCheck={false}
           onChange={(event) => setAddress(event.target.value)}
+          {...suggestions.field}
         />
       )}
       <PrimaryButton disabled={!ready}>Connect</PrimaryButton>
+      {kind !== 'serial' && suggestions.list}
       {kind === 'serial' && <LineFields line={line} onChange={setLine} />}
       {problem && (
         <p id={problemId} className={styles.problem} role="alert">

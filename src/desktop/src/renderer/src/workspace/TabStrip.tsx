@@ -48,9 +48,9 @@ export function TabStrip({ tabs, current, dispatch }: TabStripProps): React.JSX.
     <div ref={strip} className={styles.strip} role="tablist" aria-label="Sessions">
       {tabs.map((tab) => {
         const { id, panes } = tab
-        const { view } = currentPane(tab)
-        const name = nameOf(view.address)
-        const label = describeTab(view, panes.length)
+        const { view, title } = currentPane(tab)
+        const name = title ?? nameOf(view.address)
+        const label = describeTab({ ...view, address: title ?? view.address }, panes.length)
         return (
           <div key={id} className={styles.tab} role="presentation" data-current={id === current}>
             <button

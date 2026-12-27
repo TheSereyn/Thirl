@@ -1,5 +1,7 @@
 import { PrimaryButton } from '../controls/PrimaryButton'
-import { useRef } from 'react'
+import { useContext, useRef } from 'react'
+import { PaneExtras } from '../prototype/extras'
+import { asksForPassword, isSaved } from '../prototype/vault'
 import { Prompt } from './Prompt'
 
 interface PasswordPromptProps {
@@ -15,6 +17,9 @@ interface PasswordPromptProps {
 export function PasswordPrompt(props: PasswordPromptProps): React.JSX.Element {
   const { address, again, afterDrop, onAnswer, onCancel } = props
   const field = useRef<HTMLInputElement>(null)
+  const save = useRef<HTMLInputElement>(null)
+  const { vault, onUnlock, onSavePassword } = useContext(PaneExtras)
+  const hasSaved = isSaved(address) && vault === 'closed'
 
   const submit = (): void => {
     if (!field.current) return
@@ -22,6 +27,7 @@ export function PasswordPrompt(props: PasswordPromptProps): React.JSX.Element {
     const password = field.current.value
     field.current.value = ''
     onAnswer(password)
+    if (save.current?.checked) onSavePassword?.(address)
   }
 
   return (
@@ -42,10 +48,24 @@ export function PasswordPrompt(props: PasswordPromptProps): React.JSX.Element {
       onCancel={onCancel}
     >
       {again && <p role="alert">The host did not accept that password. Try again.</p>}
+      {hasSaved && (
+        <div className="cluster">
+          <p>The vault has a password for this connection.</p>
+          <button type="button" onClick={onUnlock}>
+            Unlock vault
+          </button>
+        </div>
+      )}
       <label className="stack">
         <span>Password for {address}</span>
         <input ref={field} type="password" autoComplete="off" />
       </label>
+      {(asksForPassword(address) || (isSaved(address) && vault === 'none')) && (
+        <label className="cluster">
+          <input ref={save} type="checkbox" />
+          Save password
+        </label>
+      )}
     </Prompt>
   )
 }

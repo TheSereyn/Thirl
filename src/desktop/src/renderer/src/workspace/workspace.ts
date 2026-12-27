@@ -109,6 +109,8 @@ export type WorkspaceAction =
   | { type: 'edit'; draft: Connection; pane?: string }
   | { type: 'edited'; tab: string; isChanged: boolean }
   | { type: 'endEdit'; tab: string }
+  /** PROTOTYPE. Closes every tab with a session, also one that ended. Editors stay. */
+  | { type: 'endSessions' }
   /** PROTOTYPE. */
   | { type: 'link'; pane?: string; connection: string; title: string }
   | { type: 'select'; tab: string }
@@ -252,6 +254,10 @@ function change(last: Workspace, action: WorkspaceAction): Workspace {
       const next = dropTab(last, tab)
       return next.tabs.some(({ id }) => id === from) ? goTo(next, from) : next
     }
+    case 'endSessions':
+      return last.tabs
+        .filter(({ panes }) => !panes.some(({ editing }) => editing))
+        .reduce(dropTab, last)
     case 'link':
       return changeTabs(last, (tab) => ({
         ...tab,

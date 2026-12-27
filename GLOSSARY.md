@@ -74,7 +74,7 @@ _Avoid_: Credential, login, and stored password
 The password that unlocks the vault. It cannot be recovered.
 
 **Launch screen**:
-The password screen shown each time Thirl starts. It offers to unlock the vault, create a new one, or continue without it.
+The screen shown on startup, unless the user turned it off. Without a vault, it shows on the first run only. It offers to unlock the vault, create a new one, restore a backup, or continue without the vault.
 
 **Lock screen**:
 The password screen that hides every session while Thirl is locked. It offers to unlock the vault or continue without it, but not to create one.
@@ -88,6 +88,16 @@ Leaving a password screen without unlocking. From the lock screen it ends every 
 **Backup**:
 One encrypted file that holds the library and the vault, protected by the master password, or by a password chosen for the file when there is no vault.
 _Avoid_: Export, vault copy
+
+### Starting
+
+**First run**:
+The first time Thirl runs after a fresh install. It happens once. A startup that finds files from an earlier version or install is not a first run.
+_Avoid_: First start, first launch
+
+**Startup**:
+Every time the user starts Thirl, including the first run.
+_Avoid_: Run, launch
 
 ### Inside the app
 

@@ -80,10 +80,10 @@ The screen shown on startup, unless the user turned it off. Without a vault, it 
 The password screen that hides every session while Thirl is locked. It offers to unlock the vault or continue without it, but not to create one.
 
 **Locked**:
-The state in which the vault is closed and the lock screen hides every session. The sessions keep running and are shown again after unlocking.
+The state in which the vault is closed and the lock screen hides every session. The sessions keep running and are shown again after unlocking. Only an unlocked vault can be locked.
 
 **Continue without the vault**:
-Leaving a password screen without unlocking. From the lock screen it ends every running session, after the user confirms. Saved secrets stay unavailable until the vault is unlocked.
+Leaving a password screen without unlocking. From the lock screen it ends every session and closes their tabs, after the user confirms. Saved secrets stay unavailable until the vault is unlocked.
 
 **Backup**:
 One encrypted file that holds the library and the vault, protected by the master password, or by a password chosen for the file when there is no vault.

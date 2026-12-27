@@ -66,6 +66,10 @@ _Avoid_: Named group, saved group, folder
 The encrypted store of the user's saved secrets: passwords, private keys and key passphrases. It does not hold the library. Creating one is optional until the user saves a secret.
 _Avoid_: Keychain, credential store
 
+**Saved password**:
+A named password in the vault that one or more connections use to sign in. It holds no username, and goes only to the hosts that the user allowed for it.
+_Avoid_: Credential, login, and stored password
+
 **Master password**:
 The password that unlocks the vault. It cannot be recovered.
 

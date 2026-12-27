@@ -74,7 +74,7 @@ _Avoid_: Credential, login, and stored password
 The password that unlocks the vault. It cannot be recovered.
 
 **Launch screen**:
-The password screen shown each time Thirl starts. It offers to unlock the vault, create a new one, or continue without it.
+The password screen shown when Thirl starts, unless the user turned it off. It offers to unlock the vault, create a new one, restore a backup, or continue without the vault.
 
 **Lock screen**:
 The password screen that hides every session while Thirl is locked. It offers to unlock the vault or continue without it, but not to create one.

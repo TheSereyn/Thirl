@@ -8,6 +8,7 @@ When a session drops, it signs in again with the password that worked, so that a
 - **Offered once for each drop,** and only to a host with the key that was accepted for the session. If the connection fails before the host answers, it is forgotten and the next attempt asks the user. Repeated tries with an old password can lock an account.
 - **Answers to a host's own questions are not kept,** because they are often one-time codes. A host that asks for the password that way asks again after a drop.
 - **Reading the engine from outside:** on Linux the engine marks itself as not dumpable, which stops core dumps and other programs of the user. Windows has no such mark. On both, a packaged Thirl starts it with .NET's diagnostics and crash dumps switched off, through environment variables, because .NET has no other switch for them.
+- **Only typed passwords:** a session that signed in with a saved password takes it from the vault again after a drop, and keeps no copy here ([ADR 0007](0007-saved-passwords-are-tied-to-hosts.md)).
 
 ## Limits
 

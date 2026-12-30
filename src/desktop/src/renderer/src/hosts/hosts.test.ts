@@ -118,10 +118,14 @@ test('hosts that cannot be opened are not called damaged', async () => {
   await panel(page).getByRole('alert').getByText('could not open your saved hosts').waitFor()
 })
 
-test('a pane whose session did not open is used for the next host', async () => {
+test('a session that waits for a username keeps its tab when another host opens', async () => {
   const page = await openReady((fake) => {
     fake.hosts = ['switch-1', 'switch-2'].map((address) => ({
-      ...{ id: address, name: '', kind: 'ssh', address, notes: '' }
+      id: address,
+      name: '',
+      kind: 'ssh',
+      address,
+      notes: ''
     }))
     fake.refusal = 1007
   })
@@ -130,14 +134,18 @@ test('a pane whose session did not open is used for the next host', async () => 
 
   await savedHost(page, 'switch-2').click()
 
-  await expect.poll(() => tabs(page)).toEqual(['switch-2, needs you'])
+  await expect.poll(() => tabs(page)).toEqual(['switch-1, needs you', 'switch-2, needs you'])
 })
 
-/** Opens the interface with saved hosts of these names, at name.example.com over Telnet. */
+/** Opens the interface with the saved hosts alpha and beta, both over Telnet. */
 function openWithHosts(): Promise<Page> {
   return openReady((fake) => {
     fake.hosts = ['alpha', 'beta'].map((name) => ({
-      ...{ id: name, name, kind: 'telnet', address: `${name}.example.com`, notes: '' }
+      id: name,
+      name,
+      kind: 'telnet',
+      address: `${name}.example.com`,
+      notes: ''
     }))
   })
 }
@@ -189,6 +197,22 @@ test('a saved host whose session has ended opens a new one', async () => {
 
   await expect.poll(async () => (await calls(page, 'open')).length).toBe(2)
   await expect.poll(() => listed(page, 'Open sessions')).toHaveLength(2)
+})
+
+test('a host that could not be reached is tried again in the same tab', async () => {
+  const page = await openWithHosts()
+  await savedHost(page, 'alpha').click()
+  await change(page, { state: 'ended', reason: 'nameNotFound', signInMethods: [] })
+  await expect.poll(() => tabs(page)).toEqual(['alpha, ended, not encrypted'])
+
+  // From the list, and from the address that is still there.
+  await savedHost(page, 'alpha').click()
+  await expect.poll(async () => (await calls(page, 'open')).length).toBe(2)
+  await change(page, { state: 'ended', reason: 'nameNotFound', signInMethods: [] })
+  await page.getByRole('button', { name: 'Connect', exact: true }).click()
+  await expect.poll(async () => (await calls(page, 'open')).length).toBe(3)
+
+  await expect.poll(() => tabs(page)).toEqual(['alpha, connecting, not encrypted'])
 })
 
 test('the menu of a saved host opens another session, with the mouse', async () => {

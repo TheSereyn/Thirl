@@ -6,8 +6,9 @@ import {
   isReconnecting,
   progressOf,
   showsTerminal,
+  type Progress,
   type SessionView,
-  type Target
+  type LinkedDestination
 } from '../session/sessionView'
 import {
   announceDrop,
@@ -62,7 +63,7 @@ export interface PaneState {
   id: string
   view: SessionView
   /** Its pane is about to open a session with this by itself. */
-  connectTo?: Target
+  connectTo?: LinkedDestination
   /** Not 0 while the user searches its output. Goes up when they ask for that again. */
   searching: number
   /** Its session ended unexpectedly, and the user has not been here since. */
@@ -85,7 +86,7 @@ export type WorkspaceAction =
   | { type: 'open' }
   /**
    * Goes to the open session of a saved host. Without one, or when the user wants another, it opens a session, in the
-   * current pane when that has none, or else in a new tab.
+   * current pane when that has none that is open, or else in a new tab.
    */
   | { type: 'connect'; host: SavedHost; another?: boolean }
   /** Goes to a pane, also in another tab. */
@@ -238,21 +239,30 @@ export function sessionsOf(workspace: Workspace): PaneState[] {
   return panesInOrder(workspace).filter(({ view }) => view.status !== undefined || isOpen(view))
 }
 
-/** The open sessions of a saved host. */
-export function sessionsWith(sessions: PaneState[], host: string): PaneState[] {
-  return sessions.filter(({ view }) => view.host?.id === host && isOpen(view))
+/** How the first open session of each saved host is doing, for those that have one. */
+export function progressByHost(sessions: PaneState[]): Map<string, Progress> {
+  const progress = new Map<string, Progress>()
+  for (const { view } of sessions) {
+    if (view.host && isOpen(view) && !progress.has(view.host.id)) {
+      progress.set(view.host.id, progressOf(view))
+    }
+  }
+  return progress
 }
 
 function connect(last: Workspace, host: SavedHost, another: boolean): Workspace {
   const panes = panesInOrder(last)
   const open =
     panes.find(({ connectTo }) => connectTo?.host?.id === host.id) ??
-    sessionsWith(panes, host.id)[0]
+    panes.find(({ view }) => view.host?.id === host.id && isOpen(view))
   if (open && !another) return goToPane(last, open.id)
-  const target: Target = { ...destinationOf(host), host: { id: host.id, name: host.name } }
+  const target: LinkedDestination = {
+    ...destinationOf(host),
+    host: { id: host.id, name: host.name }
+  }
   const pane = currentPane(tabInUse(last))
   // Output that is still there is worth keeping.
-  if (!pane.view.status && !pane.view.hasOutput && !pane.connectTo) {
+  if (!isOpen(pane.view) && !pane.view.hasOutput && !pane.connectTo) {
     return goTo(changePane(last, pane.id, { connectTo: target }), last.current)
   }
   const next = change(last, { type: 'open' })
@@ -456,19 +466,20 @@ function describeCurrent(before: SessionView, view: SessionView): string | undef
 
 /** What matters now about any other session: it dropped, connected again or ended, or it needs the user. */
 function findNews(before: SessionView, view: SessionView): PaneNews | undefined {
-  const { address, status, hadShell } = view
+  const { status, hadShell } = view
+  const name = nameOf(view)
   if (status?.state === 'waitingToReconnect') {
     // Once for each drop, and not at every attempt.
     return isConnected(before)
-      ? { kind: 'dropped', text: announceDrop(address, status.reason) }
+      ? { kind: 'dropped', text: announceDrop(name, status.reason) }
       : undefined
   }
   if (status?.state === 'connected' && hadShell) {
-    return { kind: 'connectedAgain', text: `Connected to ${address} again.` }
+    return { kind: 'connectedAgain', text: `Connected to ${name} again.` }
   }
   if (status?.state === 'ended') return { kind: 'ended', text: describeEnd(view, status) }
   return progressOf(view) === 'needsUser'
-    ? { kind: 'needsUser', text: `${nameOf(view)} needs you.` }
+    ? { kind: 'needsUser', text: `${name} needs you.` }
     : undefined
 }
 

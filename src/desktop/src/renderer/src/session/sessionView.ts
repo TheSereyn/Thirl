@@ -30,14 +30,14 @@ export function openFailureOf(code: number): OpenFailure {
   }
 }
 
-/** What the user wants a session with. */
-export interface Target extends Destination {
-  /** The saved host that it is for, with the name that it had when the user opened it. */
+/** Where to connect to, with the saved host that it came from. */
+export interface LinkedDestination extends Destination {
+  /** With the name that it had when the user opened it. */
   host?: { id: string; name: string }
 }
 
 /** What the interface shows about the session with the last destination that the user connected to. */
-export interface SessionView extends Target {
+export interface SessionView extends LinkedDestination {
   /** Where the session with it is, or how it ended. */
   status?: SessionStatus
   /** Counts the changes of status, to tell a question from the same one asked again. */

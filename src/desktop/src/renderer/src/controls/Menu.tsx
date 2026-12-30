@@ -6,11 +6,17 @@ export interface MenuItem {
   onSelect: () => void
 }
 
+/** A place in the window, in pixels. */
+export interface Corner {
+  x: number
+  y: number
+}
+
 interface MenuProps {
   label: string
   items: MenuItem[]
-  /** The corner to open at, in the window. */
-  at: { x: number; y: number }
+  /** Where its top left corner goes. */
+  at: Corner
   onClose: () => void
 }
 

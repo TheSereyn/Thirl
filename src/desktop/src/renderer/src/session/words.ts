@@ -14,7 +14,7 @@ import {
   progressOf,
   type Progress,
   type SessionView,
-  type Target
+  type LinkedDestination
 } from './sessionView'
 
 /** The words for what the engine and the session report. */
@@ -103,7 +103,7 @@ export function describeAttention(counts: { reconnecting: number; needing: numbe
 }
 
 /** What a session is called. Only what the user typed, because a host may not rename it. */
-export function nameOf({ host, address }: Target): string {
+export function nameOf({ host, address }: LinkedDestination): string {
   return host?.name || address || 'New tab'
 }
 

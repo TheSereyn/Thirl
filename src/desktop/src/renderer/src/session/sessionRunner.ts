@@ -6,7 +6,12 @@ import type {
 } from '../../../shared/session'
 import type { Screen } from '../terminal/screen'
 import { sessionChanges } from './sessionChanges'
-import { destinationOf, openFailureOf, type SessionView, type Target } from './sessionView'
+import {
+  destinationOf,
+  openFailureOf,
+  type SessionView,
+  type LinkedDestination
+} from './sessionView'
 
 /** The most input to send at once, in bytes. */
 const maxWrite = 256 * 1024
@@ -30,7 +35,7 @@ export class SessionRunner {
   readonly #screen: Screen
   readonly #onView: (view: SessionView) => void
   readonly #onPaste: (progress: PasteProgress | undefined) => void
-  #target: Target = { kind: 'ssh', address: '' }
+  #destination: LinkedDestination = { kind: 'ssh', address: '' }
   #step = 0
   /** Set from the first shell until the terminal is cleared. */
   #hasOutput = false
@@ -51,47 +56,51 @@ export class SessionRunner {
   }
 
   /** Opens a session in an empty terminal. */
-  async open(target: Target): Promise<void> {
-    await this.#open(target, true)
+  async open(destination: LinkedDestination): Promise<void> {
+    await this.#open(destination, true)
   }
 
   /** Opens a new session with the last destination, below what the last one printed. */
   async reconnect(): Promise<void> {
-    await this.#open(this.#target, false)
+    await this.#open(this.#destination, false)
   }
 
-  async #open(wanted: Target, clear: boolean): Promise<void> {
+  async #open(wanted: LinkedDestination, clear: boolean): Promise<void> {
     if (this.#opening || (this.#current && !this.#current.ended)) return
-    const target = { ...wanted, address: wanted.address.trim() }
+    const destination = { ...wanted, address: wanted.address.trim() }
     // The last session can still be drawing its output.
     if (this.#current) this.#release(this.#current)
     this.#opening = true
     this.#endOnceOpen = false
-    this.#target = target
+    this.#destination = destination
     if (clear) {
       this.#screen.clear()
       this.#hasOutput = false
     }
     this.#show({ state: 'connecting' })
 
-    const result = await sessionChanges.open(destinationOf(target), this.#screen.size, (id) => {
-      const session: Current = {
-        id,
-        ended: false,
-        hadShell: false,
-        printing: 0,
-        printed: Promise.resolve()
+    const result = await sessionChanges.open(
+      destinationOf(destination),
+      this.#screen.size,
+      (id) => {
+        const session: Current = {
+          id,
+          ended: false,
+          hadShell: false,
+          printing: 0,
+          printed: Promise.resolve()
+        }
+        this.#current = session
+        return {
+          onStatus: (status) => this.#onStatus(session, status),
+          onPaste: this.#onPaste
+        }
       }
-      this.#current = session
-      return {
-        onStatus: (status) => this.#onStatus(session, status),
-        onPaste: this.#onPaste
-      }
-    })
+    )
     this.#opening = false
     if (!result.ok) {
       const openFailure = openFailureOf(result.code)
-      this.#onView({ ...target, openFailure, hasOutput: this.#hasOutput, step: ++this.#step })
+      this.#onView({ ...destination, openFailure, hasOutput: this.#hasOutput, step: ++this.#step })
       return
     }
     if (this.#endOnceOpen) await this.end()
@@ -99,8 +108,8 @@ export class SessionRunner {
 
   /** Opens the last address again, for a user that it did not name. */
   async openAs(username: string): Promise<void> {
-    const address = `${username.trim()}@${this.#target.address}`
-    await this.open({ ...this.#target, address })
+    const address = `${username.trim()}@${this.#destination.address}`
+    await this.open({ ...this.#destination, address })
   }
 
   async answerHostKey(answer: HostKeyAnswer): Promise<void> {
@@ -132,9 +141,9 @@ export class SessionRunner {
 
   /** Changes the wait after each pasted line, for this session and when it is opened again. */
   async setPasteWait(pasteWaitMilliseconds: number): Promise<void> {
-    const { line } = this.#target
+    const { line } = this.#destination
     if (!line || !this.#current) return
-    this.#target = { ...this.#target, line: { ...line, pasteWaitMilliseconds } }
+    this.#destination = { ...this.#destination, line: { ...line, pasteWaitMilliseconds } }
     await window.api.sessions.setPasteWait(this.#current.id, pasteWaitMilliseconds)
   }
 
@@ -186,7 +195,7 @@ export class SessionRunner {
   #startTyping(session: Current): void {
     // Both are refused only when the shell has just ended, and then the engine reports that.
     const { write, paste, resize } = window.api.sessions
-    const isSerial = this.#target.kind === 'serial'
+    const isSerial = this.#destination.kind === 'serial'
     const stopInput = this.#screen.onInput((input, isPaste) => {
       const isPaced = isSerial && isPaste
       const send = isPaced ? paste : write
@@ -243,7 +252,7 @@ export class SessionRunner {
 
   #show(status: SessionStatus, hadShell = false): void {
     this.#onView({
-      ...this.#target,
+      ...this.#destination,
       status,
       hadShell,
       hasOutput: this.#hasOutput,

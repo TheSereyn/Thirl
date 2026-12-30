@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useEffectEvent, useRef, type CSSProperties } from 'react'
 import type { EngineStatus } from '../../../shared/engineStatus'
+import type { Destination } from '../../../shared/session'
 import { ChangedKeyPrompt } from '../session/ChangedKeyPrompt'
 import { ControlLineButtons } from '../session/ControlLineButtons'
 import { EndedNotice } from '../session/EndedNotice'
@@ -17,7 +18,7 @@ import {
   isReconnecting,
   showsTerminal,
   type SessionView,
-  type Target
+  type LinkedDestination
 } from '../session/sessionView'
 import { UsernamePrompt } from '../session/UsernamePrompt'
 import { useSession } from '../session/useSession'
@@ -38,7 +39,7 @@ interface PaneProps {
   tab: string
   view: SessionView
   /** What to open a session with, without waiting for the user. */
-  connectTo?: Target
+  connectTo?: LinkedDestination
   /** Where it is in its tab. */
   place: Place
   /** Its tab has other panes. */
@@ -93,6 +94,12 @@ export const Pane = memo(function Pane(props: PaneProps): React.JSX.Element {
     if (!turn) dispatch({ type: 'enter', pane: id })
   }
   const { attach, open, answerHostKey, answerPassword, end } = session
+
+  // The address that is still the one of the saved host stays its session.
+  const connectTyped = (typed: Destination): void => {
+    const isSame = typed.kind === view.kind && typed.address.trim() === address
+    open({ ...typed, host: isSame ? view.host : undefined })
+  }
 
   const connect = useEffectEvent(open)
   useEffect(() => {
@@ -183,7 +190,7 @@ export const Pane = memo(function Pane(props: PaneProps): React.JSX.Element {
                   ready={engine.state === 'running'}
                   destination={view}
                   autoFocus={false}
-                  onConnect={open}
+                  onConnect={connectTyped}
                 />
               </>
             ) : (
@@ -257,7 +264,7 @@ export const Pane = memo(function Pane(props: PaneProps): React.JSX.Element {
                 destination={view}
                 help={help}
                 problem={problem}
-                onConnect={open}
+                onConnect={connectTyped}
               />
             )}
             {status?.state === 'awaitingHostKey' && (

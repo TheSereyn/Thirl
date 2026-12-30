@@ -1,11 +1,10 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import type { SavedHost } from '../../../shared/hosts'
-import { Menu } from '../controls/Menu'
-import { ProgressMark } from '../session/ProgressMark'
-import { progressOf } from '../session/sessionView'
-import { describeProgress, kindNames, nameOf } from '../session/words'
-import { sessionsWith, type PaneState, type WorkspaceAction } from '../workspace/workspace'
+import { Menu, type Corner } from '../controls/Menu'
+import { progressByHost, type PaneState, type WorkspaceAction } from '../workspace/workspace'
 import styles from './HostPanel.module.css'
+import { HostRow } from './HostRow'
+import { SessionRow } from './SessionRow'
 import type { HostsProblem, HostsState } from './useHosts'
 import { useRows } from './useRows'
 import { titleOf } from './words'
@@ -36,12 +35,14 @@ export function HostPanel(props: HostPanelProps): React.JSX.Element {
   const { state, sessions, current, ready, takesFocus, dispatch, onAdd } = props
   const { hosts, problem } = state
   const panel = useRef<HTMLElement>(null)
-  const [menu, setMenu] = useState<{ host: SavedHost; at: { x: number; y: number } }>()
+  const [menu, setMenu] = useState<{ host: SavedHost; at: Corner }>()
   const id = useId()
-  const { row, onKeyDown } = useRows([
+  const { stop, onReach, onKeyDown } = useRows([
     ...sessions.map((session) => session.id),
     ...(hosts ?? []).map((host) => host.id)
   ])
+
+  const progress = progressByHost(sessions)
 
   useLayoutEffect(() => {
     if (!takesFocus) return
@@ -71,22 +72,16 @@ export function HostPanel(props: HostPanelProps): React.JSX.Element {
               Open sessions
             </h3>
             <ul className={styles.list} aria-labelledby={`${id}-open`}>
-              {sessions.map(({ id, view }) => (
-                <li key={id} className={styles.item}>
-                  <button
-                    {...row(id)}
-                    className={styles.row}
-                    title={view.address}
-                    aria-current={id === current}
-                    onClick={() => dispatch({ type: 'show', pane: id })}
-                  >
-                    <span className={styles.name}>
-                      <ProgressMark progress={progressOf(view)} />
-                      <span className={styles.text}>{nameOf(view)}</span>
-                    </span>
-                    <span className={styles.details}>{describeProgress(view)}</span>
-                  </button>
-                </li>
+              {sessions.map((session) => (
+                <SessionRow
+                  key={session.id}
+                  id={session.id}
+                  view={session.view}
+                  isCurrent={session.id === current}
+                  isStop={session.id === stop}
+                  onReach={onReach}
+                  dispatch={dispatch}
+                />
               ))}
             </ul>
             <h3 id={`${id}-saved`} className={styles.section}>
@@ -100,61 +95,22 @@ export function HostPanel(props: HostPanelProps): React.JSX.Element {
         )}
         {hosts && hosts.length > 0 && (
           <ul className={styles.list} aria-label="Saved hosts">
-            {hosts.map((host) => {
-              const [open] = sessionsWith(sessions, host.id)
-              return (
-                <li
-                  key={host.id}
-                  className={styles.item}
-                  // From the keyboard as well, with Shift+F10 or the menu key.
-                  onContextMenu={(event) => {
-                    event.preventDefault()
-                    const { left, bottom } = event.currentTarget.getBoundingClientRect()
-                    const isMouse = event.button === 2
-                    const { clientX, clientY } = event
-                    setMenu({
-                      host,
-                      at: isMouse ? { x: clientX, y: clientY } : { x: left, y: bottom }
-                    })
-                  }}
-                >
-                  <button
-                    {...row(host.id)}
-                    className={styles.row}
-                    title={host.address}
-                    disabled={!ready}
-                    onClick={() => dispatch({ type: 'connect', host })}
-                  >
-                    <span className={styles.name}>
-                      {open && <ProgressMark progress={progressOf(open.view)} />}
-                      <span className={styles.text}>{titleOf(host)}</span>
-                    </span>
-                    <span className={styles.details}>
-                      {kindNames[host.kind]}
-                      {host.name && ` · ${host.address}`}
-                      {open && <span className="visually-hidden">, open</span>}
-                    </span>
-                  </button>
-                  <button
-                    className={styles.more}
-                    tabIndex={row(host.id).tabIndex}
-                    aria-label={`Actions for ${titleOf(host)}`}
-                    aria-haspopup="menu"
-                    title="Actions"
-                    onClick={(event) => {
-                      const { left, bottom } = event.currentTarget.getBoundingClientRect()
-                      setMenu({ host, at: { x: left, y: bottom } })
-                    }}
-                  >
-                    ⋯
-                  </button>
-                </li>
-              )
-            })}
+            {hosts.map((host) => (
+              <HostRow
+                key={host.id}
+                host={host}
+                progress={progress.get(host.id)}
+                ready={ready}
+                isStop={host.id === stop}
+                onReach={onReach}
+                onMenu={setMenu}
+                dispatch={dispatch}
+              />
+            ))}
           </ul>
         )}
       </div>
-      {menu && (
+      {menu && ready && (
         <Menu
           label={`Actions for ${titleOf(menu.host)}`}
           at={menu.at}

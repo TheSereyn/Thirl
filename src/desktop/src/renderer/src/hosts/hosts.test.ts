@@ -82,7 +82,8 @@ test('a click opens a new tab when the current one has a session', async () => {
 })
 
 test('an address that cannot be right stays in the form, with the reason', async () => {
-  const page = await openReady((fake) => (fake.hostRefusal = 1005))
+  const page = await openReady()
+  await page.evaluate(() => (window.fake.hostRefusal = 1005))
   await page.getByRole('button', { name: 'Add host' }).click()
   await page.keyboard.type('switch-1:99999')
   await page.keyboard.press('Enter')
@@ -95,9 +96,9 @@ test('an address that cannot be right stays in the form, with the reason', async
   await page.getByRole('alert').getByText('could not save the host').waitFor()
 })
 
-test('a list that cannot be read says so, until the next host is saved', async () => {
-  const page = await openReady((fake) => (fake.areHostsUnreadable = true))
-  await panel(page).getByRole('alert').getByText('could not read your saved hosts').waitFor()
+test('a damaged list says so, until the next host is saved', async () => {
+  const page = await openReady((fake) => (fake.areHostsDamaged = true))
+  await panel(page).getByRole('alert').getByText('saved hosts are damaged').waitFor()
 
   await page.getByRole('button', { name: 'Add host' }).click()
   await page.keyboard.type('switch-1')
@@ -105,6 +106,27 @@ test('a list that cannot be read says so, until the next host is saved', async (
 
   await expect.poll(() => listed(page)).toEqual(['switch-1 | SSH'])
   expect(await page.getByRole('alert').count()).toBe(0)
+})
+
+test('hosts that cannot be opened are not called damaged', async () => {
+  const page = await openReady((fake) => (fake.hostRefusal = 1011))
+
+  await panel(page).getByRole('alert').getByText('could not open your saved hosts').waitFor()
+})
+
+test('a pane whose session did not open is used for the next host', async () => {
+  const page = await openReady((fake) => {
+    fake.hosts = ['switch-1', 'switch-2'].map((address) => ({
+      ...{ id: address, name: '', kind: 'ssh', address, notes: '' }
+    }))
+    fake.refusal = 1007
+  })
+  await panel(page).getByRole('button', { name: 'switch-1' }).click()
+  await page.getByRole('dialog', { name: 'Who signs in?' }).getByText('switch-1').first().waitFor()
+
+  await panel(page).getByRole('button', { name: 'switch-2' }).click()
+
+  await expect.poll(() => tabs(page)).toEqual(['switch-2, needs you'])
 })
 
 test('Ctrl+Shift+L hides the hosts and goes back to the session, and then shows them and goes there', async () => {

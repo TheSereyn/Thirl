@@ -21,9 +21,9 @@ export interface Fake {
   refusal: number | undefined
   /** The saved hosts. A new one gets the id host-1, host-2 and so on. */
   hosts: SavedHost[]
-  /** Whether hosts.read() cannot read the file. */
-  areHostsUnreadable: boolean
-  /** Makes every change of the saved hosts fail with this code. */
+  /** Whether the file with them is damaged. */
+  areHostsDamaged: boolean
+  /** Makes every call about saved hosts fail with this code. */
   hostRefusal: number | undefined
   /** The answer to settings.read(). */
   stored: StoredSettings
@@ -82,7 +82,7 @@ export function installFakeApi(): void {
     },
     refusal: undefined,
     hosts: [],
-    areHostsUnreadable: false,
+    areHostsDamaged: false,
     hostRefusal: undefined,
     stored: {
       settings: {
@@ -184,10 +184,10 @@ export function installFakeApi(): void {
       }
     },
     hosts: {
-      read: async () => ({
-        ok: true,
-        value: { hosts: fake.hosts, isUnreadable: fake.areHostsUnreadable }
-      }),
+      read: async () =>
+        fake.hostRefusal === undefined
+          ? { ok: true, value: { hosts: fake.hosts, isDamaged: fake.areHostsDamaged } }
+          : { ok: false, code: fake.hostRefusal },
       add: async (details) => {
         fake.calls.push(['addHost', details])
         return changeHosts((hosts) => [...hosts, { ...details, id: `host-${++added}` }])

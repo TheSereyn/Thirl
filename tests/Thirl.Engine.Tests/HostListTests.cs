@@ -25,7 +25,7 @@ public sealed class HostListTests : IDisposable
         var list = await ReadAsync(cancellationToken);
 
         await Assert.That(list.GetProperty("hosts").GetArrayLength()).IsEqualTo(0);
-        await Assert.That(list.GetProperty("isUnreadable").GetBoolean()).IsFalse();
+        await Assert.That(list.GetProperty("isDamaged").GetBoolean()).IsFalse();
         await Assert.That(File.Exists(HostsFile)).IsFalse();
     }
 
@@ -121,7 +121,7 @@ public sealed class HostListTests : IDisposable
 
         var list = await ReadAsync(cancellationToken);
 
-        await Assert.That(list.GetProperty("isUnreadable").GetBoolean()).IsFalse();
+        await Assert.That(list.GetProperty("isDamaged").GetBoolean()).IsFalse();
         await Assert.That(list.GetProperty("hosts").GetArrayLength()).IsEqualTo(2);
     }
 
@@ -145,7 +145,7 @@ public sealed class HostListTests : IDisposable
 
         var list = await ReadAsync(cancellationToken);
 
-        await Assert.That(list.GetProperty("isUnreadable").GetBoolean()).IsTrue();
+        await Assert.That(list.GetProperty("isDamaged").GetBoolean()).IsTrue();
         await Assert.That(list.GetProperty("hosts").GetArrayLength()).IsEqualTo(0);
         await Assert.That(await File.ReadAllTextAsync(HostsFile, cancellationToken)).IsEqualTo(text);
     }
@@ -164,13 +164,13 @@ public sealed class HostListTests : IDisposable
     }
 
     [Test]
-    public async Task Add_WhenTheFileCannotBeOpened_IsRefused(CancellationToken cancellationToken)
+    public async Task ReadAndAdd_WhenTheFileCannotBeOpened_AreRefused(CancellationToken cancellationToken)
     {
         // A folder in its place, because the tests can run as a user whom no permission stops.
         Directory.CreateDirectory(HostsFile);
         await using var engine = new EngineClient(_dataFolder);
 
-        await Assert.That((await engine.CallAsync("hosts/read", null, cancellationToken)).GetProperty("isUnreadable").GetBoolean()).IsTrue();
+        await Assert.That(await engine.RefusalAsync("hosts/read", new { }, cancellationToken)).IsEqualTo(ErrorCodes.HostsUnavailable);
         await Assert.That(await engine.RefusalAsync("hosts/add", new { name = "", kind = "ssh", address = "switch-1", notes = "" }, cancellationToken)).IsEqualTo(ErrorCodes.HostsUnavailable);
     }
 

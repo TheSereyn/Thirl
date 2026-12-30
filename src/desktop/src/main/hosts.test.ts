@@ -22,7 +22,7 @@ test('passes on the hosts that the engine has, and nothing that it does not know
       { id: 'a', ...ssh, line: null, extra: 1 },
       { id: 'b', ...serial }
     ],
-    isUnreadable: false
+    isDamaged: false
   }))
 
   expect(await hosts.read()).toEqual({
@@ -32,7 +32,7 @@ test('passes on the hosts that the engine has, and nothing that it does not know
         { id: 'a', ...ssh },
         { id: 'b', ...serial }
       ],
-      isUnreadable: false
+      isDamaged: false
     }
   })
 })
@@ -41,9 +41,9 @@ test.each([
   null,
   {},
   { hosts: [{ id: 'a', ...ssh }] },
-  { hosts: [ssh], isUnreadable: false },
-  { hosts: [{ id: 'a', ...ssh, kind: 'rlogin' }], isUnreadable: false },
-  { hosts: [{ id: 'a', ...serial, line: { ...defaultLine, parity: 'mark' } }], isUnreadable: false }
+  { hosts: [ssh], isDamaged: false },
+  { hosts: [{ id: 'a', ...ssh, kind: 'rlogin' }], isDamaged: false },
+  { hosts: [{ id: 'a', ...serial, line: { ...defaultLine, parity: 'mark' } }], isDamaged: false }
 ])('takes no answer like %j', async (answer) => {
   const { hosts } = hostsThatAnswer(() => answer)
 

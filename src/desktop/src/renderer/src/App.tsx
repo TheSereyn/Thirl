@@ -103,9 +103,10 @@ export function App(): React.JSX.Element {
         {hostPanel !== 'hidden' && (
           <HostPanel
             state={hosts}
+            ready={engine.state === 'running'}
             takesFocus={hostPanel === 'askedFor'}
             onAdd={() => setDialog('host')}
-            onOpen={(host) => dispatch({ type: 'connect', destination: host })}
+            onOpen={(destination) => dispatch({ type: 'connect', destination })}
           />
         )}
         <main className={styles.tabs}>

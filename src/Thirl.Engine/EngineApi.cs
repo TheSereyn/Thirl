@@ -203,11 +203,15 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings, Hos
     {
         try
         {
-            return new ReadHostsResponse(Messages.ToInfo(await hosts.ReadAsync(cancellationToken)).Hosts, IsUnreadable: false);
+            return new ReadHostsResponse(Messages.ToInfo(await hosts.ReadAsync(cancellationToken)).Hosts, IsDamaged: false);
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or FormatException)
+        catch (FormatException)
         {
-            return new ReadHostsResponse([], IsUnreadable: true);
+            return new ReadHostsResponse([], IsDamaged: true);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            throw Refuse(ErrorCodes.HostsUnavailable, "The hosts cannot be read.");
         }
     }
 

@@ -3,7 +3,8 @@
     display: flex;
     flex-direction: column;
     inline-size: var(--size-panel);
-    max-inline-size: 50%;
+    /* A small window needs its room for the terminal. */
+    max-inline-size: 28%;
     border-inline-end: var(--border-width) solid var(--color-border);
 }
 

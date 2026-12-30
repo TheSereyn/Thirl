@@ -13,8 +13,8 @@ public sealed record SavedHostInfo(string Id, string Name, SessionKind Kind, str
 public sealed record HostListInfo(IReadOnlyList<SavedHostInfo> Hosts);
 
 /// <param name="Hosts">Every saved host.</param>
-/// <param name="IsUnreadable">There is a file, but it is damaged or cannot be opened. So the list is empty.</param>
-public sealed record ReadHostsResponse(IReadOnlyList<SavedHostInfo> Hosts, bool IsUnreadable);
+/// <param name="IsDamaged">There is a file, but some of it cannot be right. So the list is empty.</param>
+public sealed record ReadHostsResponse(IReadOnlyList<SavedHostInfo> Hosts, bool IsDamaged);
 
 /// <summary>Saves a host. The answer is the list with it. For the values see <see cref="SavedHostInfo"/>.</summary>
 public sealed record AddHostRequest(string Name, SessionKind Kind, string Address, string Notes, LineSettingsInfo? Line = null);

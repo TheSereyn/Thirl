@@ -19,6 +19,6 @@ export interface SavedHost extends HostDetails {
 
 export interface StoredHosts {
   hosts: SavedHost[]
-  /** The file with the hosts is damaged or cannot be opened, so the list is empty. */
-  isUnreadable: boolean
+  /** The file with the hosts is damaged, so the list is empty. */
+  isDamaged: boolean
 }

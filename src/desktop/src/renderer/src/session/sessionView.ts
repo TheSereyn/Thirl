@@ -46,8 +46,8 @@ export interface SessionView extends Destination {
   openFailure?: OpenFailure
 }
 
-/** What a view is about, without how its session is. */
-export function destinationOf({ kind, address, line }: SessionView): Destination {
+/** Only where to connect, of a view or a saved host, which know more. */
+export function destinationOf({ kind, address, line }: Destination): Destination {
   return { kind, address, line }
 }
 

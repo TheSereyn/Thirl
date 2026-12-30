@@ -1,22 +1,32 @@
 import { useId, useLayoutEffect, useRef } from 'react'
-import type { SavedHost } from '../../../shared/hosts'
+import type { Destination } from '../../../shared/session'
+import { destinationOf } from '../session/sessionView'
 import { kindNames } from '../session/words'
 import styles from './HostPanel.module.css'
-import type { HostsState } from './useHosts'
+import type { HostsProblem, HostsState } from './useHosts'
 import { titleOf } from './words'
+
+const problems: Record<HostsProblem, string> = {
+  damaged:
+    'Your saved hosts are damaged, so Thirl cannot show them. The next host that you save starts a new list, and a copy of the old one stays beside it as hosts.json.damaged.',
+  unavailable:
+    'Thirl could not open your saved hosts. Check that you may read hosts.json in Thirl’s folder, and start Thirl again.'
+}
 
 interface HostPanelProps {
   state: HostsState
+  /** Whether the engine is ready to connect. */
+  ready: boolean
   /** The user asked for it, so it takes the focus when it appears. */
   takesFocus: boolean
   onAdd: () => void
-  onOpen: (host: SavedHost) => void
+  onOpen: (destination: Destination) => void
 }
 
 /** The saved hosts, at the left of the sessions. */
 export function HostPanel(props: HostPanelProps): React.JSX.Element {
-  const { state, takesFocus, onAdd, onOpen } = props
-  const { hosts, isUnreadable } = state
+  const { state, ready, takesFocus, onAdd, onOpen } = props
+  const { hosts, problem } = state
   const panel = useRef<HTMLElement>(null)
   const titleId = useId()
 
@@ -36,13 +46,13 @@ export function HostPanel(props: HostPanelProps): React.JSX.Element {
           Add host
         </button>
       </header>
-      {isUnreadable && (
+      {problem && (
         <p className={styles.problem} role="alert">
-          Thirl could not read your saved hosts, so this list is empty. The next host that you save
-          starts a new list, and a copy of a damaged file stays beside it as hosts.json.damaged.
+          {problems[problem]}
         </p>
       )}
-      {hosts?.length === 0 && !isUnreadable && (
+      {!hosts && <p className={styles.hint}>Reading your saved hosts…</p>}
+      {hosts?.length === 0 && !problem && (
         <p className={styles.hint}>No saved hosts yet. Add one to connect to it with a click.</p>
       )}
       {hosts && hosts.length > 0 && (
@@ -52,8 +62,9 @@ export function HostPanel(props: HostPanelProps): React.JSX.Element {
               <button
                 className={styles.host}
                 title={host.address}
+                disabled={!ready}
                 // The second click of a double-click would open another session.
-                onClick={(event) => event.detail < 2 && onOpen(host)}
+                onClick={(event) => event.detail < 2 && onOpen(destinationOf(host))}
               >
                 <span className={styles.name}>{titleOf(host)}</span>
                 <span className={styles.details}>

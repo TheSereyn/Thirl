@@ -6,7 +6,12 @@ import { LineFields } from './LineFields'
 import styles from './QuickConnect.module.css'
 import { SerialPortField } from './SerialPortField'
 import { useDestination } from './useDestination'
-import { addressPlaceholders, kindNames } from './words'
+import { kindNames } from './words'
+
+const placeholders: Record<Exclude<SessionKind, 'serial'>, string> = {
+  ssh: 'Connect to user@host',
+  telnet: 'Connect to host or host:port'
+}
 
 interface QuickConnectProps {
   /** Whether the engine is ready to connect. */
@@ -70,7 +75,7 @@ export function QuickConnect(props: QuickConnectProps): React.JSX.Element {
           value={address}
           aria-invalid={problem !== undefined}
           aria-describedby={problem ? problemId : undefined}
-          placeholder={addressPlaceholders[kind]}
+          placeholder={placeholders[kind]}
           required
           autoCapitalize="off"
           autoComplete="off"

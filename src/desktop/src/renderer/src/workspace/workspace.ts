@@ -58,7 +58,7 @@ export interface TabState {
 export interface PaneState {
   id: string
   view: SessionView
-  /** Its pane opens a session with this by itself, once for each object. */
+  /** Its pane is about to open a session with this by itself. */
   connectTo?: Destination
   /** Not 0 while the user searches its output. Goes up when they ask for that again. */
   searching: number
@@ -225,7 +225,8 @@ function change(last: Workspace, action: WorkspaceAction): Workspace {
 
 function connect(last: Workspace, destination: Destination): Workspace {
   const pane = currentPane(tabInUse(last))
-  if (!pane.view.status && !pane.connectTo) {
+  // Output that is still there is worth keeping.
+  if (!pane.view.status && !pane.view.hasOutput && !pane.connectTo) {
     return goTo(changePane(last, pane.id, { connectTo: destination }), last.current)
   }
   const next = change(last, { type: 'open' })
@@ -385,7 +386,7 @@ function show(last: Workspace, id: string, change: (last: SessionView) => Sessio
   // That goes at once when it is the pane in use.
   const hasUnseenEnd = endedUnexpectedly(view)
   const panes = tab.panes.map((pane) =>
-    pane.id === id ? { ...pane, view, hasUnseenEnd, ...kept } : pane
+    pane.id === id ? { ...pane, view, hasUnseenEnd, connectTo: undefined, ...kept } : pane
   )
   const closing = closingAfter({ ...tab, panes })
   // Another pane asks now, so the user who was answering goes there.

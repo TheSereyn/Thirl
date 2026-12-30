@@ -39,7 +39,7 @@ test('saves a host, opens it with a click, and still has it after a restart', as
   writeFileSync(file, '{ damaged')
   const third = await launchThirl()
   const page = await third.firstWindow()
-  await expect(page.getByRole('alert')).toContainText('could not read your saved hosts')
+  await expect(page.getByRole('alert')).toContainText('saved hosts are damaged')
   expect(readFileSync(file, 'utf8')).toBe('{ damaged')
   await third.close()
 })

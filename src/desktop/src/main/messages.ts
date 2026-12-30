@@ -43,7 +43,7 @@ export function parsePorts(value: unknown): string[] {
 }
 
 export function parseStoredHosts(value: unknown): StoredHosts {
-  return { hosts: parseHosts(value), isUnreadable: asBoolean(asRecord(value).isUnreadable) }
+  return { hosts: parseHosts(value), isDamaged: asBoolean(asRecord(value).isDamaged) }
 }
 
 export function parseHosts(value: unknown): SavedHost[] {

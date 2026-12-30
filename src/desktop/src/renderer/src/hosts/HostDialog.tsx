@@ -5,7 +5,7 @@ import {
   type HostDetails,
   type SavedHost
 } from '../../../shared/hosts'
-import type { Result } from '../../../shared/result'
+import { errorCodes, type Result } from '../../../shared/result'
 import { sessionKinds } from '../../../shared/session'
 import { CloseDialog } from '../controls/closeDialog'
 import { Dialog } from '../controls/Dialog'
@@ -14,9 +14,11 @@ import { SelectField } from '../controls/SelectField'
 import { LineFields } from '../session/LineFields'
 import { SerialPortField } from '../session/SerialPortField'
 import { useDestination } from '../session/useDestination'
-import { addressPlaceholders, kindNames } from '../session/words'
+import { kindNames } from '../session/words'
 import styles from './HostDialog.module.css'
-import { describeSaveFailure } from './words'
+import { saveProblemOf, type SaveProblem } from './words'
+
+const placeholders = { ssh: 'user@host or user@host:port', telnet: 'host or host:port' }
 
 interface HostDialogProps {
   /** Whether the engine can look for serial ports. */
@@ -53,10 +55,10 @@ function HostForm({ ready, onSave }: HostFormProps): React.JSX.Element {
   const [notes, setNotes] = useState('')
   const input = useDestination({ kind: 'ssh', address: '' })
   const { kind, address, port, line, destination } = input
-  const [problem, setProblem] = useState<string>()
+  const [problem, setProblem] = useState<SaveProblem>()
   const [isSaving, setSaving] = useState(false)
   const id = useId()
-  const problemId = problem ? `${id}-problem` : undefined
+  const problemId = problem?.isAboutAddress ? `${id}-problem` : undefined
 
   const save = async (): Promise<void> => {
     setSaving(true)
@@ -64,10 +66,10 @@ function HostForm({ ready, onSave }: HostFormProps): React.JSX.Element {
     try {
       const result = await onSave({ ...destination, name, notes })
       if (result.ok) close()
-      else setProblem(describeSaveFailure(result.code))
+      else setProblem(saveProblemOf(result.code))
     } catch (error) {
       console.error('The host could not be saved:', error)
-      setProblem(describeSaveFailure(NaN))
+      setProblem(saveProblemOf(errorCodes.engineUnavailable))
     } finally {
       setSaving(false)
     }
@@ -98,7 +100,7 @@ function HostForm({ ready, onSave }: HostFormProps): React.JSX.Element {
           value={name}
           maxLength={longestHostName}
           autoComplete="off"
-          onChange={(event) => setName(event.target.value)}
+          onChange={(event) => setName(event.target.value.replace(/\p{Cc}/gu, ' '))}
         />
       </label>
       {kind === 'serial' ? (
@@ -112,7 +114,9 @@ function HostForm({ ready, onSave }: HostFormProps): React.JSX.Element {
               onPort={input.setPort}
             />
           </div>
-          <LineFields line={line} onChange={input.setLine} />
+          <div>
+            <LineFields line={line} onChange={input.setLine} />
+          </div>
         </>
       ) : (
         <label className={styles.field}>
@@ -120,9 +124,10 @@ function HostForm({ ready, onSave }: HostFormProps): React.JSX.Element {
           <input
             data-start
             value={address}
-            aria-invalid={problem !== undefined}
+            maxLength={1024}
+            aria-invalid={problem?.isAboutAddress}
             aria-describedby={problemId}
-            placeholder={addressPlaceholders[kind]}
+            placeholder={placeholders[kind]}
             required
             autoCapitalize="off"
             autoComplete="off"
@@ -146,7 +151,7 @@ function HostForm({ ready, onSave }: HostFormProps): React.JSX.Element {
       </p>
       {problem && (
         <p id={problemId} className={styles.problem} role="alert">
-          {problem}
+          {problem.text}
         </p>
       )}
       <div className="cluster">

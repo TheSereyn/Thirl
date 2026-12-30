@@ -60,7 +60,7 @@ test('two sessions keep their own output, keys and changes', async () => {
   expect(await sentTo(page, 'session-2')).toBe('two')
 })
 
-test('a change that arrives before the answer to open reaches its own pane', async () => {
+test('a change that arrives before the answer to open reaches its own tab', async () => {
   const page = await openConnected()
   await page.keyboard.press('Control+Shift+T')
   const answer = await page.evaluateHandle(() => {
@@ -80,7 +80,7 @@ test('a change that arrives before the answer to open reaches its own pane', asy
   expect(await tabs(page)).toEqual(['deploy@web-01, ended', 'deploy@web-02, needs you'])
 })
 
-test('a pane that asks who signs in says so in its tab', async () => {
+test('a session that asks who signs in says so in its tab', async () => {
   const page = await openReady()
   await page.evaluate(() => (window.fake.refusal = 1007))
   await page.keyboard.type('web-01')
@@ -294,7 +294,7 @@ test('a screen reader hears where the user goes, and what matters in other tabs'
     .toBe('deploy@web-03 needs you.')
 }, 15_000)
 
-test('a screen reader gets only the output of the pane in use', async () => {
+test('a screen reader gets only the output of the tab in use', async () => {
   const page = await openConnected()
   await openAnother(page, 'deploy@web-02')
   await page.getByRole('button', { name: 'Screen reader mode' }).click()
@@ -309,4 +309,13 @@ test('a screen reader gets only the output of the pane in use', async () => {
   await page.keyboard.press('Control+Tab')
   await readable.getByText('from one').first().waitFor()
   expect(await readable.getByText('from two').count()).toBe(0)
+})
+
+test('a click on the bar of a session leaves the keys in it', async () => {
+  const page = await openConnected()
+
+  await page.getByText('Connected to deploy@web-01').first().click()
+  await page.keyboard.type('x')
+
+  await expect.poll(() => calls(page, 'write')).toEqual([['write', 'session-1', 'x']])
 })

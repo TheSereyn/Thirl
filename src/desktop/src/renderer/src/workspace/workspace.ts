@@ -1,4 +1,3 @@
-import type { Destination } from '../../../shared/session'
 import type { SavedHost } from '../../../shared/hosts'
 import {
   destinationOf,
@@ -10,37 +9,20 @@ import {
   type SessionView,
   type LinkedDestination
 } from '../session/sessionView'
-import {
-  announceDrop,
-  describeEnd,
-  describePane,
-  describeState,
-  describeTab,
-  nameOf
-} from '../session/words'
-import {
-  paneBeside,
-  panesOf,
-  removePane,
-  resizeSplit,
-  splitPane,
-  type Direction,
-  type Layout,
-  type Side
-} from './layout'
-import { addNews, gatherNews, keepNews, withoutNews, type PaneNews, type WaitingNews } from './news'
+import { announceDrop, describeEnd, describeState, describeTab, nameOf } from '../session/words'
+import { addNews, gatherNews, keepNews, withoutNews, type TabNews, type WaitingNews } from './news'
 
-/** What the window shows: its tabs, the panes in each, and which pane gets the keys. */
+/** What the window shows: its tabs, and which one the user works in. */
 export interface Workspace {
   /** In the order of the strip. Never empty. */
   tabs: TabState[]
-  /** The id of the tab that shows. The user works in its current pane. */
+  /** The id of the tab that shows. */
   current: string
-  /** Goes up whenever the user goes to a pane, also to the same one again. */
+  /** Goes up whenever the user goes to a tab, also to the same one again. */
   turn: number
   /** What a screen reader has to say, oldest first. */
   messages: Message[]
-  /** What it has to say about other panes, once it had a moment to gather. */
+  /** What it has to say about other tabs, once it had a moment to gather. */
   news: WaitingNews
   /** How often a screen reader got the news. */
   newsRound: number
@@ -48,33 +30,18 @@ export interface Workspace {
   count: number
 }
 
+/** A tab, which has one session, or a place to start one. */
 export interface TabState {
   id: string
-  /** In the order in which they were opened. That never changes, so that no terminal has to move on the page. */
-  panes: PaneState[]
-  layout: Layout
-  /** The id of the pane that the user works in while this tab shows. */
-  current: string
-  /** What the user is asked to close, because it has a connected session. */
-  closing?: Closing
-}
-
-export interface PaneState {
-  id: string
   view: SessionView
-  /** Its pane is about to open a session with this by itself. */
+  /** It is about to open a session with this by itself. */
   connectTo?: LinkedDestination
   /** Not 0 while the user searches its output. Goes up when they ask for that again. */
   searching: number
   /** Its session ended unexpectedly, and the user has not been here since. */
   hasUnseenEnd: boolean
-}
-
-export interface Closing {
-  /** The pane that asks. */
-  pane: string
-  /** Whether it is about the whole tab. */
-  isTab: boolean
+  /** The user is asked whether to close it, because its session is connected. */
+  isClosing: boolean
 }
 
 export interface Message {
@@ -86,35 +53,25 @@ export type WorkspaceAction =
   | { type: 'open' }
   /**
    * Goes to the open session of a saved host. Without one, or when the user wants another, it opens a session, in the
-   * current pane when that has none that is open, or else in a new tab.
+   * current tab when that has none that is open, or else in a new one.
    */
   | { type: 'connect'; host: SavedHost; another?: boolean }
-  /** Goes to a pane, also in another tab. */
-  | { type: 'show'; pane: string }
   | { type: 'select'; tab: string }
   /** Goes to the next tab, or to the one before. The first follows the last. */
   | { type: 'step'; by: 1 | -1 }
-  /** Opens a pane beside or below another, or the current one. It offers the same destination. */
-  | { type: 'split'; pane?: string; direction: Direction }
-  | { type: 'enter'; pane: string }
-  /** Goes to the pane on one side of the current one. */
-  | { type: 'move'; side: Side }
-  | { type: 'resize'; split: string; ratio: number }
-  /** Closes a pane, or the current one. Asks first when its session is connected. */
-  | { type: 'close'; pane?: string }
-  /** Closes a tab with all of its panes. Asks first when one is connected. */
-  | { type: 'closeTab'; tab: string }
-  /** The user does close what a tab asks about. */
+  /** Closes a tab, or the current one. Asks first when its session is connected. */
+  | { type: 'close'; tab?: string }
+  /** The user does close a tab that asks. */
   | { type: 'confirm'; tab: string }
   /** The user does not close it after all. */
   | { type: 'keep'; tab: string }
-  /** Searches the output of a pane, or of the current one. */
-  | { type: 'search'; pane?: string }
-  | { type: 'endSearch'; pane: string }
-  | { type: 'view'; id: string; change: (last: SessionView) => SessionView }
+  /** Searches the output in the current tab. */
+  | { type: 'search' }
+  | { type: 'endSearch'; tab: string }
+  | { type: 'view'; tab: string; change: (last: SessionView) => SessionView }
   /** Goes to the next session that needs the user, or else to the next one that reconnects. */
   | { type: 'attend' }
-  /** Gives the focus back to the current pane. */
+  /** Gives the focus back to the current tab. */
   | { type: 'return' }
   /** The user did something that the page does not show. */
   | { type: 'say'; text: string }
@@ -137,23 +94,12 @@ export function nameId(tab: string): string {
   return `name-of-${tab}`
 }
 
-export function currentPane(tab: TabState): PaneState {
-  return paneIn(tab, tab.current)
-}
-
-/** How many connected sessions a tab asks about. */
-export function countEnding(tab: TabState): number {
-  return tab.panes.filter(
-    ({ id, view }) => (tab.closing?.isTab || id === tab.closing?.pane) && isConnected(view)
-  ).length
-}
-
 /** Sessions that reconnect, and those that need the user. Not the one that the user is with, if that needs them. */
 export function countAttention(workspace: Workspace): { reconnecting: number; needing: number } {
-  const panes = panesInOrder(workspace)
+  const { tabs } = workspace
   return {
-    reconnecting: panes.filter(({ view }) => isReconnecting(view)).length,
-    needing: panes.filter((pane) => needsUser(workspace, pane)).length
+    reconnecting: tabs.filter(({ view }) => isReconnecting(view)).length,
+    needing: tabs.filter((tab) => needsUser(workspace, tab)).length
   }
 }
 
@@ -161,12 +107,12 @@ export function changeWorkspace(last: Workspace, action: WorkspaceAction): Works
   return see(change(last, action))
 }
 
-/** The user sees the pane that they are in, so nothing there is news. Nor is anything about a pane that closed. */
+/** The user sees the tab that they are in, so nothing there is news. Nor is anything about a tab that closed. */
 function see(workspace: Workspace): Workspace {
-  const pane = currentPane(tabInUse(workspace))
-  const news = keepNews(workspace.news, (id) => id !== pane.id && !!tabWith(workspace, id))
+  const { current } = workspace
+  const news = keepNews(workspace.news, (id) => id !== current && !!tabOf(workspace, id))
   const next = news === workspace.news ? workspace : { ...workspace, news }
-  return pane.hasUnseenEnd ? changePane(next, pane.id, { hasUnseenEnd: false }) : next
+  return tabInUse(workspace).hasUnseenEnd ? changeTab(next, current, { hasUnseenEnd: false }) : next
 }
 
 function change(last: Workspace, action: WorkspaceAction): Workspace {
@@ -177,8 +123,6 @@ function change(last: Workspace, action: WorkspaceAction): Workspace {
     }
     case 'connect':
       return connect(last, action.host, action.another ?? false)
-    case 'show':
-      return goToPane(last, action.pane)
     case 'select':
       return goTo(last, action.tab)
     case 'step': {
@@ -186,37 +130,20 @@ function change(last: Workspace, action: WorkspaceAction): Workspace {
       const index = tabs.findIndex(({ id }) => id === last.current) + action.by
       return goTo(last, tabs[(index + tabs.length) % tabs.length].id)
     }
-    case 'split':
-      return split(last, action.pane ?? tabInUse(last).current, action.direction)
-    case 'enter':
-      return enter(last, action.pane)
-    case 'move': {
-      const { layout, current } = tabInUse(last)
-      const pane = paneBeside(layout, current, action.side)
-      return pane ? enter(last, pane) : last
-    }
-    case 'resize':
-      return changeTabs(last, (tab) => {
-        const layout = resizeSplit(tab.layout, action.split, action.ratio)
-        return layout === tab.layout ? tab : { ...tab, layout }
-      })
     case 'close':
-      return close(last, action.pane ?? tabInUse(last).current)
-    case 'closeTab':
-      return closeTab(last, action.tab)
-    case 'confirm': {
-      const tab = last.tabs.find(({ id }) => id === action.tab)
-      if (!tab?.closing) return last
-      return tab.closing.isTab ? dropTab(last, tab) : dropPane(last, tab, tab.closing.pane)
-    }
+      return close(last, action.tab ?? last.current)
+    case 'confirm':
+      return tabOf(last, action.tab)?.isClosing ? drop(last, action.tab) : last
     case 'keep':
-      return goTo(changeTab(last, action.tab, { closing: undefined }), action.tab)
-    case 'search':
-      return search(last, action.pane ?? tabInUse(last).current)
+      return goTo(changeTab(last, action.tab, { isClosing: false }), action.tab)
+    case 'search': {
+      const { id, view, searching } = tabInUse(last)
+      return showsTerminal(view) ? changeTab(last, id, { searching: searching + 1 }) : last
+    }
     case 'endSearch':
-      return changePane(last, action.pane, { searching: 0 })
+      return changeTab(last, action.tab, { searching: 0 })
     case 'view':
-      return show(last, action.id, action.change)
+      return show(last, action.tab, action.change)
     case 'attend':
       return attend(last)
     case 'return':
@@ -234,13 +161,13 @@ function change(last: Workspace, action: WorkspaceAction): Workspace {
   }
 }
 
-/** The sessions that have a place in the window, in the order of the tabs. Also those that have ended. */
-export function sessionsOf(workspace: Workspace): PaneState[] {
-  return panesInOrder(workspace).filter(({ view }) => view.status !== undefined || isOpen(view))
+/** The tabs that have a session, or had one. */
+export function sessionsOf({ tabs }: Workspace): TabState[] {
+  return tabs.filter(({ view }) => view.status !== undefined || isOpen(view))
 }
 
 /** How the first open session of each saved host is doing, for those that have one. */
-export function progressByHost(sessions: PaneState[]): Map<string, Progress> {
+export function progressByHost(sessions: TabState[]): Map<string, Progress> {
   const progress = new Map<string, Progress>()
   for (const { view } of sessions) {
     if (view.host && isOpen(view) && !progress.has(view.host.id)) {
@@ -251,190 +178,106 @@ export function progressByHost(sessions: PaneState[]): Map<string, Progress> {
 }
 
 function connect(last: Workspace, host: SavedHost, another: boolean): Workspace {
-  const panes = panesInOrder(last)
+  const { tabs } = last
   const open =
-    panes.find(({ connectTo }) => connectTo?.host?.id === host.id) ??
-    panes.find(({ view }) => view.host?.id === host.id && isOpen(view))
-  if (open && !another) return goToPane(last, open.id)
-  const target: LinkedDestination = {
-    ...destinationOf(host),
-    host: { id: host.id, name: host.name }
-  }
-  const pane = currentPane(tabInUse(last))
+    tabs.find(({ connectTo }) => connectTo?.host?.id === host.id) ??
+    tabs.find(({ view }) => view.host?.id === host.id && isOpen(view))
+  if (open && !another) return goTo(last, open.id)
+  const connectTo = { ...destinationOf(host), host: { id: host.id, name: host.name } }
+  const tab = tabInUse(last)
   // Output that is still there is worth keeping.
-  if (!isOpen(pane.view) && !pane.view.hasOutput && !pane.connectTo) {
-    return goTo(changePane(last, pane.id, { connectTo: target }), last.current)
-  }
-  const next = change(last, { type: 'open' })
-  return changePane(next, currentPane(tabInUse(next)).id, { connectTo: target })
+  const isFree = !isOpen(tab.view) && !tab.view.hasOutput && !tab.connectTo
+  const next = isFree ? goTo(last, tab.id) : change(last, { type: 'open' })
+  return changeTab(next, next.current, { connectTo })
 }
 
 function newTab(number: number): TabState {
-  const pane = newPane(number, { kind: 'ssh', address: '' })
-  return { id: `tab-${number}`, panes: [pane], layout: pane.id, current: pane.id }
-}
-
-function newPane(number: number, destination: Destination): PaneState {
-  return { id: `pane-${number}`, view: destination, searching: 0, hasUnseenEnd: false }
+  return {
+    id: `tab-${number}`,
+    view: { kind: 'ssh', address: '' },
+    searching: 0,
+    hasUnseenEnd: false,
+    isClosing: false
+  }
 }
 
 function isConnected(view: SessionView): boolean {
   return view.status?.state === 'connected'
 }
 
-export function tabInUse(last: Workspace): TabState {
-  return last.tabs.find(({ id }) => id === last.current)!
+function tabOf(last: Workspace, id: string): TabState | undefined {
+  return last.tabs.find((tab) => tab.id === id)
 }
 
-function tabWith(last: Workspace, pane: string): TabState | undefined {
-  return last.tabs.find((tab) => tab.panes.some(({ id }) => id === pane))
+function tabInUse(last: Workspace): TabState {
+  return tabOf(last, last.current)!
 }
 
-function paneIn(tab: TabState, id: string): PaneState {
-  return tab.panes.find((pane) => pane.id === id)!
-}
-
-/** Keeps each tab that does not change, so that only the others are drawn again. */
-function changeTabs(last: Workspace, change: (tab: TabState) => TabState): Workspace {
-  return { ...last, tabs: last.tabs.map(change) }
-}
-
+/** Keeps each tab that does not change, so that only the other is drawn again. */
 function changeTab(last: Workspace, id: string, change: Partial<TabState>): Workspace {
-  return changeTabs(last, (tab) => (tab.id === id ? { ...tab, ...change } : tab))
+  return { ...last, tabs: last.tabs.map((tab) => (tab.id === id ? { ...tab, ...change } : tab)) }
 }
 
-function changePane(last: Workspace, id: string, change: Partial<PaneState>): Workspace {
-  return changeTabs(last, (tab) => {
-    if (!tab.panes.some((pane) => pane.id === id)) return tab
-    const panes = tab.panes.map((pane) => (pane.id === id ? { ...pane, ...change } : pane))
-    return { ...tab, panes }
-  })
-}
-
-/** Goes to a tab, and to the pane in it that the user worked in last. */
 function goTo(last: Workspace, id: string): Workspace {
   const index = last.tabs.findIndex((tab) => tab.id === id)
   if (index < 0) return last
   const next = { ...last, current: id, turn: last.turn + 1 }
   if (id === last.current) return next
-  const { panes } = last.tabs[index]
-  const name = describeTab(currentPane(last.tabs[index]).view, panes.length)
-  return say(next, `${name}. Tab ${index + 1} of ${last.tabs.length}.`)
+  return say(
+    next,
+    `${describeTab(last.tabs[index].view)}. Tab ${index + 1} of ${last.tabs.length}.`
+  )
 }
 
-/** Goes to a pane in the tab that shows. */
-function enter(last: Workspace, id: string): Workspace {
-  const tab = tabInUse(last)
-  const order = panesOf(tab.layout)
-  if (!order.includes(id)) return last
-  const next = { ...changeTab(last, tab.id, { current: id }), turn: last.turn + 1 }
-  if (id === tab.current) return next
-  const name = describePane(paneIn(tab, id).view)
-  return say(next, `${name}. Pane ${order.indexOf(id) + 1} of ${order.length}.`)
-}
-
-/** The panes of all tabs, as the user sees them. */
-function panesInOrder({ tabs }: Workspace): PaneState[] {
-  return tabs.flatMap((tab) => panesOf(tab.layout).map((id) => paneIn(tab, id)))
-}
-
-function needsUser(workspace: Workspace, pane: PaneState): boolean {
-  if (pane.id === tabInUse(workspace).current) return false
-  return pane.hasUnseenEnd || progressOf(pane.view) === 'needsUser'
+function needsUser(workspace: Workspace, tab: TabState): boolean {
+  if (tab.id === workspace.current) return false
+  return tab.hasUnseenEnd || progressOf(tab.view) === 'needsUser'
 }
 
 function attend(last: Workspace): Workspace {
-  const panes = panesInOrder(last)
-  const index = panes.findIndex(({ id }) => id === tabInUse(last).current)
-  const others = [...panes.slice(index + 1), ...panes.slice(0, index)]
+  const { tabs, current } = last
+  const index = tabs.findIndex(({ id }) => id === current)
+  const others = [...tabs.slice(index + 1), ...tabs.slice(0, index)]
   const next =
-    others.find((pane) => needsUser(last, pane)) ?? others.find(({ view }) => isReconnecting(view))
+    others.find((tab) => needsUser(last, tab)) ?? others.find(({ view }) => isReconnecting(view))
   // The only one is where the user is.
-  if (!next) return goTo(last, last.current)
-  return goToPane(last, next.id)
-}
-
-function goToPane(last: Workspace, id: string): Workspace {
-  const tab = tabWith(last, id)
-  if (!tab) return last
-  return tab.id === last.current
-    ? enter(last, id)
-    : goTo(changeTab(last, tab.id, { current: id }), tab.id)
-}
-
-function search(last: Workspace, id: string): Workspace {
-  const pane = paneIn(tabInUse(last), id)
-  if (!showsTerminal(pane.view)) return last
-  const next = changePane(last, id, { searching: pane.searching + 1 })
-  return id === tabInUse(last).current ? next : enter(next, id)
-}
-
-function split(last: Workspace, id: string, direction: Direction): Workspace {
-  const tab = tabWith(last, id)
-  if (!tab) return last
-  const count = last.count + 1
-  const pane = newPane(count, destinationOf(paneIn(tab, id).view))
-  const added = { id: `split-${count}`, direction, pane: pane.id }
-  const layout = splitPane(tab.layout, id, added)
-  const next = changeTab({ ...last, count }, tab.id, { panes: [...tab.panes, pane], layout })
-  return enter(next, pane.id)
+  return goTo(last, next?.id ?? current)
 }
 
 function close(last: Workspace, id: string): Workspace {
-  const tab = tabWith(last, id)
+  const tab = tabOf(last, id)
   if (!tab) return last
-  if (!isConnected(paneIn(tab, id).view)) return dropPane(last, tab, id)
-  return enter(changeTab(last, tab.id, { closing: { pane: id, isTab: false } }), id)
+  if (!isConnected(tab.view)) return drop(last, id)
+  return goTo(changeTab(last, id, { isClosing: true }), id)
 }
 
-function closeTab(last: Workspace, id: string): Workspace {
-  const tab = last.tabs.find((tab) => tab.id === id)
-  if (!tab) return last
-  // The pane in use asks, unless it has nothing to end.
-  const asking = [currentPane(tab), ...tab.panes].find(({ view }) => isConnected(view))
-  if (!asking) return dropTab(last, tab)
-  const closing = { pane: asking.id, isTab: tab.panes.length > 1 }
-  return goTo(changeTab(last, id, { closing, current: asking.id }), id)
-}
-
-function dropPane(last: Workspace, tab: TabState, id: string): Workspace {
-  const removed = removePane(tab.layout, id)
-  if (!removed) return dropTab(last, tab)
-  const { layout, neighbour } = removed
-  const panes = tab.panes.filter((pane) => pane.id !== id)
-  const closing = tab.closing?.pane === id ? undefined : tab.closing
-  const next = changeTab(last, tab.id, { panes, layout, closing })
-  return id === tab.current ? enter(next, neighbour) : next
-}
-
-function dropTab(last: Workspace, { id }: TabState): Workspace {
+function drop(last: Workspace, id: string): Workspace {
   const index = last.tabs.findIndex((tab) => tab.id === id)
   const tabs = last.tabs.filter((tab) => tab.id !== id)
   // The window always has a place to type an address.
-  if (tabs.length === 0) return changeWorkspace({ ...last, tabs }, { type: 'open' })
+  if (tabs.length === 0) return change({ ...last, tabs }, { type: 'open' })
   const next = id === last.current ? tabs[Math.min(index, tabs.length - 1)].id : last.current
   return goTo({ ...last, tabs }, next)
 }
 
 function show(last: Workspace, id: string, change: (last: SessionView) => SessionView): Workspace {
-  const tab = tabWith(last, id)
-  // A pane that was closed can still report how its session ended.
+  const tab = tabOf(last, id)
+  // A tab that was closed can still report how its session ended.
   if (!tab) return last
-  const before = paneIn(tab, id).view
+  const before = tab.view
   const view = change(before)
-  // The next session has nothing to search yet.
-  const kept = showsTerminal(view) ? {} : { searching: 0 }
-  // That goes at once when it is the pane in use.
-  const hasUnseenEnd = endedUnexpectedly(view)
-  const panes = tab.panes.map((pane) =>
-    pane.id === id ? { ...pane, view, hasUnseenEnd, connectTo: undefined, ...kept } : pane
-  )
-  const closing = closingAfter({ ...tab, panes })
-  // Another pane asks now, so the user who was answering goes there.
-  const current = closing && tab.closing?.pane === tab.current ? closing.pane : tab.current
-  const next = changeTab(last, tab.id, { panes, closing, current })
+  const next = changeTab(last, id, {
+    view,
+    // That goes at once when it is the tab in use.
+    hasUnseenEnd: endedUnexpectedly(view),
+    connectTo: undefined,
+    // The next session has nothing to search yet.
+    searching: showsTerminal(view) ? tab.searching : 0,
+    // There is nothing to ask any more once the session has ended by itself.
+    isClosing: tab.isClosing && isConnected(view)
+  })
   if (view.status === before.status && !view.openFailure) return next
-  if (tab.id === last.current && id === tab.current) {
+  if (id === last.current) {
     const text = describeCurrent(before, view)
     return text ? say(next, text) : next
   }
@@ -449,14 +292,6 @@ function endedUnexpectedly({ status }: SessionView): boolean {
   return status.reason !== 'closedByUser' && status.reason !== 'shellEnded'
 }
 
-/** There is nothing to ask any more once the sessions have ended by themselves. */
-function closingAfter({ closing, panes }: TabState): Closing | undefined {
-  if (!closing) return undefined
-  const connected = panes.filter(({ view }) => isConnected(view)).map(({ id }) => id)
-  if (connected.includes(closing.pane)) return closing
-  return closing.isTab && connected.length > 0 ? { ...closing, pane: connected[0] } : undefined
-}
-
 /** What to say about the session that the user works in. The page says itself how it ended. */
 function describeCurrent(before: SessionView, view: SessionView): string | undefined {
   const news = findNews(before, view)
@@ -465,7 +300,7 @@ function describeCurrent(before: SessionView, view: SessionView): string | undef
 }
 
 /** What matters now about any other session: it dropped, connected again or ended, or it needs the user. */
-function findNews(before: SessionView, view: SessionView): PaneNews | undefined {
+function findNews(before: SessionView, view: SessionView): TabNews | undefined {
   const { status, hadShell } = view
   const name = nameOf(view)
   if (status?.state === 'waitingToReconnect') {

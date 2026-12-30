@@ -4,7 +4,7 @@ import type { SessionStatus } from '../src/shared/session'
 import type { Fake } from './fakeApi'
 import { openInterface } from './interface'
 
-/** The name of the terminal of the pane in use. */
+/** The name of the terminal in the tab in use. */
 export const TERMINAL = 'Terminal. Press Ctrl+F6 to leave it.'
 
 export const hostKey = {

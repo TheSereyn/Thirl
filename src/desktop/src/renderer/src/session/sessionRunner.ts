@@ -30,7 +30,7 @@ interface Current {
   stopTyping?: () => void
 }
 
-/** Runs the sessions of one pane, one after another, in its terminal. Tells the interface how it goes. */
+/** Runs the sessions of one tab, one after another, in its terminal. Tells the interface how it goes. */
 export class SessionRunner {
   readonly #screen: Screen
   readonly #onView: (view: SessionView) => void

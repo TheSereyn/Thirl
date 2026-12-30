@@ -6,7 +6,7 @@ import type { WorkspaceAction } from '../workspace/workspace'
 import styles from './HostPanel.module.css'
 
 interface SessionRowProps {
-  /** The id of its pane. */
+  /** The id of its tab. */
   id: string
   view: SessionView
   /** The user works in it. */
@@ -30,7 +30,7 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps): Reac
         aria-current={isCurrent}
         tabIndex={isStop ? 0 : -1}
         onFocus={() => onReach(id)}
-        onClick={() => dispatch({ type: 'show', pane: id })}
+        onClick={() => dispatch({ type: 'select', tab: id })}
       >
         <span className={styles.name}>
           <ProgressMark progress={progressOf(view)} />

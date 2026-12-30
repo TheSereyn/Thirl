@@ -1,7 +1,7 @@
 import { useCallback, useId, useRef } from 'react'
 import type { Destination, SessionKind } from '../../../shared/session'
 import { PrimaryButton } from '../controls/PrimaryButton'
-import { usePaneFocus } from '../pane/paneFocus'
+import { useTabFocus } from '../tab/tabFocus'
 import { LineFields } from './LineFields'
 import styles from './QuickConnect.module.css'
 import { SerialPortField } from './SerialPortField'
@@ -36,7 +36,7 @@ export function QuickConnect(props: QuickConnectProps): React.JSX.Element {
   const problemId = useId()
 
   // On the first view, and whenever there is something to correct or connect again.
-  usePaneFocus(field, problem, autoFocus)
+  useTabFocus(field, problem, autoFocus)
 
   return (
     <form

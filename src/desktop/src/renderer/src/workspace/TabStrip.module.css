@@ -54,11 +54,3 @@
     border: var(--border-width) solid var(--color-danger);
     line-height: var(--line-height-tight);
 }
-
-/* The number of panes. */
-.count {
-    flex: none;
-    padding-inline: var(--space-2xs);
-    border: var(--border-width) solid var(--color-control);
-    line-height: var(--line-height-tight);
-}

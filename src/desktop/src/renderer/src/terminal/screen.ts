@@ -95,7 +95,7 @@ export function openScreen(container: HTMLElement, look: Look, onLeave: () => vo
     search?.recolour(scheme)
   }
 
-  // A pane that does not show has no size. Its terminal keeps the one it had.
+  // A tab that does not show has no size. Its terminal keeps the one it had.
   const stopFitting = onResize(container, () => {
     if (container.clientWidth > 0) fitWithoutLoss(terminal, fit)
   })

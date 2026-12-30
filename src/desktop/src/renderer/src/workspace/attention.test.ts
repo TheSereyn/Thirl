@@ -76,7 +76,7 @@ test.each<[EndReason, string[]]>([
 
 test('an end that the user has seen no longer counts', async () => {
   const page = await openMany(2)
-  // Here the notice in the pane says it.
+  // Here the notice in the tab says it.
   await change(page, ended('connectionLost'), 'session-2')
   await page.getByRole('alert').getByText('was lost').waitFor()
   expect(await counts(page)).toEqual([])
@@ -125,30 +125,7 @@ test('from the keyboard, the counts go to a reconnecting session when none needs
   await expect.poll(() => current(page)).toBe(2)
 })
 
-test('goes to another pane of the same tab, and into the right pane of a hidden one', async () => {
-  const page = await openConnected()
-  await page.keyboard.press('Control+Shift+D')
-  await expectFocus(page, 'Address')
-  await page.keyboard.press('Enter')
-  await change(page, connected)
-  await expectFocus(page, TERMINAL)
-  await change(page, { state: 'awaitingPassword', again: false }, 'session-1')
-
-  await page.getByTitle('Go to the next one').click()
-  const inPane = (name: string): Promise<boolean> =>
-    page
-      .getByRole('group', { name, exact: true })
-      .evaluate((pane) => pane.contains(document.activeElement))
-  await expect.poll(() => inPane('deploy@web-01, needs you')).toBe(true)
-
-  await openAnother(page, 'deploy@web-02')
-  await change(page, ended('connectionLost'), 'session-2')
-  await change(page, connected, 'session-1')
-  await page.getByTitle('Go to the next one').click()
-  await expect.poll(() => inPane('deploy@web-01, ended')).toBe(true)
-})
-
-test('gives the focus back to the pane when the counts go away under it', async () => {
+test('gives the focus back to the tab when the counts go away under it', async () => {
   const page = await openMany(2)
   await change(page, dropped, 'session-1')
   await page.getByTitle('Go to the next one').focus()
@@ -203,19 +180,12 @@ test.each([1100, 480])(
   }
 )
 
-test('a screen reader hears one message when all panes of a tab end together', async () => {
-  const page = await openConnected()
-  for (let pane = 2; pane <= 4; pane++) {
-    await page.keyboard.press('Control+Shift+D')
-    await expectFocus(page, 'Address')
-    await page.keyboard.press('Enter')
-    await change(page, connected)
-    await expectFocus(page, TERMINAL)
-  }
+test('a screen reader hears one message when all sessions end together', async () => {
+  const page = await openMany(4)
 
   for (let id = 1; id <= 4; id++) await change(page, ended('engineStopped'), `session-${id}`)
 
-  // The pane in use says it itself.
+  // The tab in use says it itself.
   await expect
     .poll(async () => (await said(page)).at(-1), { timeout: 5000 })
     .toBe('3 sessions have ended.')

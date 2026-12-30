@@ -1,5 +1,5 @@
 import { useId, useRef, type RefObject } from 'react'
-import { usePaneFocus } from '../pane/paneFocus'
+import { useTabFocus } from '../tab/tabFocus'
 import styles from './Prompt.module.css'
 
 interface PromptProps {
@@ -29,7 +29,7 @@ export function Prompt(props: PromptProps): React.JSX.Element {
   const id = useId()
   const dialog = useRef<HTMLFormElement>(null)
 
-  usePaneFocus(afterDrop ? dialog : (field ?? dialog))
+  useTabFocus(afterDrop ? dialog : (field ?? dialog))
 
   return (
     <form

@@ -16,7 +16,7 @@ interface NewSessionProps {
   onConnect: (destination: Destination) => void
 }
 
-/** What a pane shows before it has a session. */
+/** What a tab shows before it has a session. */
 export function NewSession(props: NewSessionProps): React.JSX.Element {
   const { engine, destination, problem, help, onConnect } = props
   const titleId = useId()

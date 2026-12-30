@@ -232,7 +232,7 @@ test('can be used with the keyboard, and gives the focus back to the session', a
   await expectFocus(page, 'Thirl')
   await page.keyboard.press('ArrowDown')
   await expect.poll(() => page.getByRole('radio', { name: 'Gruvbox Dark' }).isChecked()).toBe(true)
-  // Those for tabs and panes do nothing behind it.
+  // Those for tabs do nothing behind it.
   await page.keyboard.press('Control+Shift+T')
   await page.keyboard.press('Escape')
 

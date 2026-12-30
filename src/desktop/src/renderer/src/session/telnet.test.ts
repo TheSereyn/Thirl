@@ -49,7 +49,7 @@ test('a new session is SSH unless the user chooses Telnet', async () => {
     .toEqual([['open', 'console-01:2001', expect.anything(), 'telnet']])
 })
 
-test('a Telnet session is marked as not encrypted, in its tab and its pane, for as long as it is there', async () => {
+test('a Telnet session is marked as not encrypted, in the strip and in its tab, for as long as it is there', async () => {
   const page = await openTelnet()
   expect(await badges(page)).toHaveLength(2)
   expect(await tabs(page)).toEqual(['console-01, connected, not encrypted'])
@@ -87,22 +87,6 @@ test('Ctrl+Shift+B and the button send a break, and nothing else', async () => {
   await expect.poll(() => calls(page, 'sendBreak')).toHaveLength(2)
   await expectFocus(page, TERMINAL)
   expect(await calls(page, 'write')).toEqual([])
-})
-
-test('a new pane offers the same kind and address', async () => {
-  const page = await openTelnet()
-
-  await page.keyboard.press('Control+Shift+D')
-  await expectFocus(page, 'Address')
-  await page.keyboard.press('Enter')
-
-  await expect.poll(() => calls(page, 'open')).toHaveLength(2)
-  expect((await calls(page, 'open'))[1]).toEqual([
-    'open',
-    'console-01',
-    expect.anything(),
-    'telnet'
-  ])
 })
 
 test('a new tab starts with SSH again', async () => {

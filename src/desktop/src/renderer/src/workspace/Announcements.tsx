@@ -14,7 +14,7 @@ interface AnnouncementsProps {
   dispatch: (action: WorkspaceAction) => void
 }
 
-/** Tells a screen reader what happens in the window, also in the panes that do not show. */
+/** Tells a screen reader what happens in the window, also in the tabs that do not show. */
 export function Announcements({ workspace, dispatch }: AnnouncementsProps): React.JSX.Element {
   const { messages, news, newsRound } = workspace
   const oldest = messages.at(0)?.id

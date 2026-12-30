@@ -3,7 +3,7 @@
 When a session drops, it signs in again with the password that worked, so that a network failure does not ask for a password in every tab. In stage 1 the engine forgot a password as soon as it was sent. Now it keeps one, encrypted from the moment it is typed, until the session ends, in the engine's memory only. It never goes back to the interface, to a log or to the disk.
 
 - **Encryption:** AES-256-GCM, with a random key for each password. On Linux the key is in memory from `memfd_secret`, which is never swapped and which the kernel maps for the engine alone. On Windows it is encrypted by `CryptProtectMemory`, for the engine's process alone.
-- **No protection, no password:** if the system refuses either call, the password is not kept and the pane asks after a drop. It never falls back to plain text.
+- **No protection, no password:** if the system refuses either call, the password is not kept and the tab asks after a drop. It never falls back to plain text.
 - **Forgotten** when the session ends, the user stops the retries, the retries give up, or the host refuses it. Also when "Keep passwords in memory to reconnect" is switched off, for every session at once. While the settings cannot be read, none is kept, because the user can have switched it off.
 - **Offered once for each drop,** and only to a host with the key that was accepted for the session. If the connection fails before the host answers, it is forgotten and the next attempt asks the user. Repeated tries with an old password can lock an account.
 - **Answers to a host's own questions are not kept,** because they are often one-time codes. A host that asks for the password that way asks again after a drop.

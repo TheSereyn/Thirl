@@ -32,7 +32,7 @@ interface SessionControl {
 }
 
 /**
- * @param onView Gets what the pane has to show, made from what it showed last.
+ * @param onView Gets what the tab has to show, made from what it showed last.
  * @param say Tells a screen reader something.
  */
 export function useSession(

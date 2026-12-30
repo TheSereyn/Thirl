@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { usePaneFocus } from '../pane/paneFocus'
+import { useTabFocus } from '../tab/tabFocus'
 import type { Screen } from './screen'
 import { mostMatches, type Matches, type Search } from './search'
 import styles from './SearchBar.module.css'
@@ -18,7 +18,7 @@ export function SearchBar({ screen, asked, onClose }: SearchBarProps): React.JSX
   const [matchCase, setMatchCase] = useState(false)
   const [matches, setMatches] = useState<Matches>()
 
-  usePaneFocus(field, asked)
+  useTabFocus(field, asked)
 
   useEffect(() => {
     const started = screen.search(setMatches)

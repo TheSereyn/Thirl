@@ -5,16 +5,16 @@ import { HostDialog } from './hosts/HostDialog'
 import { HostPanel } from './hosts/HostPanel'
 import { useHosts } from './hosts/useHosts'
 import { titleOf } from './hosts/words'
+import { TabPanel } from './tab/TabPanel'
 import { SettingsDialog } from './settings/SettingsDialog'
 import { SettingsNotice } from './settings/SettingsNotice'
 import { useSettings } from './settings/useSettings'
 import { TerminalLook } from './terminal/look'
 import { Announcements } from './workspace/Announcements'
 import { Attention } from './workspace/Attention'
-import { TabPanel } from './workspace/TabPanel'
 import { TabStrip } from './workspace/TabStrip'
 import { useShortcuts } from './workspace/useShortcuts'
-import { changeWorkspace, emptyWorkspace, sessionsOf, tabInUse } from './workspace/workspace'
+import { changeWorkspace, emptyWorkspace, sessionsOf } from './workspace/workspace'
 
 export function App(): React.JSX.Element {
   const engine = useEngineStatus()
@@ -28,13 +28,12 @@ export function App(): React.JSX.Element {
   const isSetting = dialog === 'settings'
   /** It shows from the start, and takes the focus only when the user asks for it. */
   const [hostPanel, setHostPanel] = useState<'shown' | 'askedFor' | 'hidden'>('shown')
-  const isSplit = (tabs.find(({ id }) => id === current)?.panes.length ?? 0) > 1
 
   const toggleHosts = (): void => {
     setHostPanel(hostPanel === 'hidden' ? 'askedFor' : 'hidden')
     if (hostPanel !== 'hidden') dispatch({ type: 'return' })
   }
-  useShortcuts(dispatch, toggleHosts, isSplit)
+  useShortcuts(dispatch, toggleHosts)
 
   const {
     terminalScheme: scheme,
@@ -47,7 +46,7 @@ export function App(): React.JSX.Element {
     [scheme, font, fontSize, lineHeight]
   )
 
-  // To the tab of the pane, from where every other tab and button is near.
+  // To its tab, from where every other tab and button is near.
   const leaveTerminal = useCallback(
     () => strip.current?.querySelector<HTMLElement>('[aria-selected=true]')?.focus(),
     []
@@ -94,7 +93,7 @@ export function App(): React.JSX.Element {
           problem={problem}
           onDismiss={() => {
             dismiss()
-            // The button has gone, so the focus goes back to the pane.
+            // The button has gone, so the focus goes back to the tab.
             dispatch({ type: 'return' })
           }}
         />
@@ -107,7 +106,7 @@ export function App(): React.JSX.Element {
             takesFocus={hostPanel === 'askedFor'}
             onAdd={() => setDialog('host')}
             sessions={sessionsOf(workspace)}
-            current={tabInUse(workspace).current}
+            current={current}
             dispatch={dispatch}
           />
         )}

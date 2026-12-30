@@ -1,7 +1,7 @@
 import '@xterm/xterm/css/xterm.css'
 
 import { useContext, useEffect, useEffectEvent, useRef, useState } from 'react'
-import { usePaneFocus } from '../pane/paneFocus'
+import { useTabFocus } from '../tab/tabFocus'
 import { TerminalLook } from './look'
 import { schemeProperties, schemes } from './schemes'
 import { openScreen, type Screen } from './screen'
@@ -58,7 +58,7 @@ export function TerminalView(props: TerminalViewProps): React.JSX.Element {
 
   useEffect(() => screen.current?.setLook(look), [look])
 
-  usePaneFocus(screen, undefined, active && !covered && !searching)
+  useTabFocus(screen, undefined, active && !covered && !searching)
 
   return (
     <div

@@ -122,15 +122,9 @@ export function describeProgress(view: SessionView): string {
   return isNotEncrypted(view) ? `${progress}, not encrypted` : progress
 }
 
-/** The name and state of a tab in a few words, which are those of its pane in use. */
-export function describeTab(view: SessionView, panes: number): string {
-  const name = `${nameOf(view)}, ${describeProgress(view)}`
-  return panes > 1 ? `${name}, ${panes} panes` : name
-}
-
-/** The name and state of a pane in a few words. */
-export function describePane(view: SessionView): string {
-  return `${view.address ? nameOf(view) : 'New pane'}, ${describeProgress(view)}`
+/** The name and state of a tab in a few words. */
+export function describeTab(view: SessionView): string {
+  return `${nameOf(view)}, ${describeProgress(view)}`
 }
 
 /** What a kind of session is called. */

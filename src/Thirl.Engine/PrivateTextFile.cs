@@ -14,6 +14,10 @@ internal sealed class PrivateTextFile(string dataFolder, string name)
     private static readonly UTF8Encoding _encoding = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
     private readonly string _path = Path.Combine(dataFolder, name);
+    private readonly Lock _gate = new();
+
+    /// <summary>Completes once every change so far is saved or has failed.</summary>
+    private Task _changes = Task.CompletedTask;
 
     /// <summary>The text of the file, or null when there is none yet.</summary>
     /// <exception cref="IOException">The file cannot be read.</exception>
@@ -33,12 +37,31 @@ internal sealed class PrivateTextFile(string dataFolder, string name)
     /// <param name="cancellationToken">Stops the wait for the file.</param>
     /// <param name="startAgain">
     /// Whether a file that <paramref name="change"/> cannot read, which it says with a <see cref="FormatException"/>,
-    /// makes place for a new one. A copy of the last such file stays beside it, with <c>.damaged</c> after its name.
+    /// makes place for a new one. A copy of each such file stays beside it, with <c>.damaged</c> after its name, or
+    /// <c>.damaged-2</c> and so on.
     /// </param>
     /// <exception cref="IOException">The file cannot be read or written.</exception>
     /// <exception cref="UnauthorizedAccessException">The user may not read or write the file.</exception>
     /// <exception cref="FormatException">The file is damaged, and <paramref name="startAgain"/> is off.</exception>
-    public async Task ChangeAsync(Func<string?, string?> change, CancellationToken cancellationToken, bool startAgain = false)
+    public Task ChangeAsync(Func<string?, string?> change, CancellationToken cancellationToken, bool startAgain = false)
+    {
+        var changing = ChangeLockedAsync(change, startAgain, cancellationToken);
+        lock (_gate)
+        {
+            _changes = Task.WhenAll(_changes, changing);
+        }
+
+        return changing;
+    }
+
+    /// <summary>Waits for the changes that are under way, so that closing Thirl right after one does not lose it.</summary>
+    public async Task WaitForChangesAsync()
+    {
+        // Whoever asked for a change already knows that it failed.
+        await _changes.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+    }
+
+    private async Task ChangeLockedAsync(Func<string?, string?> change, bool startAgain, CancellationToken cancellationToken)
     {
         await using var held = await LockAsync(cancellationToken);
         string? text;
@@ -50,13 +73,20 @@ internal sealed class PrivateTextFile(string dataFolder, string name)
         {
             text = change(null);
             // A copy, so that a crash before the new text is there leaves the damaged file, and not none.
-            File.Copy(_path, _path + ".damaged", overwrite: true);
+            File.Copy(_path, FreeNameForDamaged());
         }
 
         if (text is not null)
         {
             await WriteLockedAsync(text, cancellationToken);
         }
+    }
+
+    /// <summary>Not that of an older copy, which can hold more than this one.</summary>
+    private string FreeNameForDamaged()
+    {
+        var first = _path + ".damaged";
+        return Enumerable.Range(2, int.MaxValue - 2).Select(number => $"{first}-{number}").Prepend(first).First(path => !File.Exists(path));
     }
 
     /// <summary>

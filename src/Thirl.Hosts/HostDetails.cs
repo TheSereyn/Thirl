@@ -1,0 +1,79 @@
+using Thirl.Sessions;
+
+namespace Thirl.Hosts;
+
+/// <summary>What the user says about a host to save it. It has no place for a password.</summary>
+public sealed record HostDetails
+{
+    public const int LongestName = 100;
+    public const int LongestNotes = 10_000;
+
+    private HostDetails(string name, HostKind kind, string address, LineSettings? line, string notes)
+    {
+        Name = name;
+        Kind = kind;
+        Address = address;
+        Line = line;
+        Notes = notes;
+    }
+
+    /// <summary>Can be empty, and need not be unique.</summary>
+    public string Name { get; }
+
+    public HostKind Kind { get; }
+
+    /// <summary>As the user typed it. For a serial port, its name. An SSH address can lack the username, which Thirl then asks for.</summary>
+    public string Address { get; }
+
+    /// <summary>How to use a serial port, and only for that.</summary>
+    public LineSettings? Line { get; }
+
+    /// <summary>Can be empty.</summary>
+    public string Notes { get; }
+
+    /// <returns>What is wrong with the address, or null when nothing is.</returns>
+    /// <exception cref="ArgumentException">Something else is wrong.</exception>
+    public static AddressProblem? Create(string name, HostKind kind, string address, LineSettings? line, string notes, out HostDetails? details)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        ArgumentNullException.ThrowIfNull(address);
+        ArgumentNullException.ThrowIfNull(notes);
+        name = name.Trim();
+        if (name.Length > LongestName || name.Any(char.IsControl))
+        {
+            throw new ArgumentException("The name is not valid.", nameof(name));
+        }
+
+        if (notes.Length > LongestNotes)
+        {
+            throw new ArgumentException("The notes are too long.", nameof(notes));
+        }
+
+        if ((kind == HostKind.Serial) != (line is not null))
+        {
+            throw new ArgumentException("A serial port needs line settings, and nothing else has them.", nameof(line));
+        }
+
+        var problem = kind switch
+        {
+            HostKind.Ssh => HostAddress.Parse(address, out _),
+            HostKind.Telnet => TelnetAddress.Parse(address, out _),
+            HostKind.Serial => SerialAddress.Parse(address, line!, out _), // Checked above.
+            _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown kind."),
+        };
+        if (problem is AddressProblem.MissingUsername)
+        {
+            problem = null;
+        }
+
+        details = problem is null ? new HostDetails(name, kind, address.Trim(), line, notes) : null;
+        return problem;
+    }
+}
+
+public enum HostKind
+{
+    Ssh,
+    Telnet,
+    Serial,
+}

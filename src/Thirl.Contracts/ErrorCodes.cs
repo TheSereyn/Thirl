@@ -32,4 +32,7 @@ public static class ErrorCodes
 
     /// <summary>The name cannot be that of a serial port.</summary>
     public const int InvalidSerialPort = 1010;
+
+    /// <summary>The file with the saved hosts cannot be read or written.</summary>
+    public const int HostsUnavailable = 1011;
 }

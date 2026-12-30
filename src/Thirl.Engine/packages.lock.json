@@ -187,6 +187,12 @@
       "thirl.contracts": {
         "type": "Project"
       },
+      "thirl.hosts": {
+        "type": "Project",
+        "dependencies": {
+          "Thirl.Sessions": "[1.0.0, )"
+        }
+      },
       "thirl.serial": {
         "type": "Project",
         "dependencies": {

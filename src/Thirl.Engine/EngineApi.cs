@@ -1,12 +1,13 @@
 using StreamJsonRpc;
 using Thirl.Contracts;
+using Thirl.Hosts;
 using Thirl.Serial;
 using Thirl.Sessions;
 
 namespace Thirl.Engine;
 
 /// <summary>The calls that the engine answers. It checks each one, although the main process has done so too.</summary>
-internal sealed class EngineApi(SessionList sessions, SettingsFile settings)
+internal sealed class EngineApi(SessionList sessions, SettingsFile settings, HostListFile hosts)
 {
     private const int MaxWrite = 1024 * 1024;
     private const int MaxAnswer = 4096;
@@ -48,7 +49,7 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings)
         }
 
         return session is null
-            ? throw Refuse(Messages.ToCode(problem ?? AddressProblem.InvalidHost), "The address is not valid.")
+            ? throw RefuseAddress(problem)
             : new OpenSessionResponse(session.Id);
     }
 
@@ -197,6 +198,26 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings)
         return new ListPortsResponse(await Task.Run(SerialTransport.ListPorts, cancellationToken));
     }
 
+    [JsonRpcMethod("hosts/read")]
+    public async Task<ReadHostsResponse> ReadHostsAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            return new ReadHostsResponse(Messages.ToInfo(await hosts.ReadAsync(cancellationToken)).Hosts, IsUnreadable: false);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or FormatException)
+        {
+            return new ReadHostsResponse([], IsUnreadable: true);
+        }
+    }
+
+    [JsonRpcMethod("hosts/add", UseSingleObjectParameterDeserialization = true)]
+    public Task<HostListInfo> AddHostAsync(AddHostRequest request, CancellationToken cancellationToken)
+    {
+        var details = DetailsOf(request);
+        return ChangeHostsAsync(list => list.Add(details), cancellationToken);
+    }
+
     [JsonRpcMethod("settings/read")]
     public Task<ReadSettingsResponse> ReadSettingsAsync(CancellationToken cancellationToken)
     {
@@ -231,6 +252,36 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings)
     private Session Find(string sessionId)
     {
         return sessions.TryGet(sessionId, out var session) ? session : throw UnknownSession();
+    }
+
+    private async Task<HostListInfo> ChangeHostsAsync(Func<HostList, HostList> change, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Messages.ToInfo(await hosts.ChangeAsync(change, cancellationToken));
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            throw Refuse(ErrorCodes.HostsUnavailable, "The hosts cannot be saved.");
+        }
+    }
+
+    private static HostDetails DetailsOf(AddHostRequest host)
+    {
+        try
+        {
+            var problem = Messages.ToDetails(host.Name, host.Kind, host.Address, host.Line, host.Notes, out var details);
+            return details ?? throw RefuseAddress(problem);
+        }
+        catch (ArgumentException error)
+        {
+            throw RefuseValue(error.Message);
+        }
+    }
+
+    private static LocalRpcException RefuseAddress(AddressProblem? problem)
+    {
+        return Refuse(Messages.ToCode(problem ?? AddressProblem.InvalidHost), "The address is not valid.");
     }
 
     private static LineSettings SettingsOf(LineSettingsInfo? line)

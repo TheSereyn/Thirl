@@ -1,10 +1,11 @@
 using System.Text.Json;
 using Thirl.Contracts;
+using Thirl.Hosts;
 using Thirl.Sessions;
 
 namespace Thirl.Engine;
 
-/// <summary>Turns what happens in the sessions into messages.</summary>
+/// <summary>Turns what the engine knows into messages, and back.</summary>
 internal static class Messages
 {
     public static SessionChanged ToChange(string sessionId, SessionStatus status)
@@ -102,6 +103,57 @@ internal static class Messages
             SerialControlLine.Rts => ControlLine.Rts,
             _ => throw new ArgumentOutOfRangeException(nameof(line), line, "Unknown line."),
         };
+    }
+
+    /// <returns>What is wrong with the address, or null when nothing is.</returns>
+    /// <exception cref="ArgumentException">Something else is wrong.</exception>
+    public static AddressProblem? ToDetails(string name, SessionKind kind, string address, LineSettingsInfo? line, string notes, out HostDetails? details)
+    {
+        var hostKind = kind switch
+        {
+            SessionKind.Ssh => HostKind.Ssh,
+            SessionKind.Telnet => HostKind.Telnet,
+            SessionKind.Serial => HostKind.Serial,
+            _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown kind."),
+        };
+        return HostDetails.Create(name, hostKind, address, line is null ? null : ToSettings(line), notes, out details);
+    }
+
+    public static HostListInfo ToInfo(HostList list)
+    {
+        return new HostListInfo([.. list.Hosts.Select(ToInfo)]);
+    }
+
+    private static SavedHostInfo ToInfo(SavedHost host)
+    {
+        var details = host.Details;
+        var kind = details.Kind switch
+        {
+            HostKind.Ssh => SessionKind.Ssh,
+            HostKind.Telnet => SessionKind.Telnet,
+            HostKind.Serial => SessionKind.Serial,
+            _ => throw new ArgumentOutOfRangeException(nameof(host), details.Kind, "Unknown kind."),
+        };
+        return new SavedHostInfo(host.Id, details.Name, kind, details.Address, details.Notes, details.Line is null ? null : ToInfo(details.Line));
+    }
+
+    private static LineSettingsInfo ToInfo(LineSettings line)
+    {
+        var parity = line.Parity switch
+        {
+            Parity.None => LineParity.None,
+            Parity.Odd => LineParity.Odd,
+            Parity.Even => LineParity.Even,
+            _ => throw new ArgumentOutOfRangeException(nameof(line), line.Parity, "Unknown parity."),
+        };
+        var flowControl = line.FlowControl switch
+        {
+            FlowControl.None => LineFlowControl.None,
+            FlowControl.RtsCts => LineFlowControl.RtsCts,
+            FlowControl.XonXoff => LineFlowControl.XonXoff,
+            _ => throw new ArgumentOutOfRangeException(nameof(line), line.FlowControl, "Unknown flow control."),
+        };
+        return new LineSettingsInfo(line.BaudRate, line.DataBits, parity, line.StopBits, flowControl, line.Dtr, line.Rts, (int)line.PasteWait.TotalMilliseconds);
     }
 
     private static string ToCode(EndReason reason)

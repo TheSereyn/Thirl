@@ -1,6 +1,10 @@
 import { useCallback, useMemo, useReducer, useRef, useState } from 'react'
 import styles from './App.module.css'
 import { useEngineStatus } from './engine/useEngineStatus'
+import { HostDialog } from './hosts/HostDialog'
+import { HostPanel } from './hosts/HostPanel'
+import { useHosts } from './hosts/useHosts'
+import { titleOf } from './hosts/words'
 import { SettingsDialog } from './settings/SettingsDialog'
 import { SettingsNotice } from './settings/SettingsNotice'
 import { useSettings } from './settings/useSettings'
@@ -15,13 +19,22 @@ import { changeWorkspace, emptyWorkspace } from './workspace/workspace'
 export function App(): React.JSX.Element {
   const engine = useEngineStatus()
   const { settings, problem, change, dismiss } = useSettings(engine.state)
+  const hosts = useHosts(engine.state)
   const forScreenReader = settings.screenReaderMode
   const [workspace, dispatch] = useReducer(changeWorkspace, emptyWorkspace)
   const { tabs, current, turn } = workspace
   const strip = useRef<HTMLElement>(null)
-  const [isSetting, setIsSetting] = useState(false)
+  const [dialog, setDialog] = useState<'settings' | 'host'>()
+  const isSetting = dialog === 'settings'
+  /** It shows from the start, and takes the focus only when the user asks for it. */
+  const [hostPanel, setHostPanel] = useState<'shown' | 'askedFor' | 'hidden'>('shown')
   const isSplit = (tabs.find(({ id }) => id === current)?.panes.length ?? 0) > 1
-  useShortcuts(dispatch, isSplit)
+
+  const toggleHosts = (): void => {
+    setHostPanel(hostPanel === 'hidden' ? 'askedFor' : 'hidden')
+    if (hostPanel !== 'hidden') dispatch({ type: 'return' })
+  }
+  useShortcuts(dispatch, toggleHosts, isSplit)
 
   const {
     terminalScheme: scheme,
@@ -46,6 +59,14 @@ export function App(): React.JSX.Element {
     <div className={styles.app}>
       <h1 className="visually-hidden">Thirl</h1>
       <header ref={strip} className={styles.strip}>
+        <button
+          className={styles.hosts}
+          title="Ctrl+Shift+L"
+          aria-pressed={hostPanel !== 'hidden'}
+          onClick={toggleHosts}
+        >
+          Hosts
+        </button>
         <TabStrip tabs={tabs} current={current} dispatch={dispatch} />
         <button
           className={styles.newTab}
@@ -64,7 +85,7 @@ export function App(): React.JSX.Element {
         >
           Screen reader mode
         </button>
-        <button className={styles.settings} onClick={() => setIsSetting(true)}>
+        <button className={styles.settings} onClick={() => setDialog('settings')}>
           Settings
         </button>
       </header>
@@ -78,27 +99,37 @@ export function App(): React.JSX.Element {
           }}
         />
       )}
-      <main className={styles.tabs}>
-        <TerminalLook value={look}>
-          {tabs.map((tab) => (
-            <TabPanel
-              key={tab.id}
-              tab={tab}
-              turn={tab.id === current ? turn : 0}
-              engine={engine}
-              forScreenReader={forScreenReader}
-              dispatch={dispatch}
-              onLeave={leaveTerminal}
-            />
-          ))}
-        </TerminalLook>
-      </main>
+      <div className={styles.body}>
+        {hostPanel !== 'hidden' && (
+          <HostPanel
+            state={hosts}
+            takesFocus={hostPanel === 'askedFor'}
+            onAdd={() => setDialog('host')}
+            onOpen={(host) => dispatch({ type: 'connect', destination: host })}
+          />
+        )}
+        <main className={styles.tabs}>
+          <TerminalLook value={look}>
+            {tabs.map((tab) => (
+              <TabPanel
+                key={tab.id}
+                tab={tab}
+                turn={tab.id === current ? turn : 0}
+                engine={engine}
+                forScreenReader={forScreenReader}
+                dispatch={dispatch}
+                onLeave={leaveTerminal}
+              />
+            ))}
+          </TerminalLook>
+        </main>
+      </div>
       {isSetting && (
         <SettingsDialog
           settings={settings}
           onChange={change}
           onClose={() => {
-            setIsSetting(false)
+            setDialog(undefined)
             dispatch({ type: 'return' })
           }}
         >
@@ -106,7 +137,20 @@ export function App(): React.JSX.Element {
           {announcements}
         </SettingsDialog>
       )}
-      {!isSetting && announcements}
+      {dialog === 'host' && (
+        <HostDialog
+          ready={engine.state === 'running'}
+          onSave={async (details) => {
+            const result = await hosts.add(details)
+            if (result.ok) dispatch({ type: 'say', text: `Saved ${titleOf(details)}.` })
+            return result
+          }}
+          onClose={() => setDialog(undefined)}
+        >
+          {announcements}
+        </HostDialog>
+      )}
+      {!dialog && announcements}
     </div>
   )
 }

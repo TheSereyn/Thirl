@@ -5,17 +5,19 @@ import styles from './SerialPortField.module.css'
 interface SerialPortFieldProps {
   /** Whether the engine can look for ports. */
   ready: boolean
+  /** Only a screen reader gets the label. */
+  hidesLabel?: boolean
   /** Undefined until the user chooses, or for the first session. */
   port: string | undefined
   /** The id of what is wrong with the port. */
   problemId?: string
-  field: RefCallback<HTMLInputElement | HTMLSelectElement>
+  field?: RefCallback<HTMLInputElement | HTMLSelectElement>
   onPort: (port: string) => void
 }
 
 /** The serial ports of this computer to choose from. Any other can be typed. */
 export function SerialPortField(props: SerialPortFieldProps): React.JSX.Element {
-  const { ready, port, problemId, field, onPort } = props
+  const { ready, hidesLabel = true, port, problemId, field, onPort } = props
   const { ports, status, refresh } = usePorts(ready)
   const statusId = useId()
   // Until the list is there, the port of the last session is what we know of.
@@ -32,7 +34,7 @@ export function SerialPortField(props: SerialPortFieldProps): React.JSX.Element 
       <ChoiceField
         ref={field}
         label="Port"
-        hidesLabel
+        hidesLabel={hidesLabel}
         choices={choices}
         value={port ?? ''}
         placeholder={ports ? 'Choose a port' : 'Looking for ports…'}

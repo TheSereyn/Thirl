@@ -58,6 +58,8 @@ export interface TabState {
 export interface PaneState {
   id: string
   view: SessionView
+  /** Its pane opens a session with this by itself, once for each object. */
+  connectTo?: Destination
   /** Not 0 while the user searches its output. Goes up when they ask for that again. */
   searching: number
   /** Its session ended unexpectedly, and the user has not been here since. */
@@ -78,6 +80,8 @@ export interface Message {
 
 export type WorkspaceAction =
   | { type: 'open' }
+  /** Opens a session, in the current pane when that has none, or else in a new tab. */
+  | { type: 'connect'; destination: Destination }
   | { type: 'select'; tab: string }
   /** Goes to the next tab, or to the one before. The first follows the last. */
   | { type: 'step'; by: 1 | -1 }
@@ -162,6 +166,8 @@ function change(last: Workspace, action: WorkspaceAction): Workspace {
       const tab = newTab(last.count + 1)
       return goTo({ ...last, tabs: [...last.tabs, tab], count: last.count + 1 }, tab.id)
     }
+    case 'connect':
+      return connect(last, action.destination)
     case 'select':
       return goTo(last, action.tab)
     case 'step': {
@@ -215,6 +221,15 @@ function change(last: Workspace, action: WorkspaceAction): Workspace {
     case 'said':
       return { ...last, messages: last.messages.filter(({ id }) => id !== action.id) }
   }
+}
+
+function connect(last: Workspace, destination: Destination): Workspace {
+  const pane = currentPane(tabInUse(last))
+  if (!pane.view.status && !pane.connectTo) {
+    return goTo(changePane(last, pane.id, { connectTo: destination }), last.current)
+  }
+  const next = change(last, { type: 'open' })
+  return changePane(next, currentPane(tabInUse(next)).id, { connectTo: destination })
 }
 
 function newTab(number: number): TabState {

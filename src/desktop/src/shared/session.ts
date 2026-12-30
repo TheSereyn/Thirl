@@ -1,4 +1,5 @@
-export type SessionKind = 'ssh' | 'telnet' | 'serial'
+export const sessionKinds = ['ssh', 'telnet', 'serial'] as const
+export type SessionKind = (typeof sessionKinds)[number]
 
 /** What a session connects to. */
 export interface Destination {

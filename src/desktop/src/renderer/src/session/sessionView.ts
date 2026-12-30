@@ -1,3 +1,4 @@
+import { errorCodes } from '../../../shared/result'
 import type { Destination, PasteProgress, SessionStatus } from '../../../shared/session'
 
 export type OpenFailure =
@@ -8,6 +9,26 @@ export type OpenFailure =
   | 'unexpectedUsername'
   | 'invalidSerialPort'
   | 'unavailable'
+
+/** @param code The code of the engine's refusal. */
+export function openFailureOf(code: number): OpenFailure {
+  switch (code) {
+    case errorCodes.invalidHost:
+      return 'invalidHost'
+    case errorCodes.invalidPort:
+      return 'invalidPort'
+    case errorCodes.invalidUsername:
+      return 'invalidUsername'
+    case errorCodes.missingUsername:
+      return 'missingUsername'
+    case errorCodes.unexpectedUsername:
+      return 'unexpectedUsername'
+    case errorCodes.invalidSerialPort:
+      return 'invalidSerialPort'
+    default:
+      return 'unavailable'
+  }
+}
 
 /** What the interface shows about the session with the last destination that the user connected to. */
 export interface SessionView extends Destination {

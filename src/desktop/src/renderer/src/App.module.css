@@ -20,10 +20,17 @@
     }
 }
 
+/* The hosts beside the sessions. */
+.body {
+    flex: 1;
+    min-block-size: 0;
+    display: flex;
+}
+
 /* The tabs share one cell, and only the current one shows. */
 .tabs {
     flex: 1;
-    min-block-size: 0;
+    min-inline-size: 0;
     display: grid;
     grid-template: minmax(0, 1fr) / minmax(0, 1fr);
 }
@@ -39,6 +46,7 @@
     margin-inline-end: auto;
 }
 
+.hosts,
 .newTab,
 .mode,
 .settings {

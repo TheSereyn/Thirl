@@ -1,5 +1,6 @@
 import type { Api } from '../src/preload/index'
 import type { EngineStatus } from '../src/shared/engineStatus'
+import type { SavedHost } from '../src/shared/hosts'
 import type { Result } from '../src/shared/result'
 import type {
   OutputBatch,
@@ -18,6 +19,12 @@ export interface Fake {
   changeStatus: (status: EngineStatus) => void
   /** Makes sessions.open() and sessions.setControlLine() refuse with this code. Otherwise each session gets an id: session-1, session-2 and so on. */
   refusal: number | undefined
+  /** The saved hosts. A new one gets the id host-1, host-2 and so on. */
+  hosts: SavedHost[]
+  /** Whether hosts.read() cannot read the file. */
+  areHostsUnreadable: boolean
+  /** Makes every change of the saved hosts fail with this code. */
+  hostRefusal: number | undefined
   /** The answer to settings.read(). */
   stored: StoredSettings
   /** The answer to settings.read() waits for this. */
@@ -38,7 +45,7 @@ export interface Fake {
   endOutput: (id?: string) => void
   /** How many batches of a session's output the page has not asked for yet. */
   unread: (id: string) => number
-  /** Every call about sessions and settings, in order, with what the page sent. Bytes become text. */
+  /** Every call about sessions, hosts and settings, in order, with what the page sent. Bytes become text. */
   calls: unknown[][]
 }
 
@@ -74,6 +81,9 @@ export function installFakeApi(): void {
       statusListeners.forEach((listener) => listener(status))
     },
     refusal: undefined,
+    hosts: [],
+    areHostsUnreadable: false,
+    hostRefusal: undefined,
     stored: {
       settings: {
         screenReaderMode: false,
@@ -108,6 +118,13 @@ export function installFakeApi(): void {
     fake.calls.push(call)
     return { ok: true, value: undefined }
   }
+
+  const changeHosts = (change: (hosts: SavedHost[]) => SavedHost[]): Result<SavedHost[]> => {
+    if (fake.hostRefusal !== undefined) return { ok: false, code: fake.hostRefusal }
+    fake.hosts = change(fake.hosts)
+    return { ok: true, value: fake.hosts }
+  }
+  let added = 0
 
   const api: Api = {
     engine: {
@@ -164,6 +181,16 @@ export function installFakeApi(): void {
       listPorts: async () => {
         fake.calls.push(['listPorts'])
         return fake.ports ? { ok: true, value: fake.ports } : { ok: false, code: -1 }
+      }
+    },
+    hosts: {
+      read: async () => ({
+        ok: true,
+        value: { hosts: fake.hosts, isUnreadable: fake.areHostsUnreadable }
+      }),
+      add: async (details) => {
+        fake.calls.push(['addHost', details])
+        return changeHosts((hosts) => [...hosts, { ...details, id: `host-${++added}` }])
       }
     },
     settings: {

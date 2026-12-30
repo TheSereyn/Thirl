@@ -1,0 +1,33 @@
+.form {
+    align-items: stretch;
+}
+
+.field {
+    display: grid;
+    gap: var(--space-2xs);
+}
+
+.field input,
+.field textarea {
+    min-inline-size: 0;
+    font-weight: var(--font-weight-body);
+}
+
+.field textarea {
+    resize: vertical;
+}
+
+.port {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: var(--space-xs);
+}
+
+.hint {
+    color: var(--color-text-muted);
+}
+
+.problem {
+    color: var(--color-danger);
+}

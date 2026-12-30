@@ -1,16 +1,12 @@
-import { useCallback, useId, useRef, useState } from 'react'
-import { defaultLine, type Destination, type SessionKind } from '../../../shared/session'
+import { useCallback, useId, useRef } from 'react'
+import type { Destination, SessionKind } from '../../../shared/session'
 import { PrimaryButton } from '../controls/PrimaryButton'
 import { usePaneFocus } from '../pane/paneFocus'
 import { LineFields } from './LineFields'
 import styles from './QuickConnect.module.css'
 import { SerialPortField } from './SerialPortField'
-import { kindNames } from './words'
-
-const placeholders: Record<Exclude<SessionKind, 'serial'>, string> = {
-  ssh: 'Connect to user@host',
-  telnet: 'Connect to host or host:port'
-}
+import { useDestination } from './useDestination'
+import { addressPlaceholders, kindNames } from './words'
 
 interface QuickConnectProps {
   /** Whether the engine is ready to connect. */
@@ -26,12 +22,8 @@ interface QuickConnectProps {
 /** The field that opens a session from a typed address. */
 export function QuickConnect(props: QuickConnectProps): React.JSX.Element {
   const { ready, destination: last, problem, autoFocus, onConnect } = props
-  const isLastSerial = last.kind === 'serial'
-  const [kind, setKind] = useState(last.kind)
-  const [address, setAddress] = useState(isLastSerial ? '' : last.address)
-  /** Undefined until the user or the list of ports says which. */
-  const [port, setPort] = useState(isLastSerial ? last.address : undefined)
-  const [line, setLine] = useState(last.line ?? defaultLine)
+  const input = useDestination(last)
+  const { kind, setKind, address, setAddress, port, setPort, line, setLine } = input
   const field = useRef<HTMLInputElement | HTMLSelectElement>(null)
   const setField = useCallback((element: HTMLInputElement | HTMLSelectElement | null) => {
     field.current = element
@@ -46,7 +38,7 @@ export function QuickConnect(props: QuickConnectProps): React.JSX.Element {
       className={styles.form}
       onSubmit={(event) => {
         event.preventDefault()
-        onConnect(kind === 'serial' ? { kind, address: port ?? '', line } : { kind, address })
+        onConnect(input.destination)
       }}
     >
       <select
@@ -78,7 +70,7 @@ export function QuickConnect(props: QuickConnectProps): React.JSX.Element {
           value={address}
           aria-invalid={problem !== undefined}
           aria-describedby={problem ? problemId : undefined}
-          placeholder={placeholders[kind]}
+          placeholder={addressPlaceholders[kind]}
           required
           autoCapitalize="off"
           autoComplete="off"

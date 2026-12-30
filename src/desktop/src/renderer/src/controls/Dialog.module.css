@@ -1,0 +1,34 @@
+.dialog {
+    margin-block: 0;
+    margin-inline: auto 0;
+    inline-size: min(100%, var(--size-side));
+    block-size: 100%;
+    max-inline-size: none;
+    max-block-size: none;
+    padding: 0;
+    border: 0;
+    border-inline-start: var(--border-width) solid var(--color-control);
+    background-color: var(--color-surface-raised);
+    color: inherit;
+}
+
+/* The terminals behind it stay as they are, because the user is choosing how they look. */
+.dialog::backdrop {
+    background-color: transparent;
+}
+
+.body {
+    --stack-space: var(--space-lg);
+
+    padding: var(--space-lg);
+}
+
+.header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.title {
+    font-size: var(--font-size-lg);
+}

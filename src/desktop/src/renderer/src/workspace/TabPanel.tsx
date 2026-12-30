@@ -44,6 +44,7 @@ export const TabPanel = memo(function TabPanel(props: TabPanelProps): React.JSX.
           id={pane.id}
           tab={id}
           view={pane.view}
+          connectTo={pane.connectTo}
           place={places.panes.get(pane.id)!}
           isSplit={panes.length > 1}
           isShown={turn > 0}

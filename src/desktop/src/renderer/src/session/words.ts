@@ -138,6 +138,12 @@ export const kindNames: Record<SessionKind, string> = {
   serial: 'Serial'
 }
 
+/** What to type where the user types an address. */
+export const addressPlaceholders: Record<Exclude<SessionKind, 'serial'>, string> = {
+  ssh: 'Connect to user@host',
+  telnet: 'Connect to host or host:port'
+}
+
 /** Short for data terminal ready and request to send, which nobody says. */
 export const controlLineNames: Record<ControlLine, string> = { dtr: 'DTR', rts: 'RTS' }
 

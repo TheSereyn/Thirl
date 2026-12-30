@@ -1,4 +1,3 @@
-import { errorCodes } from '../../../shared/result'
 import type {
   ControlLine,
   Destination,
@@ -8,7 +7,7 @@ import type {
 } from '../../../shared/session'
 import type { Screen } from '../terminal/screen'
 import { sessionChanges } from './sessionChanges'
-import type { OpenFailure, SessionView } from './sessionView'
+import { openFailureOf, type SessionView } from './sessionView'
 
 /** The most input to send at once, in bytes. */
 const maxWrite = 256 * 1024
@@ -261,23 +260,4 @@ function endOfLines(input: Uint8Array, start: number): number {
   // The terminal pastes every end of a line as a carriage return.
   const end = input.lastIndexOf(0x0d, longest - 1) + 1
   return end > start ? end : longest
-}
-
-function openFailureOf(code: number): OpenFailure {
-  switch (code) {
-    case errorCodes.invalidHost:
-      return 'invalidHost'
-    case errorCodes.invalidPort:
-      return 'invalidPort'
-    case errorCodes.invalidUsername:
-      return 'invalidUsername'
-    case errorCodes.missingUsername:
-      return 'missingUsername'
-    case errorCodes.unexpectedUsername:
-      return 'unexpectedUsername'
-    case errorCodes.invalidSerialPort:
-      return 'invalidSerialPort'
-    default:
-      return 'unavailable'
-  }
 }

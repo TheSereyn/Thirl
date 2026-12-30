@@ -1,10 +1,13 @@
 import type { Destination } from '../../../shared/session'
+import type { SavedHost } from '../../../shared/hosts'
 import {
   destinationOf,
+  isOpen,
   isReconnecting,
   progressOf,
   showsTerminal,
-  type SessionView
+  type SessionView,
+  type Target
 } from '../session/sessionView'
 import {
   announceDrop,
@@ -59,7 +62,7 @@ export interface PaneState {
   id: string
   view: SessionView
   /** Its pane is about to open a session with this by itself. */
-  connectTo?: Destination
+  connectTo?: Target
   /** Not 0 while the user searches its output. Goes up when they ask for that again. */
   searching: number
   /** Its session ended unexpectedly, and the user has not been here since. */
@@ -80,8 +83,13 @@ export interface Message {
 
 export type WorkspaceAction =
   | { type: 'open' }
-  /** Opens a session, in the current pane when that has none, or else in a new tab. */
-  | { type: 'connect'; destination: Destination }
+  /**
+   * Goes to the open session of a saved host. Without one, or when the user wants another, it opens a session, in the
+   * current pane when that has none, or else in a new tab.
+   */
+  | { type: 'connect'; host: SavedHost; another?: boolean }
+  /** Goes to a pane, also in another tab. */
+  | { type: 'show'; pane: string }
   | { type: 'select'; tab: string }
   /** Goes to the next tab, or to the one before. The first follows the last. */
   | { type: 'step'; by: 1 | -1 }
@@ -167,7 +175,9 @@ function change(last: Workspace, action: WorkspaceAction): Workspace {
       return goTo({ ...last, tabs: [...last.tabs, tab], count: last.count + 1 }, tab.id)
     }
     case 'connect':
-      return connect(last, action.destination)
+      return connect(last, action.host, action.another ?? false)
+    case 'show':
+      return goToPane(last, action.pane)
     case 'select':
       return goTo(last, action.tab)
     case 'step': {
@@ -223,14 +233,30 @@ function change(last: Workspace, action: WorkspaceAction): Workspace {
   }
 }
 
-function connect(last: Workspace, destination: Destination): Workspace {
+/** The sessions that have a place in the window, in the order of the tabs. Also those that have ended. */
+export function sessionsOf(workspace: Workspace): PaneState[] {
+  return panesInOrder(workspace).filter(({ view }) => view.status !== undefined || isOpen(view))
+}
+
+/** The open sessions of a saved host. */
+export function sessionsWith(sessions: PaneState[], host: string): PaneState[] {
+  return sessions.filter(({ view }) => view.host?.id === host && isOpen(view))
+}
+
+function connect(last: Workspace, host: SavedHost, another: boolean): Workspace {
+  const panes = panesInOrder(last)
+  const open =
+    panes.find(({ connectTo }) => connectTo?.host?.id === host.id) ??
+    sessionsWith(panes, host.id)[0]
+  if (open && !another) return goToPane(last, open.id)
+  const target: Target = { ...destinationOf(host), host: { id: host.id, name: host.name } }
   const pane = currentPane(tabInUse(last))
   // Output that is still there is worth keeping.
   if (!pane.view.status && !pane.view.hasOutput && !pane.connectTo) {
-    return goTo(changePane(last, pane.id, { connectTo: destination }), last.current)
+    return goTo(changePane(last, pane.id, { connectTo: target }), last.current)
   }
   const next = change(last, { type: 'open' })
-  return changePane(next, currentPane(tabInUse(next)).id, { connectTo: destination })
+  return changePane(next, currentPane(tabInUse(next)).id, { connectTo: target })
 }
 
 function newTab(number: number): TabState {
@@ -246,7 +272,7 @@ function isConnected(view: SessionView): boolean {
   return view.status?.state === 'connected'
 }
 
-function tabInUse(last: Workspace): TabState {
+export function tabInUse(last: Workspace): TabState {
   return last.tabs.find(({ id }) => id === last.current)!
 }
 
@@ -315,10 +341,15 @@ function attend(last: Workspace): Workspace {
     others.find((pane) => needsUser(last, pane)) ?? others.find(({ view }) => isReconnecting(view))
   // The only one is where the user is.
   if (!next) return goTo(last, last.current)
-  const tab = tabWith(last, next.id)!
+  return goToPane(last, next.id)
+}
+
+function goToPane(last: Workspace, id: string): Workspace {
+  const tab = tabWith(last, id)
+  if (!tab) return last
   return tab.id === last.current
-    ? enter(last, next.id)
-    : goTo(changeTab(last, tab.id, { current: next.id }), tab.id)
+    ? enter(last, id)
+    : goTo(changeTab(last, tab.id, { current: id }), tab.id)
 }
 
 function search(last: Workspace, id: string): Workspace {
@@ -437,7 +468,7 @@ function findNews(before: SessionView, view: SessionView): PaneNews | undefined 
   }
   if (status?.state === 'ended') return { kind: 'ended', text: describeEnd(view, status) }
   return progressOf(view) === 'needsUser'
-    ? { kind: 'needsUser', text: `${nameOf(address)} needs you.` }
+    ? { kind: 'needsUser', text: `${nameOf(view)} needs you.` }
     : undefined
 }
 

@@ -4,10 +4,13 @@ import {
   calls,
   change,
   connected,
+  connectedByTelnet,
   expectFocus,
+  openAnother,
   openConnected,
   openReady,
-  tabs
+  tabs,
+  TERMINAL
 } from '../../../../test/session'
 import { defaultLine } from '../../../shared/session'
 
@@ -16,8 +19,9 @@ function panel(page: Page): ReturnType<Page['locator']> {
 }
 
 /** What the list shows, a line for each host. */
-async function listed(page: Page): Promise<string[]> {
-  const texts = await panel(page).getByRole('listitem').allInnerTexts()
+async function listed(page: Page, list = 'Saved hosts'): Promise<string[]> {
+  const rows = panel(page).getByRole('list', { name: list }).locator('[data-row]')
+  const texts = await rows.allInnerTexts()
   return texts.map((text) => text.replace(/\n+/g, ' | '))
 }
 
@@ -42,13 +46,13 @@ test('a host that the user adds is saved, listed, and opened with one click', as
     ]
   ])
 
-  await panel(page).getByRole('button', { name: 'Core switch' }).click()
+  await savedHost(page, 'Core switch').click()
   await expect.poll(async () => (await calls(page, 'open')).length).toBe(1)
   const [[, address, , kind]] = await calls(page, 'open')
   expect([address, kind]).toEqual(['admin@switch-1.example.com', 'ssh'])
   // In the tab that had no session yet.
   await change(page, connected)
-  await expect.poll(() => tabs(page)).toEqual(['admin@switch-1.example.com, connected'])
+  await expect.poll(() => tabs(page)).toEqual(['Core switch, connected'])
 })
 
 test('a serial host keeps its port and line settings', async () => {
@@ -60,21 +64,21 @@ test('a serial host keeps its port and line settings', async () => {
   await form.getByText('Line settings').click()
   await form.getByLabel('Baud rate').selectOption('115200')
   await form.getByRole('button', { name: 'Save' }).click()
-  await panel(page).getByRole('button', { name: 'COM4' }).click()
+  await savedHost(page, 'COM4').click()
 
   await expect.poll(async () => (await calls(page, 'open')).length).toBe(1)
   const [[, address, , kind, line]] = await calls(page, 'open')
   expect([address, kind, line]).toEqual(['COM4', 'serial', { ...defaultLine, baudRate: 115200 }])
 })
 
-test('a click opens a new tab when the current one has a session', async () => {
+test('a click opens a new tab when the current one has the session of another host', async () => {
   const page = await openConnected()
   await page.getByRole('button', { name: 'Add host' }).click()
   await page.getByRole('dialog').getByLabel('Kind of session').selectOption('Telnet')
   await page.getByLabel('Address').fill('console-1.example.com')
   await page.keyboard.press('Enter')
 
-  await panel(page).getByRole('button', { name: 'console-1' }).dblclick()
+  await savedHost(page, 'console-1').dblclick()
 
   await expect.poll(() => tabs(page)).toHaveLength(2)
   await expect.poll(async () => (await calls(page, 'open')).length).toBe(2)
@@ -121,12 +125,116 @@ test('a pane whose session did not open is used for the next host', async () => 
     }))
     fake.refusal = 1007
   })
-  await panel(page).getByRole('button', { name: 'switch-1' }).click()
+  await savedHost(page, 'switch-1').click()
   await page.getByRole('dialog', { name: 'Who signs in?' }).getByText('switch-1').first().waitFor()
 
-  await panel(page).getByRole('button', { name: 'switch-2' }).click()
+  await savedHost(page, 'switch-2').click()
 
   await expect.poll(() => tabs(page)).toEqual(['switch-2, needs you'])
+})
+
+/** Opens the interface with saved hosts of these names, at name.example.com over Telnet. */
+function openWithHosts(): Promise<Page> {
+  return openReady((fake) => {
+    fake.hosts = ['alpha', 'beta'].map((name) => ({
+      ...{ id: name, name, kind: 'telnet', address: `${name}.example.com`, notes: '' }
+    }))
+  })
+}
+
+function savedHost(page: Page, name: string): ReturnType<Page['locator']> {
+  return page.getByRole('list', { name: 'Saved hosts' }).getByRole('button', { name }).first()
+}
+
+test('the open sessions show with their state, also those that are not saved', async () => {
+  const page = await openConnected()
+  expect(await listed(page, 'Open sessions')).toEqual(['deploy@web-01 | connected'])
+
+  await openAnother(page, 'deploy@web-02')
+  await change(page, { state: 'ended', reason: 'closedByHost', signInMethods: [] }, 'session-1')
+  await expect
+    .poll(() => listed(page, 'Open sessions'))
+    .toEqual(['deploy@web-01 | ended', 'deploy@web-02 | connected'])
+
+  await panel(page).getByRole('button', { name: 'deploy@web-01' }).click()
+  await page.getByRole('tab', { name: 'deploy@web-01', selected: true }).waitFor()
+  const row = panel(page).getByRole('button', { name: 'deploy@web-01' })
+  expect(await row.getAttribute('aria-current')).toBe('true')
+})
+
+test('a click on a saved host that is open goes to its session, and a double-click opens only one', async () => {
+  const page = await openWithHosts()
+  await savedHost(page, 'alpha').dblclick()
+  await expect.poll(async () => (await calls(page, 'open')).length).toBe(1)
+  await change(page, connectedByTelnet)
+  await savedHost(page, 'beta').click()
+  await expect.poll(async () => (await calls(page, 'open')).length).toBe(2)
+  await change(page, connectedByTelnet)
+
+  await savedHost(page, 'alpha').click()
+
+  await page.getByRole('tab', { name: 'alpha', selected: true }).waitFor()
+  await expectFocus(page, TERMINAL)
+  expect(await calls(page, 'open')).toHaveLength(2)
+})
+
+test('a saved host whose session has ended opens a new one', async () => {
+  const page = await openWithHosts()
+  await savedHost(page, 'alpha').click()
+  await change(page, connectedByTelnet)
+  await change(page, { state: 'ended', reason: 'closedByHost', signInMethods: [] })
+  await page.getByRole('button', { name: 'Reconnect' }).waitFor()
+
+  await savedHost(page, 'alpha').click()
+
+  await expect.poll(async () => (await calls(page, 'open')).length).toBe(2)
+  await expect.poll(() => listed(page, 'Open sessions')).toHaveLength(2)
+})
+
+test('the menu of a saved host opens another session, with the mouse', async () => {
+  const page = await openWithHosts()
+  await savedHost(page, 'alpha').click()
+  await change(page, connectedByTelnet)
+
+  await savedHost(page, 'alpha').click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Open another session' }).click()
+
+  await expect.poll(() => listed(page, 'Open sessions')).toHaveLength(2)
+  await change(page, connectedByTelnet)
+  await panel(page).getByRole('button', { name: 'Actions for beta' }).click()
+  await page.getByRole('menu', { name: 'Actions for beta' }).waitFor()
+  await page.mouse.click(700, 300)
+  await expect.poll(() => page.getByRole('menu').count()).toBe(0)
+})
+
+test('the list works from the keyboard: arrows move, Enter opens or goes there, and the menu key shows the menu', async () => {
+  const page = await openWithHosts()
+  const focused = page.locator(':focus')
+  await page.keyboard.press('Control+Shift+L')
+  await page.keyboard.press('Control+Shift+L')
+  await expect.poll(() => focused.innerText()).toContain('alpha')
+  await page.keyboard.press('ArrowDown')
+  await expect.poll(() => focused.innerText()).toContain('beta')
+  await page.keyboard.press('Enter')
+  await expect.poll(async () => (await calls(page, 'open'))[0]?.[1]).toBe('beta.example.com')
+  await change(page, connectedByTelnet)
+  await expectFocus(page, TERMINAL)
+
+  await page.keyboard.press('Control+Shift+L')
+  await page.keyboard.press('Control+Shift+L')
+  await expect.poll(() => focused.innerText()).toContain('connected')
+  await page.keyboard.press('End')
+  await page.keyboard.press('Shift+F10')
+  await page.getByRole('menuitem', { name: 'Open another session' }).waitFor()
+  await page.keyboard.press('Escape')
+  await expect.poll(() => focused.innerText()).toContain('beta')
+  await page.keyboard.press('Tab')
+  expect(await focused.getAttribute('aria-label')).toBe('Actions for beta')
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Enter')
+
+  await expect.poll(async () => (await calls(page, 'open')).length).toBe(2)
+  await expect.poll(() => listed(page, 'Open sessions')).toHaveLength(2)
 })
 
 test('Ctrl+Shift+L hides the hosts and goes back to the session, and then shows them and goes there', async () => {
@@ -141,7 +249,7 @@ test('Ctrl+Shift+L hides the hosts and goes back to the session, and then shows 
   await page.keyboard.press('Control+Shift+L')
   await panel(page).waitFor()
   const focused = page.locator(':focus')
-  await expect.poll(() => focused.innerText()).toBe('Add host')
+  await expect.poll(() => focused.innerText()).toContain('deploy@web-01')
   await page.keyboard.press('Control+Shift+L')
   await page.keyboard.type('!')
   await expect

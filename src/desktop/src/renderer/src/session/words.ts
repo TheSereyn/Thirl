@@ -13,7 +13,8 @@ import {
   isReconnecting,
   progressOf,
   type Progress,
-  type SessionView
+  type SessionView,
+  type Target
 } from './sessionView'
 
 /** The words for what the engine and the session report. */
@@ -101,9 +102,9 @@ export function describeAttention(counts: { reconnecting: number; needing: numbe
     .join(', ')
 }
 
-/** What a tab is called. Only what the user typed, because a host may not rename it. */
-export function nameOf(address: string): string {
-  return address || 'New tab'
+/** What a session is called. Only what the user typed, because a host may not rename it. */
+export function nameOf({ host, address }: Target): string {
+  return host?.name || address || 'New tab'
 }
 
 const progressNames: Record<Progress, string> = {
@@ -115,20 +116,21 @@ const progressNames: Record<Progress, string> = {
   ended: 'ended'
 }
 
-function describeProgress(view: SessionView): string {
+/** The state of a session in one or two words. */
+export function describeProgress(view: SessionView): string {
   const progress = progressNames[progressOf(view)]
   return isNotEncrypted(view) ? `${progress}, not encrypted` : progress
 }
 
 /** The name and state of a tab in a few words, which are those of its pane in use. */
 export function describeTab(view: SessionView, panes: number): string {
-  const name = `${nameOf(view.address)}, ${describeProgress(view)}`
+  const name = `${nameOf(view)}, ${describeProgress(view)}`
   return panes > 1 ? `${name}, ${panes} panes` : name
 }
 
 /** The name and state of a pane in a few words. */
 export function describePane(view: SessionView): string {
-  return `${view.address || 'New pane'}, ${describeProgress(view)}`
+  return `${view.address ? nameOf(view) : 'New pane'}, ${describeProgress(view)}`
 }
 
 /** What a kind of session is called. */

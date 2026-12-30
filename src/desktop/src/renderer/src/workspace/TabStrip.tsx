@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { ProgressMark } from '../session/ProgressMark'
 import { isNotEncrypted, progressOf } from '../session/sessionView'
 import { describeTab, nameOf } from '../session/words'
 import styles from './TabStrip.module.css'
@@ -49,7 +50,7 @@ export function TabStrip({ tabs, current, dispatch }: TabStripProps): React.JSX.
       {tabs.map((tab) => {
         const { id, panes } = tab
         const { view } = currentPane(tab)
-        const name = nameOf(view.address)
+        const name = nameOf(view)
         const label = describeTab(view, panes.length)
         return (
           <div key={id} className={styles.tab} role="presentation" data-current={id === current}>
@@ -68,7 +69,7 @@ export function TabStrip({ tabs, current, dispatch }: TabStripProps): React.JSX.
               onClick={() => dispatch({ type: 'select', tab: id })}
               onKeyDown={(event) => onKeyDown(event, id)}
             >
-              <span className={styles.mark} data-progress={progressOf(view)} aria-hidden="true" />
+              <ProgressMark progress={progressOf(view)} />
               <span className={styles.address}>{name}</span>
               {isNotEncrypted(view) && <span className={styles.notEncrypted}>Not encrypted</span>}
               {panes.length > 1 && <span className={styles.count}>{panes.length}</span>}

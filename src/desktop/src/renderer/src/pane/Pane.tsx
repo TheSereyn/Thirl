@@ -1,6 +1,5 @@
 import { memo, useCallback, useEffect, useEffectEvent, useRef, type CSSProperties } from 'react'
 import type { EngineStatus } from '../../../shared/engineStatus'
-import type { Destination } from '../../../shared/session'
 import { ChangedKeyPrompt } from '../session/ChangedKeyPrompt'
 import { ControlLineButtons } from '../session/ControlLineButtons'
 import { EndedNotice } from '../session/EndedNotice'
@@ -17,7 +16,8 @@ import {
   isNotEncrypted,
   isReconnecting,
   showsTerminal,
-  type SessionView
+  type SessionView,
+  type Target
 } from '../session/sessionView'
 import { UsernamePrompt } from '../session/UsernamePrompt'
 import { useSession } from '../session/useSession'
@@ -38,7 +38,7 @@ interface PaneProps {
   tab: string
   view: SessionView
   /** What to open a session with, without waiting for the user. */
-  connectTo?: Destination
+  connectTo?: Target
   /** Where it is in its tab. */
   place: Place
   /** Its tab has other panes. */

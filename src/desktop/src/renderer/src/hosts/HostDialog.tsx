@@ -1,4 +1,4 @@
-import { useContext, useId, useState } from 'react'
+import { useContext, useEffect, useId, useRef, useState } from 'react'
 import {
   longestHostName,
   longestNotes,
@@ -63,10 +63,24 @@ function HostForm(props: HostDialogProps): React.JSX.Element {
   const { kind, address, port, line, destination } = input
   const { problem, isSaving, save } = useSave()
   const id = useId()
-  const problemId = problem?.field === 'address' ? `${id}-problem` : undefined
+  const isAddressWrong = problem?.field === 'address'
+  const problemId = isAddressWrong ? `${id}-problem` : undefined
+  const form = useRef<HTMLFormElement>(null)
+
+  // To what the user has to correct, which can be out of sight.
+  useEffect(() => {
+    if (problem) form.current?.querySelector<HTMLElement>('[aria-invalid=true]')?.focus()
+  }, [problem])
+
+  const reason = problem && (
+    <p id={problemId} className={styles.problem} role="alert">
+      {problem.text}
+    </p>
+  )
 
   return (
     <form
+      ref={form}
       className={`stack ${styles.form}`}
       onSubmit={(event) => {
         event.preventDefault()
@@ -117,7 +131,7 @@ function HostForm(props: HostDialogProps): React.JSX.Element {
             data-start
             value={address}
             maxLength={1024}
-            aria-invalid={problem?.field === 'address'}
+            aria-invalid={isAddressWrong}
             aria-describedby={problemId}
             placeholder={placeholders[kind]}
             required
@@ -128,6 +142,7 @@ function HostForm(props: HostDialogProps): React.JSX.Element {
           />
         </label>
       )}
+      {isAddressWrong && reason}
       {folders.length > 0 && (
         <SelectField
           label="Folder"
@@ -153,13 +168,9 @@ function HostForm(props: HostDialogProps): React.JSX.Element {
         />
       </label>
       <p id={`${id}-plain`} className={styles.hint}>
-        Thirl saves all of this as plain text. Keep passwords out of it.
+        Thirl saves notes as plain text. Keep passwords out of them.
       </p>
-      {problem && (
-        <p id={problemId} className={styles.problem} role="alert">
-          {problem.text}
-        </p>
-      )}
+      {!isAddressWrong && reason}
       <div className="cluster">
         <PrimaryButton>Save</PrimaryButton>
         <button type="button" onClick={close}>

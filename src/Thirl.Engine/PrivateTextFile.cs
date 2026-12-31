@@ -3,7 +3,13 @@ using System.Text;
 namespace Thirl.Engine;
 
 /// <summary>A text file in Thirl's data folder, which only the user can read.</summary>
-internal sealed class PrivateTextFile(string dataFolder, string name)
+/// <param name="dataFolder">The folder.</param>
+/// <param name="name">The name of the file.</param>
+/// <param name="withoutSecrets">
+/// Takes out of a damaged file what the copy of it may not hold. Gets a character for each byte, because the file need
+/// not be text.
+/// </param>
+internal sealed class PrivateTextFile(string dataFolder, string name, Func<string, string>? withoutSecrets = null)
 {
     private const UnixFileMode OnlyTheUser = UnixFileMode.UserRead | UnixFileMode.UserWrite;
 
@@ -73,12 +79,14 @@ internal sealed class PrivateTextFile(string dataFolder, string name)
         {
             text = change(null);
             // A copy, so that a crash before the new text is there leaves the damaged file, and not none.
-            File.Copy(_path, FreeNameForDamaged());
+            var damaged = await File.ReadAllBytesAsync(_path, cancellationToken);
+            var copy = withoutSecrets is null ? damaged : Encoding.Latin1.GetBytes(withoutSecrets(Encoding.Latin1.GetString(damaged)));
+            await WriteLockedAsync(FreeNameForDamaged(), copy, cancellationToken);
         }
 
         if (text is not null)
         {
-            await WriteLockedAsync(text, cancellationToken);
+            await WriteLockedAsync(_path, _encoding.GetBytes(text), cancellationToken);
         }
     }
 
@@ -134,7 +142,7 @@ internal sealed class PrivateTextFile(string dataFolder, string name)
         }
     }
 
-    private async Task WriteLockedAsync(string text, CancellationToken cancellationToken)
+    private async Task WriteLockedAsync(string path, byte[] content, CancellationToken cancellationToken)
     {
         // Written beside it first, so that a crash cannot leave half a file.
         var temporary = $"{_path}.{Guid.NewGuid():N}";
@@ -143,12 +151,12 @@ internal sealed class PrivateTextFile(string dataFolder, string name)
             var options = Private(new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write });
             await using (var stream = new FileStream(temporary, options))
             {
-                await stream.WriteAsync(_encoding.GetBytes(text), cancellationToken);
+                await stream.WriteAsync(content, cancellationToken);
                 await stream.FlushAsync(cancellationToken);
                 RandomAccess.FlushToDisk(stream.SafeFileHandle);
             }
 
-            File.Move(temporary, _path, overwrite: true);
+            File.Move(temporary, path, overwrite: true);
         }
         finally
         {

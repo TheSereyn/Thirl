@@ -60,7 +60,7 @@ public sealed record HostDetails
 
         var problem = kind switch
         {
-            HostKind.Ssh => HostAddress.Parse(address, out _),
+            HostKind.Ssh => ParseSsh(address),
             HostKind.Telnet => TelnetAddress.Parse(address, out _),
             HostKind.Serial => SerialAddress.Parse(address, line!, out _), // Checked above.
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown kind."),
@@ -72,6 +72,26 @@ public sealed record HostDetails
 
         details = problem is null ? new HostDetails(name, kind, address.Trim(), line, notes, folderId) : null;
         return problem;
+    }
+
+    /// <summary>What is left of an address with <see cref="AddressProblem.PasswordInAddress"/> when the colon and what follows it in the username go.</summary>
+    public static string WithoutPassword(string address)
+    {
+        ArgumentNullException.ThrowIfNull(address);
+        var at = address.LastIndexOf('@', StringComparison.Ordinal);
+        if (at < 0)
+        {
+            return address;
+        }
+
+        var username = address[..at].Split(':')[0];
+        return username.Length == 0 ? address[(at + 1)..] : username + address[at..];
+    }
+
+    private static AddressProblem? ParseSsh(string address)
+    {
+        var problem = HostAddress.Parse(address, out var parsed);
+        return parsed?.Username.Contains(':', StringComparison.Ordinal) == true ? AddressProblem.PasswordInAddress : problem;
     }
 }
 

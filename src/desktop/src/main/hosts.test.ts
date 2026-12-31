@@ -26,7 +26,9 @@ test('passes on the hosts that the engine has, and nothing that it does not know
       { id: 'outer', name: 'Site', parentId: null },
       { id: 'inner', name: 'Rack', parentId: 'outer', extra: 1 }
     ],
-    isDamaged: false
+    isDamaged: false,
+    passwordsRemovedFrom: ['a'],
+    arePasswordsStillInFile: false
   }))
 
   expect(await hosts.read()).toEqual({
@@ -40,7 +42,9 @@ test('passes on the hosts that the engine has, and nothing that it does not know
         { id: 'outer', name: 'Site' },
         { id: 'inner', name: 'Rack', parentId: 'outer' }
       ],
-      isDamaged: false
+      isDamaged: false,
+      passwordsRemovedFrom: ['a'],
+      arePasswordsStillInFile: false
     }
   })
 })
@@ -49,14 +53,43 @@ test.each([
   null,
   {},
   { hosts: [{ id: 'a', ...ssh }], folders: [] },
-  { hosts: [], isDamaged: false },
-  { hosts: [], folders: [{ id: 'a' }], isDamaged: false },
-  { hosts: [ssh], folders: [], isDamaged: false },
-  { hosts: [{ id: 'a', ...ssh, kind: 'rlogin' }], folders: [], isDamaged: false },
+  { hosts: [], isDamaged: false, passwordsRemovedFrom: [], arePasswordsStillInFile: false },
+  { hosts: [], folders: [], isDamaged: false, arePasswordsStillInFile: false },
+  {
+    hosts: [],
+    folders: [],
+    isDamaged: false,
+    passwordsRemovedFrom: [1],
+    arePasswordsStillInFile: false
+  },
+  { hosts: [], folders: [], isDamaged: false, passwordsRemovedFrom: [] },
+  {
+    hosts: [],
+    folders: [{ id: 'a' }],
+    isDamaged: false,
+    passwordsRemovedFrom: [],
+    arePasswordsStillInFile: false
+  },
+  {
+    hosts: [ssh],
+    folders: [],
+    isDamaged: false,
+    passwordsRemovedFrom: [],
+    arePasswordsStillInFile: false
+  },
+  {
+    hosts: [{ id: 'a', ...ssh, kind: 'rlogin' }],
+    folders: [],
+    isDamaged: false,
+    passwordsRemovedFrom: [],
+    arePasswordsStillInFile: false
+  },
   {
     hosts: [{ id: 'a', ...serial, line: { ...defaultLine, parity: 'mark' } }],
     folders: [],
-    isDamaged: false
+    isDamaged: false,
+    passwordsRemovedFrom: [],
+    arePasswordsStillInFile: false
   }
 ])('takes no answer like %j', async (answer) => {
   const { hosts } = hostsThatAnswer(() => answer)

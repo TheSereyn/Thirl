@@ -1,4 +1,5 @@
 using System.Text.Json;
+using StreamJsonRpc;
 using Thirl.Contracts;
 using TUnit.Assertions.Enums;
 
@@ -75,6 +76,42 @@ public sealed class HostListTests : IDisposable
 
         await Assert.That(await engine.RefusalAsync("hosts/add", new { name = "", kind, address, notes = "" }, cancellationToken)).IsEqualTo(code);
         await Assert.That(File.Exists(HostsFile)).IsFalse();
+    }
+
+    [Test]
+    [Arguments("admin:hunter2@switch-1")]
+    [Arguments(":hunter2@switch-1:2222")]
+    [Arguments("admin@example.com:hunter2@switch-1")]
+    [Arguments("admin:hunter2@more@[2001:db8::7]:2222")]
+    public async Task AddAndChange_OfAnAddressThatCanHoldAPassword_AreRefusedWithoutRepeatingIt(string address, CancellationToken cancellationToken)
+    {
+        await AddAsync("admin@switch-1", cancellationToken);
+        var before = await File.ReadAllTextAsync(HostsFile, cancellationToken);
+        await using var engine = new EngineClient(_dataFolder);
+        var id = (await engine.CallAsync("hosts/read", null, cancellationToken)).GetProperty("hosts")[0].GetProperty("id").GetString();
+
+        foreach (var (method, request) in new (string, object)[]
+        {
+            ("hosts/add", new { name = "", kind = "ssh", address, notes = "" }),
+            ("hosts/change", new { id, name = "", kind = "ssh", address, notes = "" }),
+        })
+        {
+            var error = await Assert.That(() => engine.CallAsync(method, request, cancellationToken)).Throws<RemoteRpcException>();
+            await Assert.That((int?)error?.ErrorCode).IsEqualTo(ErrorCodes.PasswordInAddress);
+            await Assert.That($"{error} {error?.ErrorData}").DoesNotContain("hunter2");
+        }
+
+        await Assert.That(await File.ReadAllTextAsync(HostsFile, cancellationToken)).IsEqualTo(before);
+    }
+
+    [Test]
+    [Arguments("admin@[2001:db8::7]:2222")]
+    [Arguments("admin@example.com@switch-1:2222")]
+    public async Task Add_OfAnAddressWithAColonAfterTheUsername_IsAllowed(string address, CancellationToken cancellationToken)
+    {
+        await AddAsync(address, cancellationToken);
+
+        await Assert.That((await ReadAsync(cancellationToken)).GetProperty("hosts")[0].GetProperty("address").GetString()).IsEqualTo(address);
     }
 
     [Test]
@@ -164,6 +201,94 @@ public sealed class HostListTests : IDisposable
         await Assert.That((await ReadAsync(cancellationToken)).GetProperty("hosts").GetArrayLength()).IsEqualTo(1);
         await Assert.That(await File.ReadAllTextAsync(HostsFile + ".damaged", cancellationToken)).IsEqualTo("{ first");
         await Assert.That(await File.ReadAllTextAsync(HostsFile + ".damaged-2", cancellationToken)).IsEqualTo("{ second");
+    }
+
+    [Test]
+    [Arguments("admin:hunter2@switch-1:2222", "admin@switch-1:2222")]
+    [Arguments("admin@example.com:hunter2@more@switch-1", "admin@example.com@switch-1")]
+    [Arguments(":hunter2@switch-1", "switch-1")]
+    public async Task Read_OfAnAddressWithAPassword_TakesItOutOfTheFileAndSaysSoOnce(string address, string left, CancellationToken cancellationToken)
+    {
+        await File.WriteAllTextAsync(HostsFile, WithPassword(address), cancellationToken);
+
+        var first = await ReadAsync(cancellationToken);
+        var second = await ReadAsync(cancellationToken);
+
+        await Assert.That(first.GetProperty("passwordsRemovedFrom").GetRawText()).IsEqualTo("""["a"]""");
+        await Assert.That(first.GetProperty("arePasswordsStillInFile").GetBoolean()).IsFalse();
+        await Assert.That(second.GetProperty("passwordsRemovedFrom").GetArrayLength()).IsEqualTo(0);
+        foreach (var list in new[] { first, second })
+        {
+            await Assert.That(list.GetProperty("isDamaged").GetBoolean()).IsFalse();
+            await Assert.That(list.GetProperty("hosts").EnumerateArray().Select(Describe)).IsEquivalentTo([$"Core|ssh|{left}|Rack 4", "|telnet|192.0.2.7|"], CollectionOrdering.Matching);
+        }
+
+        await Assert.That(await ReadFolderAsync(cancellationToken)).DoesNotContain("hunter2");
+    }
+
+    [Test]
+    public async Task Read_OfAPasswordThatCannotBeTakenOutOfTheFile_StillGivesTheHostsAndSaysSo(CancellationToken cancellationToken)
+    {
+        if (OperatingSystem.IsWindows() || Environment.IsPrivilegedProcess)
+        {
+            Skip.Test("Nothing stops this user from writing.");
+            return;
+        }
+
+        await ReadAsync(cancellationToken);
+        await File.WriteAllTextAsync(HostsFile, WithPassword("admin:hunter2@switch-1"), cancellationToken);
+        // The file for the lock is there already, so only the new list cannot be written.
+        File.SetUnixFileMode(_dataFolder, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        try
+        {
+            var list = await ReadAsync(cancellationToken);
+
+            await Assert.That(list.GetProperty("hosts")[0].GetProperty("address").GetString()).IsEqualTo("admin@switch-1");
+            await Assert.That(list.GetProperty("passwordsRemovedFrom").GetRawText()).IsEqualTo("""["a"]""");
+            await Assert.That(list.GetProperty("arePasswordsStillInFile").GetBoolean()).IsTrue();
+        }
+        finally
+        {
+            File.SetUnixFileMode(_dataFolder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+    }
+
+    [Test]
+    public async Task Add_ToAFileWithAPassword_TakesItOutAsWell(CancellationToken cancellationToken)
+    {
+        await File.WriteAllTextAsync(HostsFile, WithPassword("admin:hunter2@switch-1"), cancellationToken);
+
+        await AddAsync("switch-2", cancellationToken);
+
+        await Assert.That((await ReadAsync(cancellationToken)).GetProperty("hosts").GetArrayLength()).IsEqualTo(3);
+        await Assert.That(await ReadFolderAsync(cancellationToken)).DoesNotContain("hunter2");
+    }
+
+    [Test]
+    [Arguments("\"address\": \"admin:hunter2@switch-1\", \"notes\": \"Zürich 10:30 a@b\"", "\"address\": \"admin@switch-1\", \"notes\": \"Zürich 10:30 a@b\"")]
+    [Arguments("\"Address\" :\"EXAMPLE\\\\admin:hunter\\\"hunter2@switch-1:22\"", "\"Address\" :\"EXAMPLE\\\\admin@switch-1:22\"")]
+    [Arguments("\"address\": \"admin@[2001:db8::7]:22\", \"x\": \"a@b\"", "\"address\": \"admin@[2001:db8::7]:22\", \"x\": \"a@b\"")]
+    [Arguments("\"address\": \"admin:hunter2", "\"address\": \"admin")]
+    public async Task Add_ToADamagedFileWithAPassword_LeavesItOutOfTheCopy(string damaged, string copy, CancellationToken cancellationToken)
+    {
+        await File.WriteAllTextAsync(HostsFile, "{ " + damaged, cancellationToken);
+
+        await AddAsync("switch-2", cancellationToken);
+
+        await Assert.That(await File.ReadAllTextAsync(HostsFile + ".damaged", cancellationToken)).IsEqualTo("{ " + copy);
+        await Assert.That(await ReadFolderAsync(cancellationToken)).DoesNotContain("hunter2");
+        await Assert.That(OperatingSystem.IsWindows() ? default : File.GetUnixFileMode(HostsFile + ".damaged")).IsEqualTo(OperatingSystem.IsWindows() ? default : UnixFileMode.UserRead | UnixFileMode.UserWrite);
+    }
+
+    [Test]
+    public async Task Add_ToADamagedFileThatIsNotText_KeepsEveryByte(CancellationToken cancellationToken)
+    {
+        byte[] damaged = [0x7b, 0xff, 0x00, 0xc3, 0x0d, 0x0a];
+        await File.WriteAllBytesAsync(HostsFile, damaged, cancellationToken);
+
+        await AddAsync("switch-1", cancellationToken);
+
+        await Assert.That(await File.ReadAllBytesAsync(HostsFile + ".damaged", cancellationToken)).IsEquivalentTo(damaged, CollectionOrdering.Matching);
     }
 
     [Test]
@@ -405,6 +530,27 @@ public sealed class HostListTests : IDisposable
         await File.WriteAllTextAsync(HostsFile, """{"hosts": [{"id": "a", "name": "", "kind": "ssh", "address": "switch-1", "notes": "", "folderId": "gone"}], "folders": []}""", cancellationToken);
 
         await Assert.That((await ReadAsync(cancellationToken)).GetProperty("isDamaged").GetBoolean()).IsTrue();
+    }
+
+    /// <summary>A file from before such an address was refused. The first of its two hosts has the address.</summary>
+    private static string WithPassword(string address)
+    {
+        return $$"""
+            {
+              "hosts": [
+                { "id": "a", "name": "Core", "kind": "ssh", "address": "{{address}}", "notes": "Rack 4" },
+                { "id": "b", "name": "", "kind": "telnet", "address": "192.0.2.7", "notes": "" }
+              ],
+              "folders": []
+            }
+            """;
+    }
+
+    /// <summary>The text of every file in the data folder.</summary>
+    private async Task<string> ReadFolderAsync(CancellationToken cancellationToken)
+    {
+        var texts = await Task.WhenAll(Directory.GetFiles(_dataFolder).Select(file => File.ReadAllTextAsync(file, cancellationToken)));
+        return string.Join('\n', texts);
     }
 
     /// <returns>The id of the new folder.</returns>

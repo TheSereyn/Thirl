@@ -43,7 +43,13 @@ export function parsePorts(value: unknown): string[] {
 }
 
 export function parseStoredHosts(value: unknown): StoredHosts {
-  return { ...parseHostList(value), isDamaged: asBoolean(asRecord(value).isDamaged) }
+  const { isDamaged, passwordsRemovedFrom, arePasswordsStillInFile } = asRecord(value)
+  return {
+    ...parseHostList(value),
+    isDamaged: asBoolean(isDamaged),
+    passwordsRemovedFrom: asArray(passwordsRemovedFrom).map(asString),
+    arePasswordsStillInFile: asBoolean(arePasswordsStillInFile)
+  }
 }
 
 export function parseHostList(value: unknown): HostList {

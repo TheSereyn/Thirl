@@ -37,4 +37,8 @@ export interface HostList {
 export interface StoredHosts extends HostList {
   /** The file with the hosts is damaged, so the list is empty. */
   isDamaged: boolean
+  /** The ids of the hosts whose address could hold a password. The list has it no more. */
+  passwordsRemovedFrom: string[]
+  /** The file could not be saved without those passwords. */
+  arePasswordsStillInFile: boolean
 }

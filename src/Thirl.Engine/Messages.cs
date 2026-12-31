@@ -59,6 +59,7 @@ internal static class Messages
             AddressProblem.MissingUsername => ErrorCodes.MissingUsername,
             AddressProblem.UnexpectedUsername => ErrorCodes.UnexpectedUsername,
             AddressProblem.InvalidSerialPort => ErrorCodes.InvalidSerialPort,
+            AddressProblem.PasswordInAddress => ErrorCodes.PasswordInAddress,
             _ => throw new ArgumentOutOfRangeException(nameof(problem), problem, "Unknown problem."),
         };
     }

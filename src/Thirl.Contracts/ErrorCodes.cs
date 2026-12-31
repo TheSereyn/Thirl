@@ -47,4 +47,7 @@ public static class ErrorCodes
 
     /// <summary>The folder holds more or less than the user was told, so it was not deleted.</summary>
     public const int FolderChanged = 1015;
+
+    /// <summary>The username in the address has a colon, so a password can follow it. A saved host may not have one.</summary>
+    public const int PasswordInAddress = 1016;
 }

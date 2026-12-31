@@ -35,33 +35,68 @@
     background-color: var(--color-surface-raised);
 }
 
-.list {
+.lists {
     flex: 1;
     min-block-size: 0;
     overflow-y: auto;
-    padding: var(--space-2xs) 0;
+    padding-block: var(--space-2xs);
+}
+
+.section {
+    padding: var(--space-xs) var(--space-sm) var(--space-2xs);
+    color: var(--color-text-muted);
+    font-size: var(--font-size-sm);
+}
+
+.list {
+    padding: 0;
     list-style: none;
 }
 
-.host {
+.item {
+    display: flex;
+}
+
+.item:hover {
+    background-color: var(--color-surface-raised);
+}
+
+.row {
+    flex: 1;
+    min-inline-size: 0;
     display: grid;
-    inline-size: 100%;
-    padding: var(--space-2xs) var(--space-sm);
     border: none;
     background: none;
     text-align: start;
 }
 
-.host:hover {
+/* The session that the user works in. The line says so as well, and not only the colour. */
+.row[aria-current='true'] {
     background-color: var(--color-surface-raised);
+    box-shadow: inset var(--border-emphasis) 0 var(--color-primary);
 }
 
 /* Inside, because the list cuts off what is outside it. */
-.host:focus-visible {
+.row:focus-visible,
+.more:focus-visible {
     outline-offset: calc(-1 * var(--focus-width));
 }
 
-.name,
+.more {
+    flex: none;
+    padding-inline: var(--space-xs);
+    border: none;
+    background: none;
+}
+
+.name {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+    min-inline-size: 0;
+}
+
+.text,
 .details {
     overflow: hidden;
     text-overflow: ellipsis;

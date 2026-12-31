@@ -30,8 +30,14 @@ export function openFailureOf(code: number): OpenFailure {
   }
 }
 
+/** Where to connect to, with the saved host that it came from. */
+export interface LinkedDestination extends Destination {
+  /** With the name that it had when the user opened it. */
+  host?: { id: string; name: string }
+}
+
 /** What the interface shows about the session with the last destination that the user connected to. */
-export interface SessionView extends Destination {
+export interface SessionView extends LinkedDestination {
   /** Where the session with it is, or how it ended. */
   status?: SessionStatus
   /** Counts the changes of status, to tell a question from the same one asked again. */
@@ -49,6 +55,11 @@ export interface SessionView extends Destination {
 /** Only where to connect, of a view or a saved host, which know more. */
 export function destinationOf({ kind, address, line }: Destination): Destination {
   return { kind, address, line }
+}
+
+/** A session that has not ended, or that waits for a username before it can start. */
+export function isOpen({ status, openFailure }: SessionView): boolean {
+  return status ? status.state !== 'ended' : openFailure === 'missingUsername'
 }
 
 /** Anybody on the way to the host can read the session. */

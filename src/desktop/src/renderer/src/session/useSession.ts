@@ -1,19 +1,14 @@
 import { useCallback, useRef } from 'react'
-import type {
-  ControlLine,
-  Destination,
-  HostKeyAnswer,
-  PasteProgress
-} from '../../../shared/session'
+import type { ControlLine, HostKeyAnswer, PasteProgress } from '../../../shared/session'
 import type { Screen } from '../terminal/screen'
 import { SessionRunner } from './sessionRunner'
-import { destinationOf, type SessionView } from './sessionView'
+import { destinationOf, type SessionView, type LinkedDestination } from './sessionView'
 import { countLines, describePasteEnd } from './words'
 
 interface SessionControl {
   /** Gives the session its terminal, or takes it away. */
   attach: (screen: Screen | null) => void
-  open: (destination: Destination) => void
+  open: (destination: LinkedDestination) => void
   /** Opens a new session with the last destination, below the old output. */
   reconnect: () => void
   /** Opens the last address again, for a user that it did not name. */
@@ -82,7 +77,7 @@ export function useSession(
     open: (destination) => run((current) => current.open(destination)),
     reconnect: () => run((current) => current.reconnect()),
     openAs: (username) => run((current) => current.openAs(username)),
-    backToAddress: () => onView(destinationOf),
+    backToAddress: () => onView(({ host, ...last }) => ({ ...destinationOf(last), host })),
     answerHostKey: (answer) => run((current) => current.answerHostKey(answer)),
     answerPassword: (password) => run((current) => current.answerPassword(password)),
     answerQuestions: (answers) => run((current) => current.answerQuestions(answers)),

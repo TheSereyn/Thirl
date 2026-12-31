@@ -1,13 +1,17 @@
 import type {
   ControlLine,
-  Destination,
   HostKeyAnswer,
   PasteProgress,
   SessionStatus
 } from '../../../shared/session'
 import type { Screen } from '../terminal/screen'
 import { sessionChanges } from './sessionChanges'
-import { openFailureOf, type SessionView } from './sessionView'
+import {
+  destinationOf,
+  openFailureOf,
+  type SessionView,
+  type LinkedDestination
+} from './sessionView'
 
 /** The most input to send at once, in bytes. */
 const maxWrite = 256 * 1024
@@ -31,7 +35,7 @@ export class SessionRunner {
   readonly #screen: Screen
   readonly #onView: (view: SessionView) => void
   readonly #onPaste: (progress: PasteProgress | undefined) => void
-  #destination: Destination = { kind: 'ssh', address: '' }
+  #destination: LinkedDestination = { kind: 'ssh', address: '' }
   #step = 0
   /** Set from the first shell until the terminal is cleared. */
   #hasOutput = false
@@ -52,7 +56,7 @@ export class SessionRunner {
   }
 
   /** Opens a session in an empty terminal. */
-  async open(destination: Destination): Promise<void> {
+  async open(destination: LinkedDestination): Promise<void> {
     await this.#open(destination, true)
   }
 
@@ -61,7 +65,7 @@ export class SessionRunner {
     await this.#open(this.#destination, false)
   }
 
-  async #open(wanted: Destination, clear: boolean): Promise<void> {
+  async #open(wanted: LinkedDestination, clear: boolean): Promise<void> {
     if (this.#opening || (this.#current && !this.#current.ended)) return
     const destination = { ...wanted, address: wanted.address.trim() }
     // The last session can still be drawing its output.
@@ -75,20 +79,24 @@ export class SessionRunner {
     }
     this.#show({ state: 'connecting' })
 
-    const result = await sessionChanges.open(destination, this.#screen.size, (id) => {
-      const session: Current = {
-        id,
-        ended: false,
-        hadShell: false,
-        printing: 0,
-        printed: Promise.resolve()
+    const result = await sessionChanges.open(
+      destinationOf(destination),
+      this.#screen.size,
+      (id) => {
+        const session: Current = {
+          id,
+          ended: false,
+          hadShell: false,
+          printing: 0,
+          printed: Promise.resolve()
+        }
+        this.#current = session
+        return {
+          onStatus: (status) => this.#onStatus(session, status),
+          onPaste: this.#onPaste
+        }
       }
-      this.#current = session
-      return {
-        onStatus: (status) => this.#onStatus(session, status),
-        onPaste: this.#onPaste
-      }
-    })
+    )
     this.#opening = false
     if (!result.ok) {
       const openFailure = openFailureOf(result.code)
@@ -101,7 +109,7 @@ export class SessionRunner {
   /** Opens the last address again, for a user that it did not name. */
   async openAs(username: string): Promise<void> {
     const address = `${username.trim()}@${this.#destination.address}`
-    await this.open({ kind: 'ssh', address })
+    await this.open({ ...this.#destination, address })
   }
 
   async answerHostKey(answer: HostKeyAnswer): Promise<void> {

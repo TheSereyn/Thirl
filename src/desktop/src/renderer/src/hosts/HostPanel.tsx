@@ -1,9 +1,12 @@
-import { useId, useLayoutEffect, useRef } from 'react'
-import type { Destination } from '../../../shared/session'
-import { destinationOf } from '../session/sessionView'
-import { kindNames } from '../session/words'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
+import type { SavedHost } from '../../../shared/hosts'
+import { Menu, type Corner } from '../controls/Menu'
+import { progressByHost, type PaneState, type WorkspaceAction } from '../workspace/workspace'
 import styles from './HostPanel.module.css'
+import { HostRow } from './HostRow'
+import { SessionRow } from './SessionRow'
 import type { HostsProblem, HostsState } from './useHosts'
+import { useRows } from './useRows'
 import { titleOf } from './words'
 
 const problems: Record<HostsProblem, string> = {
@@ -15,31 +18,42 @@ const problems: Record<HostsProblem, string> = {
 
 interface HostPanelProps {
   state: HostsState
+  /** Those that have a tab, in its order. */
+  sessions: PaneState[]
+  /** The id of the pane that the user works in. */
+  current: string
   /** Whether the engine is ready to connect. */
   ready: boolean
   /** The user asked for it, so it takes the focus when it appears. */
   takesFocus: boolean
+  dispatch: (action: WorkspaceAction) => void
   onAdd: () => void
-  onOpen: (destination: Destination) => void
 }
 
-/** The saved hosts, at the left of the sessions. */
+/** What is open and the saved hosts, at the left of the sessions. */
 export function HostPanel(props: HostPanelProps): React.JSX.Element {
-  const { state, ready, takesFocus, onAdd, onOpen } = props
+  const { state, sessions, current, ready, takesFocus, dispatch, onAdd } = props
   const { hosts, problem } = state
   const panel = useRef<HTMLElement>(null)
-  const titleId = useId()
+  const [menu, setMenu] = useState<{ host: SavedHost; at: Corner }>()
+  const id = useId()
+  const { stop, onReach, onKeyDown } = useRows([
+    ...sessions.map((session) => session.id),
+    ...(hosts ?? []).map((host) => host.id)
+  ])
+
+  const progress = progressByHost(sessions)
 
   useLayoutEffect(() => {
     if (!takesFocus) return
-    const first = panel.current?.querySelector<HTMLElement>('li button')
-    ;(first ?? panel.current?.querySelector('button'))?.focus()
+    const row = panel.current?.querySelector<HTMLElement>('[data-row]')
+    ;(row ?? panel.current?.querySelector('button'))?.focus()
   }, [takesFocus])
 
   return (
-    <nav ref={panel} className={styles.panel} aria-labelledby={titleId}>
+    <nav ref={panel} className={styles.panel} aria-labelledby={`${id}-title`}>
       <header className={styles.header}>
-        <h2 id={titleId} className={styles.title}>
+        <h2 id={`${id}-title`} className={styles.title}>
           Hosts
         </h2>
         <button disabled={!hosts} onClick={onAdd}>
@@ -51,30 +65,63 @@ export function HostPanel(props: HostPanelProps): React.JSX.Element {
           {problems[problem]}
         </p>
       )}
-      {!hosts && <p className={styles.hint}>Reading your saved hosts…</p>}
-      {hosts?.length === 0 && !problem && (
-        <p className={styles.hint}>No saved hosts yet. Add one to connect to it with a click.</p>
-      )}
-      {hosts && hosts.length > 0 && (
-        <ul className={styles.list}>
-          {hosts.map((host) => (
-            <li key={host.id}>
-              <button
-                className={styles.host}
-                title={host.address}
-                disabled={!ready}
-                // The second click of a double-click would open another session.
-                onClick={(event) => event.detail < 2 && onOpen(destinationOf(host))}
-              >
-                <span className={styles.name}>{titleOf(host)}</span>
-                <span className={styles.details}>
-                  {kindNames[host.kind]}
-                  {host.name && ` · ${host.address}`}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
+      <div className={styles.lists} onKeyDown={onKeyDown}>
+        {sessions.length > 0 && (
+          <>
+            <h3 id={`${id}-open`} className={styles.section}>
+              Open sessions
+            </h3>
+            <ul className={styles.list} aria-labelledby={`${id}-open`}>
+              {sessions.map((session) => (
+                <SessionRow
+                  key={session.id}
+                  id={session.id}
+                  view={session.view}
+                  isCurrent={session.id === current}
+                  isStop={session.id === stop}
+                  onReach={onReach}
+                  dispatch={dispatch}
+                />
+              ))}
+            </ul>
+            <h3 id={`${id}-saved`} className={styles.section}>
+              Saved hosts
+            </h3>
+          </>
+        )}
+        {!hosts && <p className={styles.hint}>Reading your saved hosts…</p>}
+        {hosts?.length === 0 && !problem && (
+          <p className={styles.hint}>No saved hosts yet. Add one to connect to it with a click.</p>
+        )}
+        {hosts && hosts.length > 0 && (
+          <ul className={styles.list} aria-label="Saved hosts">
+            {hosts.map((host) => (
+              <HostRow
+                key={host.id}
+                host={host}
+                progress={progress.get(host.id)}
+                ready={ready}
+                isStop={host.id === stop}
+                onReach={onReach}
+                onMenu={setMenu}
+                dispatch={dispatch}
+              />
+            ))}
+          </ul>
+        )}
+      </div>
+      {menu && ready && (
+        <Menu
+          label={`Actions for ${titleOf(menu.host)}`}
+          at={menu.at}
+          items={[
+            {
+              label: 'Open another session',
+              onSelect: () => dispatch({ type: 'connect', host: menu.host, another: true })
+            }
+          ]}
+          onClose={() => setMenu(undefined)}
+        />
       )}
     </nav>
   )

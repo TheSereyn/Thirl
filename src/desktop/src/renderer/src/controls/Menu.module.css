@@ -1,0 +1,26 @@
+.menu {
+    position: fixed;
+    inset: var(--y, 0) auto auto var(--x, 0);
+    margin: 0;
+    padding: var(--space-2xs);
+    border: var(--border-width) solid var(--color-control);
+    background-color: var(--color-surface-raised);
+    color: inherit;
+}
+
+.item {
+    display: block;
+    inline-size: 100%;
+    border: none;
+    background: none;
+    text-align: start;
+}
+
+.item:hover,
+.item:focus-visible {
+    background-color: var(--color-selection);
+}
+
+.item:focus-visible {
+    outline-offset: calc(-1 * var(--focus-width));
+}

@@ -14,7 +14,7 @@ import { Attention } from './workspace/Attention'
 import { TabPanel } from './workspace/TabPanel'
 import { TabStrip } from './workspace/TabStrip'
 import { useShortcuts } from './workspace/useShortcuts'
-import { changeWorkspace, emptyWorkspace } from './workspace/workspace'
+import { changeWorkspace, emptyWorkspace, sessionsOf, tabInUse } from './workspace/workspace'
 
 export function App(): React.JSX.Element {
   const engine = useEngineStatus()
@@ -106,7 +106,9 @@ export function App(): React.JSX.Element {
             ready={engine.state === 'running'}
             takesFocus={hostPanel === 'askedFor'}
             onAdd={() => setDialog('host')}
-            onOpen={(destination) => dispatch({ type: 'connect', destination })}
+            sessions={sessionsOf(workspace)}
+            current={tabInUse(workspace).current}
+            dispatch={dispatch}
           />
         )}
         <main className={styles.tabs}>

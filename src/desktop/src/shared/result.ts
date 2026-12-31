@@ -33,5 +33,6 @@ export const errorCodes = {
   vaultBusy: 1028,
   vaultFull: 1029,
   passwordNameTaken: 1030,
-  unknownPassword: 1031
+  unknownPassword: 1031,
+  hostChanged: 1032
 }

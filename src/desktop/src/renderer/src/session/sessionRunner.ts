@@ -1,3 +1,5 @@
+import type { HostList } from '../../../shared/hosts'
+import { errorCodes, type Result } from '../../../shared/result'
 import type {
   ControlLine,
   HostKeyAnswer,
@@ -149,8 +151,18 @@ export class SessionRunner {
     if (this.#current) await window.api.sessions.answerHostKey(this.#current.id, answer)
   }
 
-  async answerPassword(password: string): Promise<void> {
-    if (this.#current) await window.api.sessions.answerPassword(this.#current.id, password)
+  async answerPassword(password: string, save: boolean): Promise<void> {
+    if (this.#current) await window.api.sessions.answerPassword(this.#current.id, password, save)
+  }
+
+  /** Saves the password that the user typed for a saved host. */
+  async saveTypedPassword(hostId: string): Promise<Result<HostList>> {
+    if (!this.#current) return { ok: false, code: errorCodes.unknownSession }
+    return window.api.sessions.saveTypedPassword(this.#current.id, hostId)
+  }
+
+  async forgetTypedPassword(): Promise<void> {
+    if (this.#current) await window.api.sessions.forgetTypedPassword(this.#current.id)
   }
 
   async skipSavedPassword(): Promise<void> {
@@ -161,8 +173,8 @@ export class SessionRunner {
     if (this.#current) await window.api.sessions.useSavedPassword(this.#current.id)
   }
 
-  async answerQuestions(answers: string[]): Promise<void> {
-    if (this.#current) await window.api.sessions.answerQuestions(this.#current.id, answers)
+  async answerQuestions(answers: string[], save: boolean): Promise<void> {
+    if (this.#current) await window.api.sessions.answerQuestions(this.#current.id, answers, save)
   }
 
   /** Returns whether it was sent. It is refused when the session has just dropped or ended. */

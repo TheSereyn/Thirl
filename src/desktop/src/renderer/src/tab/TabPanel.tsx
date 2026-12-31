@@ -1,8 +1,9 @@
-import { memo, useCallback, useEffect, useEffectEvent, useRef } from 'react'
+import { memo, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { EngineStatus } from '../../../shared/engineStatus'
 import type { SavedHost } from '../../../shared/hosts'
 import type { Destination } from '../../../shared/session'
 import type { HostTask } from '../hosts/HostDialogs'
+import type { Change } from '../hosts/useHosts'
 import { ChangedKeyPrompt } from '../session/ChangedKeyPrompt'
 import { ControlLineButtons } from '../session/ControlLineButtons'
 import { EndedNotice } from '../session/EndedNotice'
@@ -14,6 +15,7 @@ import { NewSession } from '../session/NewSession'
 import { PasswordPrompt } from '../session/PasswordPrompt'
 import { QuestionsPrompt } from '../session/QuestionsPrompt'
 import { QuickConnect } from '../session/QuickConnect'
+import { SessionNotice } from '../session/SessionNotice'
 import { ReconnectNotice } from '../session/ReconnectNotice'
 import {
   destinationOf,
@@ -31,8 +33,10 @@ import { describeEnd, describeOpenFailure, describeState } from '../session/word
 import { isBreakKey } from '../terminal/keys'
 import { TerminalView } from '../terminal/TerminalView'
 import { nameId, type TabState, type WorkspaceAction } from '../workspace/workspace'
+import { SavePasswordPrompt } from '../vault/SavePasswordPrompt'
 import { SavedPasswordPrompt } from '../vault/SavedPasswordPrompt'
 import { UnlockPrompt } from '../vault/UnlockPrompt'
+import { useTypedPassword } from '../vault/useTypedPassword'
 import { ClosePrompt } from './ClosePrompt'
 import { SearchButton } from './SearchButton'
 import styles from './TabPanel.module.css'
@@ -50,6 +54,8 @@ interface TabPanelProps {
   /** The session is not that of a saved host, and can become that. */
   canSave: boolean
   onTask: (task: HostTask) => void
+  /** Shows the saved hosts after a change made here. */
+  onHosts: (change: Change) => Change
   dispatch: (action: WorkspaceAction) => void
   /** The user wants the focus out of the terminal. */
   onLeave: () => void
@@ -61,7 +67,7 @@ interface TabPanelProps {
  */
 export const TabPanel = memo(function TabPanel(props: TabPanelProps): React.JSX.Element {
   const { tab, turn, engine, forScreenReader, saved, canSave } = props
-  const { onTask, dispatch, onLeave } = props
+  const { onTask, onHosts, dispatch, onLeave } = props
   const { id, view, connectTo, searching, asksToClose } = tab
   const { address, status, openFailure } = view
   const onView = useCallback(
@@ -112,6 +118,23 @@ export const TabPanel = memo(function TabPanel(props: TabPanelProps): React.JSX.
   // The output of a session that ended stays readable until the next one starts elsewhere.
   const reconnecting = isReconnecting(view)
   const isOver = showTerminal && !connected && !reconnecting
+
+  /** What the box to save a password starts as: undefined for none, and as the user left it after a wrong one. */
+  const [savesPassword, setSavesPassword] = useState(false)
+  const offerToSave = (question: {
+    again: boolean
+    savedPassword?: string
+  }): boolean | undefined =>
+    saved && !isEarlier && (!saved.passwordId || question.savedPassword === 'missing')
+      ? question.again && savesPassword
+      : undefined
+  const typed = useTypedPassword({
+    step: connected && status.canSavePassword && saved ? view.step : undefined,
+    onSave: () => onHosts(session.saveTypedPassword(saved?.id ?? '')),
+    onForget: session.forgetTypedPassword,
+    say
+  })
+  const asksToSave = typed.asks && !asksToClose
 
   const sendBreak = (): void => {
     session.sendBreak(() => say('Sent a break.'))
@@ -221,6 +244,20 @@ export const TabPanel = memo(function TabPanel(props: TabPanelProps): React.JSX.
             onLeave={() => dispatch({ type: 'return' })}
           />
         )}
+        {typed.notice && (
+          <SessionNotice
+            label="Password"
+            text={typed.notice}
+            takesFocus={false}
+            onSubmit={() => {
+              typed.dismiss()
+              // The button has gone, so the focus goes back to the terminal.
+              dispatch({ type: 'return' })
+            }}
+          >
+            <button>Close</button>
+          </SessionNotice>
+        )}
         {isOver && help && <div className={styles.help}>{help}</div>}
         {reconnecting && (
           <ReconnectNotice
@@ -235,7 +272,7 @@ export const TabPanel = memo(function TabPanel(props: TabPanelProps): React.JSX.
           <TerminalView
             tabShown={turn > 0}
             hidden={!showTerminal}
-            covered={asksToClose}
+            covered={asksToClose || !!asksToSave}
             active={connected}
             searching={searching}
             onSearchEnd={() => dispatch({ type: 'endSearch', tab: id })}
@@ -249,6 +286,14 @@ export const TabPanel = memo(function TabPanel(props: TabPanelProps): React.JSX.
               address={address}
               onClose={() => dispatch({ type: 'confirm', tab: id })}
               onKeep={() => dispatch({ type: 'keep', tab: id })}
+            />
+          )}
+          {typed.asks && asksToSave && (
+            <SavePasswordPrompt
+              address={address}
+              vault={typed.asks}
+              afterDrop={view.hadShell === true}
+              onGiveUp={typed.giveUp}
             />
           )}
           {noUsername && (
@@ -303,7 +348,11 @@ export const TabPanel = memo(function TabPanel(props: TabPanelProps): React.JSX.
               again={status.again}
               savedPassword={status.savedPassword}
               afterDrop={view.hadShell === true}
-              onAnswer={answerPassword}
+              save={offerToSave(status)}
+              onAnswer={(password, save) => {
+                setSavesPassword(save)
+                answerPassword(password, save)
+              }}
               onCancel={end}
             />
           )}
@@ -316,7 +365,11 @@ export const TabPanel = memo(function TabPanel(props: TabPanelProps): React.JSX.
               again={status.again}
               savedPassword={status.savedPassword}
               afterDrop={view.hadShell === true}
-              onAnswer={session.answerQuestions}
+              save={status.canSavePassword ? offerToSave(status) : undefined}
+              onAnswer={(answers, save) => {
+                setSavesPassword(save)
+                session.answerQuestions(answers, save)
+              }}
               onCancel={end}
             />
           )}

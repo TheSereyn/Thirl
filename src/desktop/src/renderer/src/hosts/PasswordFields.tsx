@@ -1,14 +1,13 @@
 import { useEffect, useId, useRef, type RefObject } from 'react'
 import {
-  longestMasterPassword,
   longestPassword,
   longestPasswordName,
-  shortestMasterPassword,
   type SavedPassword,
   type VaultState
 } from '../../../shared/vault'
 import { SelectField } from '../controls/SelectField'
-import { describePassword, describeVaultState } from '../vault/words'
+import { MasterPasswordFields } from '../vault/MasterPasswordFields'
+import { describePassword } from '../vault/words'
 import styles from './PasswordFields.module.css'
 import type { SaveProblem } from './words'
 
@@ -78,7 +77,7 @@ function ExistingPasswordFields(props: PasswordFieldsProps): React.JSX.Element {
     wasClosed.current = vault === 'closed'
   }, [vault])
 
-  if (vault !== 'open') return <MasterPasswordFields {...props} />
+  if (vault !== 'open') return <VaultFields {...props} />
   const isThere = passwords.some((password) => password.id === chosenId)
   return (
     <div ref={place}>
@@ -148,87 +147,24 @@ function NewPasswordFields(props: PasswordFieldsProps): React.JSX.Element {
           {problem.text}
         </p>
       )}
-      <MasterPasswordFields {...props} />
+      <VaultFields {...props} />
     </>
   )
 }
 
-/** Makes or unlocks the vault, when it is not open. */
-function MasterPasswordFields(props: PasswordFieldsProps): React.JSX.Element | null {
-  const { choice, vault, masterPassword, isWorking } = props
-  const problem = props.problem?.field === 'masterPassword' ? props.problem.text : undefined
-  const id = useId()
-  const unusable = describeVaultState(vault)
-  if (vault !== 'none' && vault !== 'closed') {
-    return (
-      <p className={unusable && styles.problem} role={unusable ? 'alert' : 'status'}>
-        {vault === undefined ? 'Looking for the vault…' : unusable}
-      </p>
-    )
-  }
-  const isNew = vault === 'none'
-  const about = `${id}-about${problem ? ` ${id}-problem` : ''}`
-
-  /** The browser then says so, and does not send the form. */
-  const compare = (repeated: HTMLInputElement): void => {
-    const isSame = repeated.value === masterPassword.current?.value
-    repeated.setCustomValidity(isSame ? '' : 'The two master passwords are not the same.')
-  }
-
+function VaultFields(props: PasswordFieldsProps): React.JSX.Element {
+  const { choice, vault, masterPassword, problem, isWorking } = props
   return (
-    <fieldset className={`stack ${styles.vault}`}>
-      <legend>{isNew ? 'Choose a master password' : 'Unlock your saved passwords'}</legend>
-      <p id={`${id}-about`}>
-        {isNew ? (
-          <>
-            It protects all your saved passwords, and Thirl asks for it once after each start.{' '}
-            <strong>Nobody can recover it. If you forget it, your saved passwords are lost.</strong>
-          </>
-        ) : choice === 'existing' ? (
-          'Thirl needs your master password to show what you saved.'
-        ) : (
-          'Thirl needs your master password to save another one.'
-        )}
-      </p>
-      <label className={styles.field}>
-        Master password
-        <input
-          ref={masterPassword}
-          type="password"
-          autoComplete="off"
-          required
-          minLength={isNew ? shortestMasterPassword : undefined}
-          maxLength={longestMasterPassword}
-          aria-invalid={!!problem}
-          aria-describedby={about}
-          onChange={(event) => {
-            const repeated = event.target.form?.querySelector<HTMLInputElement>('[data-repeated]')
-            if (repeated) compare(repeated)
-          }}
-        />
-      </label>
-      {isNew && (
-        <label className={styles.field}>
-          Master password again
-          <input
-            data-repeated
-            type="password"
-            autoComplete="off"
-            required
-            maxLength={longestMasterPassword}
-            onChange={(event) => compare(event.target)}
-          />
-        </label>
-      )}
-      {isNew && <p className={styles.hint}>At least {shortestMasterPassword} characters.</p>}
-      {problem && (
-        <p id={`${id}-problem`} className={styles.problem} role="alert">
-          {problem}
-        </p>
-      )}
-      <p role="status">
-        {isWorking && (isNew ? 'Making the vault…' : 'Checking the master password…')}
-      </p>
-    </fieldset>
+    <MasterPasswordFields
+      vault={vault}
+      why={
+        choice === 'existing'
+          ? 'Thirl needs your master password to show what you saved.'
+          : 'Thirl needs your master password to save another one.'
+      }
+      masterPassword={masterPassword}
+      problem={problem?.field === 'masterPassword' ? problem.text : undefined}
+      isWorking={isWorking}
+    />
   )
 }

@@ -190,9 +190,20 @@ export type SessionStatus =
       instruction: string
       questions: HostQuestion[]
       savedPassword?: SavedPasswordProblem
+      /** The answer is a password, so the user can save it. */
+      canSavePassword?: boolean
     }
-  /** `controlLines` only for a serial port that has them. */
-  | { state: 'connected'; protection: Protection; canBreak: boolean; controlLines?: ControlLines }
+  /**
+   * `controlLines` only for a serial port that has them. `canSavePassword` when the user typed a password to save,
+   * and the host accepted it.
+   */
+  | {
+      state: 'connected'
+      protection: Protection
+      canBreak: boolean
+      controlLines?: ControlLines
+      canSavePassword?: boolean
+    }
   /** The connection dropped for this reason. The engine connects again after the delay. `attempt` counts from 1. */
   | { state: 'waitingToReconnect'; reason: EndReason; attempt: number; delayMilliseconds: number }
   /**

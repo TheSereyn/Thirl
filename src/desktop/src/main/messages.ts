@@ -190,7 +190,8 @@ function parseStatus(message: Record<string, unknown>): SessionStatus {
         again: asBoolean(message.again),
         instruction: asString(message.instruction),
         questions: asArray(message.questions).map(parseQuestion),
-        ...parseSavedPassword(message.savedPassword)
+        ...parseSavedPassword(message.savedPassword),
+        ...parseCanSave(message.canSavePassword)
       }
     case 'awaitingHostKey':
       return { state: message.state, hostKey: parseHostKey(message.hostKey) }
@@ -207,7 +208,8 @@ function parseStatus(message: Record<string, unknown>): SessionStatus {
         canBreak: asBoolean(message.canBreak),
         ...(isThere(message.controlLines) && {
           controlLines: parseControlLines(message.controlLines)
-        })
+        }),
+        ...parseCanSave(message.canSavePassword)
       }
     case 'waitingToReconnect':
       return {
@@ -230,6 +232,10 @@ function parseStatus(message: Record<string, unknown>): SessionStatus {
 
 function parseSavedPassword(value: unknown): { savedPassword?: SavedPasswordProblem } {
   return isThere(value) ? { savedPassword: asOneOf(savedPasswordProblems, value) } : {}
+}
+
+function parseCanSave(value: unknown): { canSavePassword?: true } {
+  return isThere(value) && asBoolean(value) ? { canSavePassword: true } : {}
 }
 
 function parsePasswordQuestion(value: unknown): PasswordQuestion {

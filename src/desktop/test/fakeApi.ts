@@ -188,10 +188,26 @@ export function installFakeApi(): void {
           : { ok: false, code: fake.refusal }
       },
       answerHostKey: (id, answer) => record('answerHostKey', id, answer),
-      answerPassword: (id, password) => record('answerPassword', id, password),
+      answerPassword: (id, password, save) =>
+        record('answerPassword', id, password, ...(save ? ['save'] : [])),
       skipSavedPassword: (id) => record('skipSavedPassword', id),
       useSavedPassword: (id) => record('useSavedPassword', id),
-      answerQuestions: (id, answers) => record('answerQuestions', id, answers),
+      answerQuestions: (id, answers, save) =>
+        record('answerQuestions', id, answers, ...(save ? ['save'] : [])),
+      saveTypedPassword: async (id, hostId) => {
+        fake.calls.push(['saveTypedPassword', id, hostId])
+        if (fake.vault !== 'open') return { ok: false, code: fake.vault === 'none' ? 1019 : 1018 }
+        return changeHosts(
+          ({ hosts, folders }) => ({
+            hosts: hosts.map((host) =>
+              host.id === hostId ? { ...withPassword(host, { text: '' }), id: hostId } : host
+            ),
+            folders
+          }),
+          hostId
+        )
+      },
+      forgetTypedPassword: (id) => record('forgetTypedPassword', id),
       write: (id, data) => record('write', id, new TextDecoder().decode(data)),
       paste: (id, data) => record('paste', id, new TextDecoder().decode(data)),
       stopPaste: (id) => record('stopPaste', id),

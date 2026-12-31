@@ -1,4 +1,5 @@
 import type { MessageConnection } from 'vscode-jsonrpc/node'
+import type { HostList } from '../shared/hosts'
 import type { Result } from '../shared/result'
 import {
   controlLines,
@@ -17,7 +18,7 @@ import {
 } from '../shared/session'
 import { longestPassword } from '../shared/vault'
 import { callsTo, checkText, invalid, nothing, type Call } from './calls'
-import { parseOutput, parsePorts, parseSessionId } from './messages'
+import { parseHostList, parseOutput, parsePorts, parseSessionId } from './messages'
 
 const hostKeyAnswers: HostKeyAnswer[] = ['cancel', 'once', 'trust', 'replace']
 
@@ -70,10 +71,12 @@ export class Sessions {
     return this.#call('session/answerHostKey', { sessionId: checkId(sessionId), answer }, nothing)
   }
 
-  answerPassword(sessionId: unknown, password: unknown): Promise<Result<void>> {
+  /** @param save Whether the user wants to save it, once the host has accepted it. */
+  answerPassword(sessionId: unknown, password: unknown, save: unknown): Promise<Result<void>> {
     const request = {
       sessionId: checkId(sessionId),
-      password: checkText(password, longestPassword)
+      password: checkText(password, longestPassword),
+      save: checkFlag(save)
     }
     return this.#call('session/answerPassword', request, nothing)
   }
@@ -88,11 +91,24 @@ export class Sessions {
     return this.#call('session/useSavedPassword', { sessionId: checkId(sessionId) }, nothing)
   }
 
-  answerQuestions(sessionId: unknown, answers: unknown): Promise<Result<void>> {
+  /** Saves the password that the user typed in this session for a saved host. Returns the new list of hosts. */
+  saveTypedPassword(sessionId: unknown, hostId: unknown): Promise<Result<HostList>> {
+    const request = { sessionId: checkId(sessionId), hostId: checkText(hostId, 100) }
+    return this.#call('session/saveTypedPassword', request, parseHostList)
+  }
+
+  /** The user does not want to save it any more. */
+  forgetTypedPassword(sessionId: unknown): Promise<Result<void>> {
+    return this.#call('session/forgetTypedPassword', { sessionId: checkId(sessionId) }, nothing)
+  }
+
+  /** @param save Whether the only answer is a password that the user wants to save, likewise. */
+  answerQuestions(sessionId: unknown, answers: unknown, save: unknown): Promise<Result<void>> {
     if (!Array.isArray(answers) || answers.length > 32) throw invalid()
     const request = {
       sessionId: checkId(sessionId),
-      answers: answers.map((answer) => checkText(answer, 4096))
+      answers: answers.map((answer) => checkText(answer, 4096)),
+      save: checkFlag(save)
     }
     return this.#call('session/answerQuestions', request, nothing)
   }

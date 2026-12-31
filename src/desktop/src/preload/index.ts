@@ -31,17 +31,24 @@ const api = {
       ipcRenderer.invoke('session:open', destination, size),
     answerHostKey: (sessionId: string, answer: HostKeyAnswer): Promise<Result<void>> =>
       ipcRenderer.invoke('session:answerHostKey', sessionId, answer),
-    answerPassword: (sessionId: string, password: string): Promise<Result<void>> =>
-      ipcRenderer.invoke('session:answerPassword', sessionId, password),
+    /** To save it, the session has to be connected first. It then says that the password can be saved. */
+    answerPassword: (sessionId: string, password: string, save: boolean): Promise<Result<void>> =>
+      ipcRenderer.invoke('session:answerPassword', sessionId, password, save),
+    /** Saves that password for a saved host, and returns the new list. The vault has to be open. */
+    saveTypedPassword: (sessionId: string, hostId: string): Promise<Result<HostList>> =>
+      ipcRenderer.invoke('session:saveTypedPassword', sessionId, hostId),
+    /** The user does not want to save it any more. */
+    forgetTypedPassword: (sessionId: string): Promise<Result<void>> =>
+      ipcRenderer.invoke('session:forgetTypedPassword', sessionId),
     /** The user types the password of the host, instead of unlocking or sending the saved one. */
     skipSavedPassword: (sessionId: string): Promise<Result<void>> =>
       ipcRenderer.invoke('session:skipSavedPassword', sessionId),
     /** Sends the saved password to the host, now and later, because the user agreed. */
     useSavedPassword: (sessionId: string): Promise<Result<void>> =>
       ipcRenderer.invoke('session:useSavedPassword', sessionId),
-    /** The answers are in the order of the questions. */
-    answerQuestions: (sessionId: string, answers: string[]): Promise<Result<void>> =>
-      ipcRenderer.invoke('session:answerQuestions', sessionId, answers),
+    /** The answers are in the order of the questions. A password among them can be saved, likewise. */
+    answerQuestions: (sessionId: string, answers: string[], save: boolean): Promise<Result<void>> =>
+      ipcRenderer.invoke('session:answerQuestions', sessionId, answers, save),
     write: (sessionId: string, data: Uint8Array): Promise<Result<void>> =>
       ipcRenderer.invoke('session:write', sessionId, data),
     /** Sends pasted text to a serial port, line by line. onPaste tells how it goes. */

@@ -8,13 +8,14 @@ public sealed record HostDetails
     public const int LongestName = 100;
     public const int LongestNotes = 10_000;
 
-    private HostDetails(string name, HostKind kind, string address, LineSettings? line, string notes)
+    private HostDetails(string name, HostKind kind, string address, LineSettings? line, string notes, string? folderId)
     {
         Name = name;
         Kind = kind;
         Address = address;
         Line = line;
         Notes = notes;
+        FolderId = folderId;
     }
 
     /// <summary>Can be empty, and need not be unique.</summary>
@@ -31,9 +32,12 @@ public sealed record HostDetails
     /// <summary>Can be empty.</summary>
     public string Notes { get; }
 
+    /// <summary>The folder that it is in, or null at the top. Only a <see cref="HostList"/> knows whether that is there.</summary>
+    public string? FolderId { get; }
+
     /// <returns>What is wrong with the address, or null when nothing is.</returns>
     /// <exception cref="ArgumentException">Something else is wrong.</exception>
-    public static AddressProblem? Create(string name, HostKind kind, string address, LineSettings? line, string notes, out HostDetails? details)
+    public static AddressProblem? Create(string name, HostKind kind, string address, LineSettings? line, string notes, string? folderId, out HostDetails? details)
     {
         ArgumentNullException.ThrowIfNull(name);
         ArgumentNullException.ThrowIfNull(address);
@@ -66,7 +70,7 @@ public sealed record HostDetails
             problem = null;
         }
 
-        details = problem is null ? new HostDetails(name, kind, address.Trim(), line, notes) : null;
+        details = problem is null ? new HostDetails(name, kind, address.Trim(), line, notes, folderId) : null;
         return problem;
     }
 }

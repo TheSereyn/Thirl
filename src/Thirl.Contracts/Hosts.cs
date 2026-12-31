@@ -7,20 +7,42 @@ namespace Thirl.Contracts;
 /// <param name="Address">As in <see cref="OpenSessionRequest"/>, but the username can be missing.</param>
 /// <param name="Notes">Can be empty.</param>
 /// <param name="Line">How to use a serial port, and only for that.</param>
-public sealed record SavedHostInfo(string Id, string Name, SessionKind Kind, string Address, string Notes, LineSettingsInfo? Line = null);
+/// <param name="FolderId">The folder that it is in, or null at the top.</param>
+public sealed record SavedHostInfo(string Id, string Name, SessionKind Kind, string Address, string Notes, LineSettingsInfo? Line = null, string? FolderId = null);
 
-/// <summary>Every saved host, in the order in which they were added.</summary>
-public sealed record HostListInfo(IReadOnlyList<SavedHostInfo> Hosts);
+/// <summary>A folder with saved hosts. The file has it in this form as well.</summary>
+/// <param name="Id">Tells it from the others.</param>
+/// <param name="Name">Never empty. No other folder in the same place has it, also not in other capitals.</param>
+/// <param name="ParentId">The folder that it is in, or null at the top.</param>
+public sealed record FolderInfo(string Id, string Name, string? ParentId = null);
+
+/// <summary>Every saved host and folder, in the order in which they were added.</summary>
+/// <param name="Hosts">Every saved host.</param>
+/// <param name="Folders">Every folder. A file from before there were any has none.</param>
+public sealed record HostListInfo(IReadOnlyList<SavedHostInfo> Hosts, IReadOnlyList<FolderInfo>? Folders = null);
 
 /// <param name="Hosts">Every saved host.</param>
+/// <param name="Folders">Every folder.</param>
 /// <param name="IsDamaged">There is a file, but some of it cannot be right. So the list is empty.</param>
-public sealed record ReadHostsResponse(IReadOnlyList<SavedHostInfo> Hosts, bool IsDamaged);
+public sealed record ReadHostsResponse(IReadOnlyList<SavedHostInfo> Hosts, IReadOnlyList<FolderInfo> Folders, bool IsDamaged);
 
 /// <summary>Saves a host. The answer is the list with it. For the values see <see cref="SavedHostInfo"/>.</summary>
-public sealed record AddHostRequest(string Name, SessionKind Kind, string Address, string Notes, LineSettingsInfo? Line = null);
+public sealed record AddHostRequest(string Name, SessionKind Kind, string Address, string Notes, LineSettingsInfo? Line = null, string? FolderId = null);
 
 /// <summary>Replaces every detail of a saved host. The answer is the new list. Sessions with it go on as they are.</summary>
-public sealed record ChangeHostRequest(string Id, string Name, SessionKind Kind, string Address, string Notes, LineSettingsInfo? Line = null);
+public sealed record ChangeHostRequest(string Id, string Name, SessionKind Kind, string Address, string Notes, LineSettingsInfo? Line = null, string? FolderId = null);
 
 /// <summary>Deletes a saved host. The answer is the list without it. Sessions with it go on.</summary>
 public sealed record DeleteHostRequest(string Id);
+
+/// <summary>Makes a folder. The answer is the list with it.</summary>
+public sealed record AddFolderRequest(string Name, string? ParentId = null);
+
+/// <summary>Gives a folder another name. The answer is the new list.</summary>
+public sealed record RenameFolderRequest(string Id, string Name);
+
+/// <summary>Deletes a folder with every host and folder in it. The answer is what is left.</summary>
+/// <param name="Id">Which folder.</param>
+/// <param name="Hosts">How many hosts the user was told that it holds, also further inside.</param>
+/// <param name="Folders">How many folders the user was told that it holds, also further inside.</param>
+public sealed record DeleteFolderRequest(string Id, int Hosts, int Folders);

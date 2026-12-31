@@ -1,20 +1,31 @@
-import type { SavedHost } from '../../../shared/hosts'
-import { focusHosts, rowOf } from './focusHosts'
+import type { HostDetails, SavedHost } from '../../../shared/hosts'
 import { DeleteDialog } from './DeleteDialog'
+import { focusHosts, rowOf } from './focusHosts'
+import { FolderDialog } from './FolderDialog'
 import { HostDialog } from './HostDialog'
+import { countHosts, foldersIn, type FolderPlace, type Place } from './tree'
 import type { Change, HostsState } from './useHosts'
-import { titleOf } from './words'
+import { describeHolding, titleOf } from './words'
 
-/** What the user wants to do with the list, in a dialog. */
+/**
+ * What the user wants to do with the list, in a dialog. For a deletion, next is the id of the row that gets the focus
+ * afterwards.
+ */
 export type HostTask =
-  | { type: 'add' }
+  /** At the top, or in a folder. */
+  | { type: 'add'; folderId?: string }
   | { type: 'edit'; host: SavedHost }
-  /** The id of the row that gets the focus once this one has gone. */
   | { type: 'delete'; host: SavedHost; next: string | undefined }
+  | { type: 'addFolder'; around?: FolderPlace }
+  | { type: 'renameFolder'; place: FolderPlace }
+  | { type: 'deleteFolder'; place: FolderPlace; next: string | undefined }
 
 interface HostDialogsProps {
   task: HostTask
   state: HostsState
+  tree: Place
+  /** Opens a folder, and those around it, so that the user sees what comes there. */
+  onReveal: (folder: string) => void
   /** Whether the engine is there. */
   ready: boolean
   /** Tells a screen reader what was saved. */
@@ -26,12 +37,13 @@ interface HostDialogsProps {
 
 /** The dialog for what the user does with the list. */
 export function HostDialogs(props: HostDialogsProps): React.JSX.Element {
-  const { task, state, ready, say, children, onClose } = props
+  const { task, state, tree, onReveal, ready, say, children, onClose } = props
 
-  /** The browser gives the focus back to the row of the host, unless that has gone. */
+  /** The browser gives the focus back to the row that the task was about, unless that has gone or moved. */
   const close = (id: string, next?: string): void => {
     onClose()
-    if (!rowOf(id)) focusHosts(next)
+    const isBack = rowOf(id)?.parentElement?.contains(document.activeElement)
+    if (!isBack) focusHosts(rowOf(id) ? id : next)
   }
 
   const saying = async (change: Change, text: string): Change => {
@@ -40,21 +52,35 @@ export function HostDialogs(props: HostDialogsProps): React.JSX.Element {
     return result
   }
 
+  /** For a host that can go into a folder. */
+  const placing = async (change: Change, details: HostDetails): Change => {
+    const result = await saying(change, `Saved ${titleOf(details)}.`)
+    if (result.ok && details.folderId !== undefined) onReveal(details.folderId)
+    return result
+  }
+
   switch (task.type) {
     case 'add':
+      return (
+        <HostDialog
+          folders={foldersIn(tree)}
+          folderId={task.folderId}
+          ready={ready}
+          onSave={(details) => placing(state.add(details), details)}
+          onClose={() => (task.folderId === undefined ? onClose() : close(task.folderId))}
+        >
+          {children}
+        </HostDialog>
+      )
     case 'edit': {
-      const host = task.type === 'edit' ? task.host : undefined
+      const { host } = task
       return (
         <HostDialog
           host={host}
+          folders={foldersIn(tree)}
           ready={ready}
-          onSave={(details) =>
-            saying(
-              host ? state.change(host.id, details) : state.add(details),
-              `Saved ${titleOf(details)}.`
-            )
-          }
-          onClose={() => (host ? close(host.id) : onClose())}
+          onSave={(details) => placing(state.change(host.id, details), details)}
+          onClose={() => close(host.id)}
         >
           {children}
         </HostDialog>
@@ -67,6 +93,47 @@ export function HostDialogs(props: HostDialogsProps): React.JSX.Element {
           name={titleOf(host)}
           onDelete={() => saying(state.remove(host.id), `Deleted ${titleOf(host)}.`)}
           onClose={() => close(host.id, next)}
+        >
+          {children}
+        </DeleteDialog>
+      )
+    }
+    case 'addFolder':
+      return (
+        <FolderDialog
+          title="New folder"
+          name=""
+          around={task.around?.path}
+          onSave={(name) => saying(state.addFolder(name, task.around?.folder.id), `Saved ${name}.`)}
+          onClose={() => (task.around ? close(task.around.folder.id) : onClose())}
+        >
+          {children}
+        </FolderDialog>
+      )
+    case 'renameFolder': {
+      const { id, name } = task.place.folder
+      return (
+        <FolderDialog
+          title="Rename folder"
+          name={name}
+          onSave={(name) => saying(state.renameFolder(id, name), `Saved ${name}.`)}
+          onClose={() => close(id)}
+        >
+          {children}
+        </FolderDialog>
+      )
+    }
+    case 'deleteFolder': {
+      const { next } = task
+      const { id, name } = task.place.folder
+      // As it is now, because something else can have changed it.
+      const place = foldersIn(tree).find(({ folder }) => folder.id === id) ?? task.place
+      return (
+        <DeleteDialog
+          name={name}
+          holding={describeHolding(countHosts(place), foldersIn(place).length)}
+          onDelete={() => saying(state.removeFolder(place), `Deleted ${name}.`)}
+          onClose={() => close(id, next)}
         >
           {children}
         </DeleteDialog>

@@ -1,6 +1,6 @@
 import type { Api } from '../src/preload/index'
 import type { EngineStatus } from '../src/shared/engineStatus'
-import type { SavedHost } from '../src/shared/hosts'
+import type { Folder, HostList, SavedHost } from '../src/shared/hosts'
 import type { Result } from '../src/shared/result'
 import type {
   OutputBatch,
@@ -21,6 +21,8 @@ export interface Fake {
   refusal: number | undefined
   /** The saved hosts. A new one gets the id host-1, host-2 and so on. */
   hosts: SavedHost[]
+  /** Their folders. A new one gets the id folder-1, folder-2 and so on. */
+  folders: Folder[]
   /** Whether the file with them is damaged. */
   areHostsDamaged: boolean
   /** Makes every call about saved hosts fail with this code. */
@@ -82,6 +84,7 @@ export function installFakeApi(): void {
     },
     refusal: undefined,
     hosts: [],
+    folders: [],
     areHostsDamaged: false,
     hostRefusal: undefined,
     stored: {
@@ -119,16 +122,19 @@ export function installFakeApi(): void {
     return { ok: true, value: undefined }
   }
 
-  const changeHosts = (
-    change: (hosts: SavedHost[]) => SavedHost[],
-    id?: string
-  ): Result<SavedHost[]> => {
+  /** @param id What the change is about. The change fails when it is not there. */
+  const changeHosts = (change: (list: HostList) => HostList, id?: string): Result<HostList> => {
     if (fake.hostRefusal !== undefined) return { ok: false, code: fake.hostRefusal }
-    if (id !== undefined && !fake.hosts.some((host) => host.id === id)) {
+    const { hosts, folders } = fake
+    if (id !== undefined && ![...hosts, ...folders].some((it) => it.id === id)) {
       return { ok: false, code: 1012 }
     }
-    fake.hosts = change(fake.hosts)
-    return { ok: true, value: fake.hosts }
+    Object.assign(fake, change({ hosts, folders }))
+    return { ok: true, value: { hosts: fake.hosts, folders: fake.folders } }
+  }
+  const isInside = (folder: string | undefined, id: string): boolean => {
+    if (folder === undefined || folder === id) return folder === id
+    return isInside(fake.folders.find((it) => it.id === folder)?.parentId, id)
   }
   let added = 0
 
@@ -192,22 +198,68 @@ export function installFakeApi(): void {
     hosts: {
       read: async () =>
         fake.hostRefusal === undefined
-          ? { ok: true, value: { hosts: fake.hosts, isDamaged: fake.areHostsDamaged } }
+          ? {
+              ok: true,
+              value: { hosts: fake.hosts, folders: fake.folders, isDamaged: fake.areHostsDamaged }
+            }
           : { ok: false, code: fake.hostRefusal },
       add: async (details) => {
         fake.calls.push(['addHost', details])
-        return changeHosts((hosts) => [...hosts, { ...details, id: `host-${++added}` }])
+        const { folderId } = details
+        if (folderId !== undefined && !fake.folders.some(({ id }) => id === folderId)) {
+          return { ok: false, code: 1012 }
+        }
+        return changeHosts(({ hosts, folders }) => ({
+          hosts: [...hosts, { ...details, id: `host-${++added}` }],
+          folders
+        }))
       },
       change: async (id, details) => {
         fake.calls.push(['changeHost', id, details])
         return changeHosts(
-          (hosts) => hosts.map((host) => (host.id === id ? { ...details, id } : host)),
+          ({ hosts, folders }) => ({
+            hosts: hosts.map((host) => (host.id === id ? { ...details, id } : host)),
+            folders
+          }),
           id
         )
       },
       delete: async (id) => {
         fake.calls.push(['deleteHost', id])
-        return changeHosts((hosts) => hosts.filter((host) => host.id !== id), id)
+        return changeHosts(
+          ({ hosts, folders }) => ({ hosts: hosts.filter((host) => host.id !== id), folders }),
+          id
+        )
+      },
+      addFolder: async (name, parentId) => {
+        fake.calls.push(['addFolder', name, parentId])
+        return changeHosts(({ hosts, folders }) => ({
+          hosts,
+          folders: [...folders, { id: `folder-${++added}`, name, parentId }]
+        }))
+      },
+      renameFolder: async (id, name) => {
+        fake.calls.push(['renameFolder', id, name])
+        return changeHosts(
+          ({ hosts, folders }) => ({
+            hosts,
+            folders: folders.map((folder) => (folder.id === id ? { ...folder, name } : folder))
+          }),
+          id
+        )
+      },
+      deleteFolder: async (id, hosts, folders) => {
+        fake.calls.push(['deleteFolder', id, hosts, folders])
+        const held = fake.hosts.filter(({ folderId }) => isInside(folderId, id)).length
+        const inside = fake.folders.filter(({ parentId }) => isInside(parentId, id)).length
+        if (held !== hosts || inside !== folders) return { ok: false, code: 1015 }
+        return changeHosts(
+          ({ hosts, folders }) => ({
+            hosts: hosts.filter(({ folderId }) => !isInside(folderId, id)),
+            folders: folders.filter((folder) => !isInside(folder.id, id))
+          }),
+          id
+        )
       }
     },
     settings: {

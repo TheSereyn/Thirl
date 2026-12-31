@@ -11,24 +11,42 @@ export function titleOf({ name, address }: Pick<SavedHost, 'name' | 'address'>):
 /** Why a change to the list was not saved. */
 export interface SaveProblem {
   text: string
-  /** The user can correct it in the address. */
-  isAboutAddress: boolean
+  /** Where the user can correct it. */
+  field?: 'address' | 'folderName'
 }
 
 /** @param code The code of the engine's refusal. */
 export function saveProblemOf(code: number): SaveProblem {
-  if (code === errorCodes.unknownHost) {
-    return {
-      isAboutAddress: false,
-      text: 'This host is no longer in the list, because something else changed that.'
-    }
+  switch (code) {
+    case errorCodes.unknownHost:
+      return {
+        text: 'The list has changed in the meantime, and this is no longer in the list.'
+      }
+    case errorCodes.folderChanged:
+      return {
+        text: 'What the folder holds has changed in the meantime, so nothing was deleted. Look at it again.'
+      }
+    case errorCodes.folderNameTaken:
+      return { field: 'folderName', text: 'There is already a folder with this name here.' }
+    case errorCodes.folderTooDeep:
+      return { text: 'Folders can be at most 10 levels deep.' }
   }
   const failure = openFailureOf(code)
   if (failure !== 'unavailable') {
-    return { text: describeOpenFailure(failure) ?? '', isAboutAddress: true }
+    return { field: 'address', text: describeOpenFailure(failure) ?? '' }
   }
   return {
-    isAboutAddress: false,
     text: 'Thirl could not save the list of hosts. Check that the disk has room, and that you may write to hosts.json in Thirl’s folder.'
   }
+}
+
+export function countOf(count: number, one: string): string {
+  return `${count || 'no'} ${one}${count === 1 ? '' : 's'}`
+}
+
+/** What goes together with a folder. */
+export function describeHolding(hosts: number, folders: number): string {
+  const inside = folders ? ` and ${countOf(folders, 'folder')}` : ''
+  const both = `It holds ${countOf(hosts, 'host')}${inside}`
+  return hosts + folders ? `${both}. Deleting it deletes them as well.` : `${both}.`
 }

@@ -14,5 +14,8 @@ export const errorCodes = {
   unexpectedUsername: 1009,
   invalidSerialPort: 1010,
   hostsUnavailable: 1011,
-  unknownHost: 1012
+  unknownHost: 1012,
+  folderNameTaken: 1013,
+  folderTooDeep: 1014,
+  folderChanged: 1015
 }

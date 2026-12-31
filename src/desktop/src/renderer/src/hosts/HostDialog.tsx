@@ -15,6 +15,7 @@ import { SerialPortField } from '../session/SerialPortField'
 import { useDestination } from '../session/useDestination'
 import { kindNames } from '../session/words'
 import styles from './HostDialog.module.css'
+import type { FolderPlace } from './tree'
 import type { Change } from './useHosts'
 import { useSave } from './useSave'
 
@@ -23,6 +24,10 @@ const placeholders = { ssh: 'user@host or user@host:port', telnet: 'host or host
 interface HostDialogProps {
   /** The one to change. Without it, the form is for a new one. */
   host?: SavedHost
+  /** Every folder, to choose from. */
+  folders: FolderPlace[]
+  /** The id of the folder for a new host. */
+  folderId?: string
   /** Whether the engine can look for serial ports. */
   ready: boolean
   onSave: (details: HostDetails) => Change
@@ -33,35 +38,37 @@ interface HostDialogProps {
 
 /** The form for a saved host. */
 export function HostDialog(props: HostDialogProps): React.JSX.Element {
-  const { host, ready, onSave, children, onClose } = props
+  const { host, children, onClose } = props
   return (
     <Dialog title={host ? 'Edit host' : 'Add host'} startAt="[data-start]" onClose={onClose}>
       {children}
-      <HostForm host={host} ready={ready} onSave={onSave} />
+      <HostForm {...props} />
     </Dialog>
   )
 }
 
-function HostForm({
-  host,
-  ready,
-  onSave
-}: Pick<HostDialogProps, 'host' | 'ready' | 'onSave'>): React.JSX.Element {
+function HostForm(props: HostDialogProps): React.JSX.Element {
+  const { host, folders, ready, onSave } = props
   const close = useContext(CloseDialog)
   const [name, setName] = useState(host?.name ?? '')
   const [notes, setNotes] = useState(host?.notes ?? '')
+  /** Empty at the top. */
+  const [wanted, setWanted] = useState(host ? host.folderId : props.folderId)
+  // Something else can have deleted it.
+  const folderId = folders.some(({ folder }) => folder.id === wanted) ? wanted : ''
   const input = useDestination(host ?? { kind: 'ssh', address: '' })
   const { kind, address, port, line, destination } = input
   const { problem, isSaving, save } = useSave()
   const id = useId()
-  const problemId = problem?.isAboutAddress ? `${id}-problem` : undefined
+  const problemId = problem?.field === 'address' ? `${id}-problem` : undefined
 
   return (
     <form
       className={`stack ${styles.form}`}
       onSubmit={(event) => {
         event.preventDefault()
-        if (!isSaving) save(() => onSave({ ...destination, name, notes }))
+        if (!isSaving)
+          save(() => onSave({ ...destination, name, notes, ...(folderId && { folderId }) }))
       }}
     >
       <SelectField
@@ -107,7 +114,7 @@ function HostForm({
             data-start
             value={address}
             maxLength={1024}
-            aria-invalid={problem?.isAboutAddress}
+            aria-invalid={problem?.field === 'address'}
             aria-describedby={problemId}
             placeholder={placeholders[kind]}
             required
@@ -117,6 +124,20 @@ function HostForm({
             onChange={(event) => input.setAddress(event.target.value)}
           />
         </label>
+      )}
+      {folders.length > 0 && (
+        <SelectField
+          label="Folder"
+          value={folderId}
+          onChange={(event) => setWanted(event.target.value)}
+        >
+          <option value="">None</option>
+          {folders.map(({ folder, path }) => (
+            <option key={folder.id} value={folder.id}>
+              {path}
+            </option>
+          ))}
+        </SelectField>
       )}
       <label className={styles.field}>
         Notes (optional)

@@ -1,25 +1,30 @@
 import { useId, useLayoutEffect, useState } from 'react'
-import type { SavedHost } from '../../../shared/hosts'
-import { Menu, type Corner } from '../controls/Menu'
+import { Menu, type MenuItem } from '../controls/Menu'
 import { progressByHost, type TabState, type WorkspaceAction } from '../workspace/workspace'
-import styles from './HostPanel.module.css'
 import { focusHosts } from './focusHosts'
 import type { HostTask } from './HostDialogs'
-import { HostRow } from './HostRow'
+import styles from './HostPanel.module.css'
+import { PlaceRows, type RowMenu } from './PlaceRows'
 import { SessionRow } from './SessionRow'
+import { rowsIn, type Place } from './tree'
 import type { HostsProblem, HostsState } from './useHosts'
 import { useRows } from './useRows'
 import { titleOf } from './words'
 
 const problems: Record<HostsProblem, string> = {
   damaged:
-    'Your saved hosts are damaged, so Thirl cannot show them. The next host that you save starts a new list, and a copy of the old one stays beside it as hosts.json.damaged.',
+    'Your saved hosts are damaged, so Thirl cannot show them. The next host or folder that you add starts a new list, and a copy of the old one stays beside it as hosts.json.damaged.',
   unavailable:
     'Thirl could not open your saved hosts. Check that you may read hosts.json in Thirl’s folder, and start Thirl again.'
 }
 
 interface HostPanelProps {
   state: HostsState
+  /** What the list holds. */
+  tree: Place
+  /** The ids of the folders that do not show what they hold. */
+  closed: ReadonlySet<string>
+  onClosed: (closed: ReadonlySet<string>) => void
   /** The tabs that have or had one. */
   sessions: TabState[]
   /** The id of the tab that shows. */
@@ -34,18 +39,68 @@ interface HostPanelProps {
 
 /** What is open and the saved hosts, at the left of the sessions. */
 export function HostPanel(props: HostPanelProps): React.JSX.Element {
-  const { state, sessions, current, ready, takesFocus, dispatch, onTask } = props
-  const { hosts, problem } = state
-  const [menu, setMenu] = useState<{ host: SavedHost; at: Corner }>()
+  const { state, tree, closed, onClosed, sessions, current, ready } = props
+  const { takesFocus, dispatch, onTask } = props
+  const { list, problem } = state
+  const isEmpty = tree.folders.length + tree.hosts.length === 0
+  const [menu, setMenu] = useState<RowMenu>()
   const id = useId()
-  const rows = [...sessions, ...(hosts ?? [])].map((row) => row.id)
+  const rows = [...sessions.map((session) => session.id), ...rowsIn(tree, closed)]
   const { stop, onReach, onKeyDown } = useRows(rows)
-
-  const progress = progressByHost(sessions)
 
   useLayoutEffect(() => {
     if (takesFocus) focusHosts()
   }, [takesFocus])
+
+  const toggle = (folder: string): void => {
+    const next = new Set(closed)
+    if (!next.delete(folder)) next.add(folder)
+    onClosed(next)
+  }
+
+  const itemsOf = (menu: RowMenu): MenuItem[] => {
+    if ('host' in menu) {
+      const { host } = menu
+      const index = rows.indexOf(host.id)
+      const next = rows[index + 1] ?? rows[index - 1]
+      return [
+        {
+          label: 'Open another session',
+          onSelect: () => dispatch({ type: 'connect', host, another: true })
+        },
+        { label: 'Edit', onSelect: () => onTask({ type: 'edit', host }) },
+        { label: 'Delete', onSelect: () => onTask({ type: 'delete', host, next }) }
+      ]
+    }
+    const { place } = menu
+    const { id } = place.folder
+    // The user wants to see what is added.
+    const open = (): void => onClosed(new Set([...closed].filter((folder) => folder !== id)))
+    return [
+      {
+        label: 'Add host here',
+        onSelect: () => {
+          open()
+          onTask({ type: 'add', folderId: id })
+        }
+      },
+      {
+        label: 'New folder here',
+        onSelect: () => {
+          open()
+          onTask({ type: 'addFolder', around: place })
+        }
+      },
+      { label: 'Rename', onSelect: () => onTask({ type: 'renameFolder', place }) },
+      {
+        label: 'Delete',
+        onSelect: () =>
+          // The rows below can go with it.
+          onTask({ type: 'deleteFolder', place, next: rows[rows.indexOf(id) - 1] })
+      }
+    ]
+  }
+  const menuName = menu && ('host' in menu ? titleOf(menu.host) : menu.place.folder.name)
 
   return (
     <nav data-hosts className={styles.panel} aria-labelledby={`${id}-title`}>
@@ -53,8 +108,11 @@ export function HostPanel(props: HostPanelProps): React.JSX.Element {
         <h2 id={`${id}-title`} className={styles.title}>
           Hosts
         </h2>
-        <button disabled={!hosts} onClick={() => onTask({ type: 'add' })}>
+        <button disabled={!list} onClick={() => onTask({ type: 'add' })}>
           Add host
+        </button>
+        <button disabled={!list} onClick={() => onTask({ type: 'addFolder' })}>
+          New folder
         </button>
       </header>
       {problem && (
@@ -81,51 +139,33 @@ export function HostPanel(props: HostPanelProps): React.JSX.Element {
                 />
               ))}
             </ul>
-            <h3 id={`${id}-saved`} className={styles.section}>
-              Saved hosts
-            </h3>
+            <h3 className={styles.section}>Saved hosts</h3>
           </>
         )}
-        {!hosts && <p className={styles.hint}>Reading your saved hosts…</p>}
-        {hosts?.length === 0 && !problem && (
+        {!list && <p className={styles.hint}>Reading your saved hosts…</p>}
+        {list && isEmpty && !problem && (
           <p className={styles.hint}>No saved hosts yet. Add one to connect to it with a click.</p>
         )}
-        {hosts && hosts.length > 0 && (
-          <ul className={styles.list} aria-label="Saved hosts">
-            {hosts.map((host) => (
-              <HostRow
-                key={host.id}
-                host={host}
-                progress={progress.get(host.id)}
-                ready={ready}
-                isStop={host.id === stop}
-                onReach={onReach}
-                onMenu={setMenu}
-                dispatch={dispatch}
-              />
-            ))}
-          </ul>
+        {!isEmpty && (
+          <PlaceRows
+            place={tree}
+            label="Saved hosts"
+            closed={closed}
+            onToggle={toggle}
+            progress={progressByHost(sessions)}
+            ready={ready}
+            stop={stop}
+            onReach={onReach}
+            onMenu={setMenu}
+            dispatch={dispatch}
+          />
         )}
       </div>
       {menu && ready && (
         <Menu
-          label={`Actions for ${titleOf(menu.host)}`}
+          label={`Actions for ${menuName}`}
           at={menu.at}
-          items={[
-            {
-              label: 'Open another session',
-              onSelect: () => dispatch({ type: 'connect', host: menu.host, another: true })
-            },
-            { label: 'Edit', onSelect: () => onTask({ type: 'edit', host: menu.host }) },
-            {
-              label: 'Delete',
-              onSelect: () => {
-                const index = rows.indexOf(menu.host.id)
-                const next = rows[index + 1] ?? rows[index - 1]
-                onTask({ type: 'delete', host: menu.host, next })
-              }
-            }
-          ]}
+          items={itemsOf(menu)}
           onClose={() => setMenu(undefined)}
         />
       )}

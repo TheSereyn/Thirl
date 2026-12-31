@@ -3,6 +3,7 @@ import styles from './App.module.css'
 import { useEngineStatus } from './engine/useEngineStatus'
 import { HostDialogs, type HostTask } from './hosts/HostDialogs'
 import { HostPanel } from './hosts/HostPanel'
+import { pathTo, treeOf } from './hosts/tree'
 import { useHosts } from './hosts/useHosts'
 import { SettingsDialog } from './settings/SettingsDialog'
 import { SettingsNotice } from './settings/SettingsNotice'
@@ -19,6 +20,14 @@ export function App(): React.JSX.Element {
   const engine = useEngineStatus()
   const { settings, problem, change, dismiss } = useSettings(engine.state)
   const hosts = useHosts(engine.state)
+  const { list } = hosts
+  const tree = useMemo(() => treeOf(list ?? { hosts: [], folders: [] }), [list])
+  /** The folders that the user closed. They all start open. */
+  const [closed, setClosed] = useState<ReadonlySet<string>>(new Set())
+  const reveal = (folder: string): void => {
+    const path = new Set(pathTo(tree, folder))
+    setClosed((last) => last.difference(path))
+  }
   const forScreenReader = settings.screenReaderMode
   const [workspace, dispatch] = useReducer(changeWorkspace, emptyWorkspace)
   const { tabs, current, turn } = workspace
@@ -101,6 +110,9 @@ export function App(): React.JSX.Element {
         {hostPanel !== 'hidden' && (
           <HostPanel
             state={hosts}
+            tree={tree}
+            closed={closed}
+            onClosed={setClosed}
             ready={engine.state === 'running'}
             takesFocus={hostPanel === 'askedFor'}
             onTask={setDialog}
@@ -142,6 +154,8 @@ export function App(): React.JSX.Element {
         <HostDialogs
           task={dialog}
           state={hosts}
+          tree={tree}
+          onReveal={reveal}
           ready={engine.state === 'running'}
           say={(text) => dispatch({ type: 'say', text })}
           onClose={() => setDialog(undefined)}

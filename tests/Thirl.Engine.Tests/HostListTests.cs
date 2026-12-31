@@ -245,6 +245,190 @@ public sealed class HostListTests : IDisposable
         await Assert.That(File.Exists(HostsFile + ".damaged")).IsFalse();
     }
 
+    [Test]
+    public async Task AddFolder_InsideAnother_IsRememberedWithItsHosts(CancellationToken cancellationToken)
+    {
+        await using (var engine = new EngineClient(_dataFolder))
+        {
+            var site = await AddFolderAsync(engine, " Site A ", null, cancellationToken);
+            var rack = await AddFolderAsync(engine, "Rack 4", site, cancellationToken);
+            await engine.CallAsync("hosts/add", new { name = "", kind = "ssh", address = "switch-1", notes = "", folderId = rack }, cancellationToken);
+        }
+
+        await Assert.That(await DescribeTreeAsync(cancellationToken)).IsEquivalentTo(["Site A/", "Site A/Rack 4/", "Site A/Rack 4/switch-1"]);
+    }
+
+    [Test]
+    public async Task Change_ToAnotherFolderOrNone_MovesTheHost(CancellationToken cancellationToken)
+    {
+        await using (var engine = new EngineClient(_dataFolder))
+        {
+            var first = await AddFolderAsync(engine, "First", null, cancellationToken);
+            var second = await AddFolderAsync(engine, "Second", null, cancellationToken);
+            await engine.CallAsync("hosts/add", new { name = "", kind = "ssh", address = "switch-1", notes = "", folderId = first }, cancellationToken);
+            var list = await engine.CallAsync("hosts/add", new { name = "", kind = "ssh", address = "switch-2", notes = "", folderId = first }, cancellationToken);
+            string? IdOf(int index)
+            {
+                return list.GetProperty("hosts")[index].GetProperty("id").GetString();
+            }
+
+            await engine.CallAsync("hosts/change", new { id = IdOf(0), name = "", kind = "ssh", address = "switch-1", notes = "", folderId = second }, cancellationToken);
+            await engine.CallAsync("hosts/change", new { id = IdOf(1), name = "", kind = "ssh", address = "switch-2", notes = "" }, cancellationToken);
+        }
+
+        await Assert.That(await DescribeTreeAsync(cancellationToken)).IsEquivalentTo(["First/", "Second/", "Second/switch-1", "switch-2"]);
+    }
+
+    [Test]
+    public async Task RenameFolder_WithAnotherInside_KeepsWhatItHolds(CancellationToken cancellationToken)
+    {
+        await using (var engine = new EngineClient(_dataFolder))
+        {
+            var folder = await AddFolderAsync(engine, "Rack", null, cancellationToken);
+            await AddFolderAsync(engine, "Inside", folder, cancellationToken);
+            // The same name in other capitals is no other folder.
+            await engine.CallAsync("hosts/renameFolder", new { id = folder, name = "RACK" }, cancellationToken);
+        }
+
+        await Assert.That(await DescribeTreeAsync(cancellationToken)).IsEquivalentTo(["RACK/", "RACK/Inside/"]);
+    }
+
+    [Test]
+    public async Task DeleteFolder_WithOthersInside_DeletesWhatTheyHoldAndNothingElse(CancellationToken cancellationToken)
+    {
+        await using (var engine = new EngineClient(_dataFolder))
+        {
+            var site = await AddFolderAsync(engine, "Site", null, cancellationToken);
+            var rack = await AddFolderAsync(engine, "Rack", site, cancellationToken);
+            var other = await AddFolderAsync(engine, "Other", null, cancellationToken);
+            foreach (var (address, folderId) in new[] { ("switch-1", site), ("switch-2", rack), ("switch-3", other), ("switch-4", null) })
+            {
+                await engine.CallAsync("hosts/add", new { name = "", kind = "ssh", address, notes = "", folderId }, cancellationToken);
+            }
+
+            await engine.CallAsync("hosts/deleteFolder", new { id = site, hosts = 2, folders = 1 }, cancellationToken);
+        }
+
+        await Assert.That(await DescribeTreeAsync(cancellationToken)).IsEquivalentTo(["Other/", "Other/switch-3", "switch-4"]);
+    }
+
+    [Test]
+    [Arguments(0, 1)]
+    [Arguments(1, 0)]
+    [Arguments(2, 1)]
+    public async Task DeleteFolder_ThatHoldsSomethingElseThanTheUserWasTold_IsRefused(int hosts, int folders, CancellationToken cancellationToken)
+    {
+        await using (var engine = new EngineClient(_dataFolder))
+        {
+            var site = await AddFolderAsync(engine, "Site", null, cancellationToken);
+            var folderId = await AddFolderAsync(engine, "Rack", site, cancellationToken);
+            await engine.CallAsync("hosts/add", new { name = "", kind = "ssh", address = "switch-1", notes = "", folderId }, cancellationToken);
+
+            await Assert.That(await engine.RefusalAsync("hosts/deleteFolder", new { id = site, hosts, folders }, cancellationToken)).IsEqualTo(ErrorCodes.FolderChanged);
+        }
+
+        await Assert.That(await DescribeTreeAsync(cancellationToken)).IsEquivalentTo(["Site/", "Site/Rack/", "Site/Rack/switch-1"]);
+    }
+
+    [Test]
+    public async Task AddAndRenameFolder_ToANameThatIsTakenThere_AreRefused(CancellationToken cancellationToken)
+    {
+        await using var engine = new EngineClient(_dataFolder);
+        var site = await AddFolderAsync(engine, "Site", null, cancellationToken);
+        var other = await AddFolderAsync(engine, "Other", null, cancellationToken);
+
+        await Assert.That(await engine.RefusalAsync("hosts/addFolder", new { name = " SITE " }, cancellationToken)).IsEqualTo(ErrorCodes.FolderNameTaken);
+        await Assert.That(await engine.RefusalAsync("hosts/renameFolder", new { id = other, name = "site" }, cancellationToken)).IsEqualTo(ErrorCodes.FolderNameTaken);
+        // But not in another folder.
+        await AddFolderAsync(engine, "Site", site, cancellationToken);
+    }
+
+    [Test]
+    public async Task AddFolder_BeyondTenLevels_IsRefused(CancellationToken cancellationToken)
+    {
+        await using var engine = new EngineClient(_dataFolder);
+        string? parentId = null;
+        for (var level = 1; level <= 10; level++)
+        {
+            parentId = await AddFolderAsync(engine, $"Level {level}", parentId, cancellationToken);
+        }
+
+        await Assert.That(await engine.RefusalAsync("hosts/addFolder", new { name = "Level 11", parentId }, cancellationToken)).IsEqualTo(ErrorCodes.FolderTooDeep);
+    }
+
+    [Test]
+    [Arguments("")]
+    [Arguments("  ")]
+    [Arguments("a\nb")]
+    public async Task AddFolder_WithANameThatCannotBeRight_IsRefusedAndSavesNothing(string name, CancellationToken cancellationToken)
+    {
+        await using var engine = new EngineClient(_dataFolder);
+
+        await Assert.That(await engine.RefusalAsync("hosts/addFolder", new { name }, cancellationToken)).IsEqualTo(InvalidParams);
+        await Assert.That(await engine.RefusalAsync("hosts/addFolder", new { name = new string('a', 101) }, cancellationToken)).IsEqualTo(InvalidParams);
+        await Assert.That(File.Exists(HostsFile)).IsFalse();
+    }
+
+    [Test]
+    public async Task AnyChange_InAFolderThatIsNotThere_IsRefusedAndSavesNothing(CancellationToken cancellationToken)
+    {
+        await using var engine = new EngineClient(_dataFolder);
+
+        await Assert.That(await engine.RefusalAsync("hosts/add", new { name = "", kind = "ssh", address = "switch-1", notes = "", folderId = "gone" }, cancellationToken)).IsEqualTo(ErrorCodes.UnknownHost);
+        await Assert.That(await engine.RefusalAsync("hosts/addFolder", new { name = "Rack", parentId = "gone" }, cancellationToken)).IsEqualTo(ErrorCodes.UnknownHost);
+        await Assert.That(await engine.RefusalAsync("hosts/renameFolder", new { id = "gone", name = "Rack" }, cancellationToken)).IsEqualTo(ErrorCodes.UnknownHost);
+        await Assert.That(await engine.RefusalAsync("hosts/deleteFolder", new { id = "gone", hosts = 0, folders = 0 }, cancellationToken)).IsEqualTo(ErrorCodes.UnknownHost);
+        await Assert.That(File.Exists(HostsFile)).IsFalse();
+    }
+
+    [Test]
+    [Arguments("""{"id": "a", "name": ""}""")]
+    [Arguments("""{"id": "", "name": "Rack"}""")]
+    [Arguments("""{"id": "a", "name": "Rack", "parentId": "gone"}""")]
+    [Arguments("""{"id": "a", "name": "Rack", "parentId": "a"}""")]
+    [Arguments("""{"id": "a", "name": "Rack", "parentId": "b"}, {"id": "b", "name": "Row", "parentId": "a"}""")]
+    [Arguments("""{"id": "a", "name": "Rack"}, {"id": "a", "name": "Row"}""")]
+    [Arguments("""{"id": "a", "name": "Rack"}, {"id": "b", "name": "rack"}""")]
+    [Arguments("null")]
+    public async Task Read_OfFoldersThatCannotBeRight_SaysThatTheFileIsDamaged(string folders, CancellationToken cancellationToken)
+    {
+        await File.WriteAllTextAsync(HostsFile, $$"""{"hosts": [], "folders": [{{folders}}]}""", cancellationToken);
+
+        await Assert.That((await ReadAsync(cancellationToken)).GetProperty("isDamaged").GetBoolean()).IsTrue();
+    }
+
+    [Test]
+    public async Task Read_OfAHostInAFolderThatIsNotThere_SaysThatTheFileIsDamaged(CancellationToken cancellationToken)
+    {
+        await File.WriteAllTextAsync(HostsFile, """{"hosts": [{"id": "a", "name": "", "kind": "ssh", "address": "switch-1", "notes": "", "folderId": "gone"}], "folders": []}""", cancellationToken);
+
+        await Assert.That((await ReadAsync(cancellationToken)).GetProperty("isDamaged").GetBoolean()).IsTrue();
+    }
+
+    /// <returns>The id of the new folder.</returns>
+    private static async Task<string?> AddFolderAsync(EngineClient engine, string name, string? parentId, CancellationToken cancellationToken)
+    {
+        var list = await engine.CallAsync("hosts/addFolder", new { name, parentId }, cancellationToken);
+        return list.GetProperty("folders").EnumerateArray().Last().GetProperty("id").GetString();
+    }
+
+    /// <summary>Each folder and host in the file, with the folders that it is in.</summary>
+    private async Task<List<string>> DescribeTreeAsync(CancellationToken cancellationToken)
+    {
+        var list = await ReadAsync(cancellationToken);
+        var folders = list.GetProperty("folders").EnumerateArray().ToDictionary(folder => folder.GetProperty("id").GetString()!);
+        string PathOf(JsonElement item, string name)
+        {
+            return item.TryGetProperty(name, out var id) && id.GetString() is { } parent ? PathOf(folders[parent], "parentId") + folders[parent].GetProperty("name").GetString() + "/" : "";
+        }
+
+        return
+        [
+            .. folders.Values.Select(folder => PathOf(folder, "parentId") + folder.GetProperty("name").GetString() + "/"),
+            .. list.GetProperty("hosts").EnumerateArray().Select(host => PathOf(host, "folderId") + host.GetProperty("address").GetString()),
+        ];
+    }
+
     private static string Describe(JsonElement host)
     {
         string[] shown = ["name", "kind", "address", "notes"];

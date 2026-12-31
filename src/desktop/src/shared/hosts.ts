@@ -3,6 +3,7 @@ import type { Destination } from './session'
 /** The most characters that each can have. */
 export const longestHostName = 100
 export const longestNotes = 10_000
+export const longestFolderName = 100
 
 /** What the user says about a host to save it. There is no place for a password. */
 export interface HostDetails extends Destination {
@@ -10,6 +11,8 @@ export interface HostDetails extends Destination {
   name: string
   /** Can be empty. */
   notes: string
+  /** The folder that it is in. Without it, it is at the top. */
+  folderId?: string
 }
 
 export interface SavedHost extends HostDetails {
@@ -17,8 +20,21 @@ export interface SavedHost extends HostDetails {
   id: string
 }
 
-export interface StoredHosts {
+export interface Folder {
+  id: string
+  /** No other folder in the same place has it, also not in other capitals. */
+  name: string
+  /** The folder that it is in. Without it, it is at the top. */
+  parentId?: string
+}
+
+/** Everything that the user saved, in no particular order. */
+export interface HostList {
   hosts: SavedHost[]
+  folders: Folder[]
+}
+
+export interface StoredHosts extends HostList {
   /** The file with the hosts is damaged, so the list is empty. */
   isDamaged: boolean
 }

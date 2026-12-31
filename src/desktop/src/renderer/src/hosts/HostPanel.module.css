@@ -10,14 +10,17 @@
 
 .header {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    justify-content: space-between;
+    gap: var(--space-xs);
     min-block-size: var(--size-bar);
     padding: var(--space-2xs) var(--space-sm);
     border-block-end: var(--border-width) solid var(--color-border);
 }
 
 .title {
+    /* A line of its own. */
+    inline-size: 100%;
     font-size: var(--font-size-body);
 }
 
@@ -51,6 +54,11 @@
 .list {
     padding: 0;
     list-style: none;
+}
+
+/* What a folder holds. */
+.list .list {
+    padding-inline-start: var(--space-md);
 }
 
 .item {
@@ -104,6 +112,32 @@
 }
 
 .details {
+    color: var(--color-text-muted);
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-body);
+}
+
+/* Points down while the folder is open. */
+.arrow {
+    flex: none;
+    inline-size: 0;
+    block-size: 0;
+    border-block: var(--space-2xs) solid transparent;
+    border-inline-start: var(--space-2xs) solid currentcolor;
+}
+
+.row[aria-expanded='true'] .arrow {
+    rotate: 90deg;
+}
+
+.count {
+    /* Gives way before the name, deep inside other folders. */
+    flex: 0 100 auto;
+    min-inline-size: 0;
+    overflow: hidden;
+    margin-inline-start: auto;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     color: var(--color-text-muted);
     font-size: var(--font-size-sm);
     font-weight: var(--font-weight-body);

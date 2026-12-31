@@ -487,6 +487,24 @@ public sealed class PasswordVaultTests : IDisposable
     }
 
     [Test]
+    public async Task ChangeMasterPassword_NeverClosesTheVaultForWhoeverUsesItAtThatMoment(CancellationToken cancellationToken)
+    {
+        var (vault, id) = await CreateWithPasswordAsync(cancellationToken);
+        var taken = Task.FromResult("");
+        _file.AfterWriting = () =>
+        {
+            _file.AfterWriting = null;
+            taken = TakeAsync(vault, id, _switch, cancellationToken);
+        };
+
+        await vault.ChangeMasterPasswordAsync(Master, NewMaster, cancellationToken);
+
+        await Assert.That(await taken).IsEqualTo("s3cret");
+        await Assert.That(await vault.ReadStateAsync(cancellationToken)).IsEqualTo(VaultState.Open);
+        await Assert.That(await TakeAsync(vault, id, _switch, cancellationToken)).IsEqualTo("s3cret");
+    }
+
+    [Test]
     public async Task ChangeMasterPassword_WhenAnotherCopyOfThirlWasFirst_ChangesNothing(CancellationToken cancellationToken)
     {
         var (vault, _) = await CreateWithPasswordAsync(cancellationToken);

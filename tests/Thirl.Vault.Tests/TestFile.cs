@@ -18,6 +18,9 @@ internal sealed class TestFile : IVaultFile, IDisposable
     /// <summary>What happens while it is written.</summary>
     public Action? WhileWriting { get; set; }
 
+    /// <summary>What happens once it is written, before whoever wrote it goes on.</summary>
+    public Action? AfterWriting { get; set; }
+
     public Task<byte[]?> ReadAsync(CancellationToken cancellationToken)
     {
         return ReadFailure is null ? Task.FromResult(Bytes?.ToArray()) : Task.FromException<byte[]?>(ReadFailure);
@@ -32,6 +35,7 @@ internal sealed class TestFile : IVaultFile, IDisposable
             var changed = change(await ReadAsync(cancellationToken));
             WhileWriting?.Invoke();
             Bytes = WriteFailure is null ? changed : throw WriteFailure;
+            AfterWriting?.Invoke();
         }
         finally
         {

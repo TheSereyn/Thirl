@@ -32,15 +32,17 @@ export function SavedPasswords(props: SavedPasswordsProps): React.JSX.Element {
   const title = useRef<HTMLHeadingElement>(null)
   const titleId = useId()
   const wasClosed = useRef(false)
+  const section = useRef<HTMLElement>(null)
 
-  // The field that had the focus goes away with the unlock.
+  // The field that had the focus goes away with the unlock. A change of the master password keeps it.
   useEffect(() => {
-    if (state === 'open' && wasClosed.current) title.current?.focus()
+    const hasFocus = section.current?.contains(document.activeElement)
+    if (state === 'open' && wasClosed.current && !hasFocus) title.current?.focus()
     wasClosed.current = state === 'closed'
   }, [state])
 
   return (
-    <section className={`stack ${styles.section}`} aria-labelledby={titleId}>
+    <section ref={section} className={`stack ${styles.section}`} aria-labelledby={titleId}>
       <h3 ref={title} id={titleId} className={styles.title} tabIndex={-1}>
         Saved passwords
       </h3>
@@ -72,7 +74,7 @@ export function SavedPasswords(props: SavedPasswordsProps): React.JSX.Element {
           There are none. You can save one with a host, or when you sign in to a saved host.
         </p>
       )}
-      {(state === 'open' || state === 'closed') && <ChangeMasterPassword />}
+      {(state === 'open' || state === 'closed') && <ChangeMasterPassword say={say} />}
       <VaultProblem state={state} />
     </section>
   )

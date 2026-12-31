@@ -1,15 +1,17 @@
-import { useId, useLayoutEffect, useState } from 'react'
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Menu, type MenuItem } from '../controls/Menu'
 import { progressByHost, type TabState, type WorkspaceAction } from '../workspace/workspace'
 import { focusHosts } from './focusHosts'
 import type { HostTask } from './HostDialogs'
 import styles from './HostPanel.module.css'
+import { HostRow } from './HostRow'
 import { PlaceRows, type RowMenu } from './PlaceRows'
+import { findHosts } from './search'
 import { SessionRow } from './SessionRow'
 import { rowsIn, type Place } from './tree'
 import type { HostsProblem, HostsState } from './useHosts'
 import { useRows } from './useRows'
-import { titleOf } from './words'
+import { countOf, titleOf } from './words'
 
 const problems: Record<HostsProblem, string> = {
   damaged:
@@ -44,13 +46,26 @@ export function HostPanel(props: HostPanelProps): React.JSX.Element {
   const { list, problem } = state
   const isEmpty = tree.folders.length + tree.hosts.length === 0
   const [menu, setMenu] = useState<RowMenu>()
+  const [text, setText] = useState('')
+  const isSearching = text.trim() !== ''
+  const found = useMemo(() => findHosts(tree, text), [tree, text])
+  const search = useRef<HTMLInputElement>(null)
+  const progress = progressByHost(sessions)
   const id = useId()
-  const rows = [...sessions.map((session) => session.id), ...rowsIn(tree, closed)]
+  const rows = isSearching
+    ? found.map(({ host }) => host.id)
+    : [...sessions.map((session) => session.id), ...rowsIn(tree, closed)]
   const { stop, onReach, onKeyDown } = useRows(rows)
 
   useLayoutEffect(() => {
     if (takesFocus) focusHosts()
   }, [takesFocus])
+
+  /** Shows the whole list again, because the new host or folder may not have the words. */
+  const add = (task: HostTask): void => {
+    setText('')
+    onTask(task)
+  }
 
   const toggle = (folder: string): void => {
     const next = new Set(closed)
@@ -108,20 +123,75 @@ export function HostPanel(props: HostPanelProps): React.JSX.Element {
         <h2 id={`${id}-title`} className={styles.title}>
           Hosts
         </h2>
-        <button disabled={!list} onClick={() => onTask({ type: 'add' })}>
+        <button disabled={!list} onClick={() => add({ type: 'add' })}>
           Add host
         </button>
-        <button disabled={!list} onClick={() => onTask({ type: 'addFolder' })}>
+        <button disabled={!list} onClick={() => add({ type: 'addFolder' })}>
           New folder
         </button>
+        {!isEmpty && (
+          <input
+            ref={search}
+            type="search"
+            className={styles.search}
+            aria-label="Search saved hosts"
+            placeholder="Search"
+            autoComplete="off"
+            spellCheck={false}
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+            onKeyDown={(event) => {
+              const [first] = found
+              if (!isSearching || !first || event.nativeEvent.isComposing) return
+              if (event.key === 'ArrowDown') {
+                event.preventDefault()
+                focusHosts(first.host.id)
+              } else if (event.key === 'Enter' && ready) {
+                setText('')
+                dispatch({ type: 'connect', host: first.host })
+              }
+            }}
+          />
+        )}
       </header>
       {problem && (
         <p className={styles.problem} role="alert">
           {problems[problem]}
         </p>
       )}
-      <div className={styles.lists} onKeyDown={onKeyDown}>
-        {sessions.length > 0 && (
+      <div
+        className={styles.lists}
+        onKeyDown={(event) => {
+          onKeyDown(event)
+          // The character goes to the field, which has the focus by then.
+          const isText = event.key.length === 1 && event.key !== ' '
+          if (isText && !event.ctrlKey && !event.altKey && !event.metaKey) search.current?.focus()
+        }}
+      >
+        <p role="status" className={isSearching ? styles.hint : 'visually-hidden'}>
+          {isSearching &&
+            (found.length
+              ? `${countOf(found.length, 'host')} found. Enter opens the first.`
+              : 'No saved host has all of this.')}
+        </p>
+        {isSearching && (
+          <ul className={styles.list} aria-label="Found hosts">
+            {found.map(({ host, path }) => (
+              <HostRow
+                key={host.id}
+                host={host}
+                path={path}
+                progress={progress.get(host.id)}
+                ready={ready}
+                isStop={host.id === stop}
+                onReach={onReach}
+                onMenu={setMenu}
+                dispatch={dispatch}
+              />
+            ))}
+          </ul>
+        )}
+        {!isSearching && sessions.length > 0 && (
           <>
             <h3 id={`${id}-open`} className={styles.section}>
               Open sessions
@@ -146,13 +216,13 @@ export function HostPanel(props: HostPanelProps): React.JSX.Element {
         {list && isEmpty && !problem && (
           <p className={styles.hint}>No saved hosts yet. Add one to connect to it with a click.</p>
         )}
-        {!isEmpty && (
+        {!isSearching && !isEmpty && (
           <PlaceRows
             place={tree}
             label="Saved hosts"
             closed={closed}
             onToggle={toggle}
-            progress={progressByHost(sessions)}
+            progress={progress}
             ready={ready}
             stop={stop}
             onReach={onReach}

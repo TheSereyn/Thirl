@@ -16,6 +16,11 @@ export interface FolderPlace extends Place {
 /** As people sort: capitals do not matter, and web-2 comes before web-10. */
 const { compare } = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
 
+/** For sorting hosts by what the list calls them. */
+export function byTitle(one: SavedHost, other: SavedHost): number {
+  return compare(titleOf(one), titleOf(other)) || compare(one.address, other.address)
+}
+
 export function treeOf({ hosts, folders }: HostList): Place {
   const hostsIn = Map.groupBy(hosts, ({ folderId }) => folderId)
   const foldersIn = Map.groupBy(folders, ({ parentId }) => parentId)
@@ -27,9 +32,7 @@ export function treeOf({ hosts, folders }: HostList): Place {
         const path = around + folder.name
         return { folder, path, ...placeOf(folder.id, `${path} / `) }
       }),
-    hosts: (hostsIn.get(id) ?? []).toSorted(
-      (one, other) => compare(titleOf(one), titleOf(other)) || compare(one.address, other.address)
-    )
+    hosts: (hostsIn.get(id) ?? []).toSorted(byTitle)
   })
   return placeOf(undefined, '')
 }

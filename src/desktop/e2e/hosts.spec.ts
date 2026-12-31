@@ -95,6 +95,9 @@ test('keeps hosts in folders over a restart, moves one, and deletes a folder wit
 
   const second = await launchThirl()
   const again = await second.firstWindow()
+  await again.getByRole('searchbox', { name: 'Search saved hosts' }).fill('rack switch')
+  await expect(again.getByRole('list', { name: 'Found hosts' })).toContainText('In Site / Rack 4')
+  await again.keyboard.press('Escape')
   await again.getByRole('button', { name: 'Actions for switch-1' }).click()
   await again.getByRole('menuitem', { name: 'Edit' }).click()
   await again.getByLabel('Folder').selectOption('Site')

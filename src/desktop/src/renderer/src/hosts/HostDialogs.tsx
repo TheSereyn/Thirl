@@ -1,4 +1,5 @@
 import type { HostDetails, SavedHost } from '../../../shared/hosts'
+import type { Destination } from '../../../shared/session'
 import { DeleteDialog } from './DeleteDialog'
 import { focusHosts, rowOf } from './focusHosts'
 import { FolderDialog } from './FolderDialog'
@@ -14,6 +15,12 @@ import { describeHolding, titleOf } from './words'
 export type HostTask =
   /** At the top, or in a folder. */
   | { type: 'add'; folderId?: string }
+  /** Makes a host of a session, which then belongs to it. */
+  | {
+      type: 'save'
+      session: Destination
+      onSaved: (host: { id: string; name: string }) => void
+    }
   | { type: 'edit'; host: SavedHost }
   | { type: 'delete'; host: SavedHost; next: string | undefined }
   | { type: 'addFolder'; around?: FolderPlace }
@@ -68,6 +75,23 @@ export function HostDialogs(props: HostDialogsProps): React.JSX.Element {
           ready={ready}
           onSave={(details) => placing(state.add(details), details)}
           onClose={() => (task.folderId === undefined ? onClose() : close(task.folderId))}
+        >
+          {children}
+        </HostDialog>
+      )
+    case 'save':
+      return (
+        <HostDialog
+          session={task.session}
+          folders={foldersIn(tree)}
+          ready={ready}
+          onSave={async (details) => {
+            const result = await placing(state.add(details), details)
+            const host = result.ok ? result.value.hosts.at(-1) : undefined
+            if (host) task.onSaved({ id: host.id, name: host.name })
+            return result
+          }}
+          onClose={onClose}
         >
           {children}
         </HostDialog>

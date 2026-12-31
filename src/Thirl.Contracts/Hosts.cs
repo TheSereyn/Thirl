@@ -26,7 +26,7 @@ public sealed record HostListInfo(IReadOnlyList<SavedHostInfo> Hosts, IReadOnlyL
 /// <param name="IsDamaged">There is a file, but some of it cannot be right. So the list is empty.</param>
 public sealed record ReadHostsResponse(IReadOnlyList<SavedHostInfo> Hosts, IReadOnlyList<FolderInfo> Folders, bool IsDamaged);
 
-/// <summary>Saves a host. The answer is the list with it. For the values see <see cref="SavedHostInfo"/>.</summary>
+/// <summary>Saves a host. The answer is the list with it, as the last one. For the values see <see cref="SavedHostInfo"/>.</summary>
 public sealed record AddHostRequest(string Name, SessionKind Kind, string Address, string Notes, LineSettingsInfo? Line = null, string? FolderId = null);
 
 /// <summary>Replaces every detail of a saved host. The answer is the new list. Sessions with it go on as they are.</summary>

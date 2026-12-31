@@ -106,6 +106,11 @@ export class SessionRunner {
     if (this.#endOnceOpen) await this.end()
   }
 
+  /** Makes the session that of a saved host, also when it connects again. */
+  link(host: LinkedDestination['host']): void {
+    this.#destination = { ...this.#destination, host }
+  }
+
   /** Opens the last address again, for a user that it did not name. */
   async openAs(username: string): Promise<void> {
     const address = `${username.trim()}@${this.#destination.address}`

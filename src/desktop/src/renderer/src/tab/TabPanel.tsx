@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useEffectEvent, useRef } from 'react'
 import type { EngineStatus } from '../../../shared/engineStatus'
 import type { Destination } from '../../../shared/session'
+import type { HostTask } from '../hosts/HostDialogs'
 import { ChangedKeyPrompt } from '../session/ChangedKeyPrompt'
 import { ControlLineButtons } from '../session/ControlLineButtons'
 import { EndedNotice } from '../session/EndedNotice'
@@ -14,6 +15,7 @@ import { QuestionsPrompt } from '../session/QuestionsPrompt'
 import { QuickConnect } from '../session/QuickConnect'
 import { ReconnectNotice } from '../session/ReconnectNotice'
 import {
+  destinationOf,
   isNotEncrypted,
   isReconnecting,
   showsTerminal,
@@ -36,6 +38,9 @@ interface TabPanelProps {
   turn: number
   engine: EngineStatus
   forScreenReader: boolean
+  /** The session is not that of a saved host, and can become that. */
+  canSave: boolean
+  onTask: (task: HostTask) => void
   dispatch: (action: WorkspaceAction) => void
   /** The user wants the focus out of the terminal. */
   onLeave: () => void
@@ -46,7 +51,7 @@ interface TabPanelProps {
  * one shows, so that it loses no output.
  */
 export const TabPanel = memo(function TabPanel(props: TabPanelProps): React.JSX.Element {
-  const { tab, turn, engine, forScreenReader, dispatch, onLeave } = props
+  const { tab, turn, engine, forScreenReader, canSave, onTask, dispatch, onLeave } = props
   const { id, view, connectTo, searching, asksToClose } = tab
   const { address, status, openFailure } = view
   const onView = useCallback(
@@ -132,6 +137,15 @@ export const TabPanel = memo(function TabPanel(props: TabPanelProps): React.JSX.
               )}
               {connected && status.controlLines && (
                 <ControlLineButtons lines={status.controlLines} onSwitch={session.setControlLine} />
+              )}
+              {canSave && (connected || reconnecting) && (
+                <button
+                  onClick={() =>
+                    onTask({ type: 'save', session: destinationOf(view), onSaved: session.link })
+                  }
+                >
+                  Save host
+                </button>
               )}
               {!reconnecting && (
                 <button onClick={end}>{connected ? 'End session' : 'Cancel'}</button>

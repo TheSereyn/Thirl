@@ -28,7 +28,7 @@ export interface Folder {
   parentId?: string
 }
 
-/** Everything that the user saved, in no particular order. */
+/** Everything that the user saved. A new host comes last. */
 export interface HostList {
   hosts: SavedHost[]
   folders: Folder[]

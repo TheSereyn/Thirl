@@ -340,6 +340,7 @@ test('Ctrl+F6 leaves the terminal, and Tab stays with the host', async () => {
     'Add host',
     'New folder',
     'deploy@web-01\nconnected',
+    'Save host',
     'End session',
     'Search'
   ]

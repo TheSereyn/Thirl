@@ -91,7 +91,7 @@ const api = {
   },
   hosts: {
     read: (): Promise<Result<StoredHosts>> => ipcRenderer.invoke('hosts:read'),
-    /** Saves a host. Returns the list with the new one. */
+    /** Saves a host. Returns the list with the new one, which is last. */
     add: (details: HostDetails): Promise<Result<HostList>> =>
       ipcRenderer.invoke('hosts:add', details),
     /** Replaces every detail of a host. Returns the new list. */

@@ -39,6 +39,8 @@ public sealed class HostListTests : IDisposable
             await engine.CallAsync("hosts/add", new { name = "", kind = "telnet", address = "192.0.2.7", notes = "" }, cancellationToken);
             var answer = await engine.CallAsync("hosts/add", new { name = "Console", kind = "serial", address = "/dev/ttyUSB0", notes = "", line = _line }, cancellationToken);
             await Assert.That(answer.GetProperty("hosts").GetArrayLength()).IsEqualTo(3);
+            // The interface knows the new one by that.
+            await Assert.That(answer.GetProperty("hosts").EnumerateArray().Last().GetProperty("name").GetString()).IsEqualTo("Console");
         }
 
         var hosts = (await ReadAsync(cancellationToken)).GetProperty("hosts").EnumerateArray().ToList();

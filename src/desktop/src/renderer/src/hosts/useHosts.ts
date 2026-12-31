@@ -18,8 +18,10 @@ export interface HostsState {
   problem: HostsProblem | undefined
   /** Likewise. */
   removal: PasswordRemoval | undefined
-  add: (details: HostDetails) => Change
-  change: (id: string, details: HostDetails) => Change
+  /** @param newPassword One to save for it. */
+  add: (details: HostDetails, newPassword?: string) => Change
+  /** @param newPassword One to save for it. */
+  change: (id: string, details: HostDetails, newPassword?: string) => Change
   remove: (id: string) => Change
   addFolder: (name: string, parentId?: string) => Change
   renameFolder: (id: string, name: string) => Change
@@ -85,8 +87,8 @@ export function useHosts(engine: EngineStatus['state']): HostsState {
     list,
     problem,
     removal,
-    add: (details) => take(window.api.hosts.add(details)),
-    change: (id, details) => take(window.api.hosts.change(id, details)),
+    add: (details, newPassword) => take(window.api.hosts.add(details, newPassword)),
+    change: (id, details, newPassword) => take(window.api.hosts.change(id, details, newPassword)),
     remove: (id) => take(window.api.hosts.delete(id)),
     addFolder: (name, parentId) => take(window.api.hosts.addFolder(name, parentId)),
     renameFolder: (id, name) => take(window.api.hosts.renameFolder(id, name)),

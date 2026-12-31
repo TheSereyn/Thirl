@@ -8,6 +8,8 @@ export interface Destination {
   address: string
   /** How to use a serial port. Only that has it, and needs it. */
   line?: LineSettings
+  /** The saved password to sign in with over SSH, by its id. Without it, the user is asked. */
+  passwordId?: string
 }
 
 export const parities = ['none', 'odd', 'even'] as const
@@ -147,6 +149,20 @@ export type EndReason =
   /** Reported by the main process, because the engine cannot. */
   | 'engineStopped'
 
+export const savedPasswordProblems = [
+  /** The user did not unlock the vault. */
+  'locked',
+  'missing',
+  /** It was not saved for this host. */
+  'otherHost',
+  /** The vault cannot be read. */
+  'unavailable',
+  'refused'
+] as const
+
+/** Why the saved password of a host did not sign a session in. */
+export type SavedPasswordProblem = (typeof savedPasswordProblems)[number]
+
 /** Where a session is in its life. */
 export type SessionStatus =
   | { state: 'connecting' }
@@ -154,9 +170,17 @@ export type SessionStatus =
   /** A trusted host offered another key. */
   | { state: 'hostKeyChanged'; hostKey: HostKey; trustedKeys: HostKey[] }
   /** `again` when the host refused the last password. */
-  | { state: 'awaitingPassword'; again: boolean }
+  | { state: 'awaitingPassword'; again: boolean; savedPassword?: SavedPasswordProblem }
+  /** The saved password is needed, and the vault is closed. */
+  | { state: 'awaitingUnlock' }
   /** The host asks questions of its own, such as for a one-time code. */
-  | { state: 'awaitingAnswers'; again: boolean; instruction: string; questions: HostQuestion[] }
+  | {
+      state: 'awaitingAnswers'
+      again: boolean
+      instruction: string
+      questions: HostQuestion[]
+      savedPassword?: SavedPasswordProblem
+    }
   /** `controlLines` only for a serial port that has them. */
   | { state: 'connected'; protection: Protection; canBreak: boolean; controlLines?: ControlLines }
   /** The connection dropped for this reason. The engine connects again after the delay. `attempt` counts from 1. */

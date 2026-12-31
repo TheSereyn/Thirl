@@ -8,6 +8,7 @@ import {
   type StoredHosts
 } from '../shared/hosts'
 import type { Result } from '../shared/result'
+import { longestPassword } from '../shared/vault'
 import { callsTo, checkText, invalid, type Call } from './calls'
 import { parseHostList, parseStoredHosts } from './messages'
 import { checkDestination } from './sessions'
@@ -24,14 +25,16 @@ export class HostCalls {
     return this.#call('hosts/read', undefined, parseStoredHosts)
   }
 
-  /** Returns the list with the new one. */
-  add(details: unknown): Promise<Result<HostList>> {
-    return this.#call('hosts/add', checkDetails(details), parseHostList)
+  /** Returns the list with the new one. A new password goes into the vault. */
+  add(details: unknown, newPassword?: unknown): Promise<Result<HostList>> {
+    const host = { ...checkDetails(details), ...checkNewPassword(newPassword) }
+    return this.#call('hosts/add', host, parseHostList)
   }
 
-  /** Replaces every detail of a host. Returns the new list. */
-  change(id: unknown, details: unknown): Promise<Result<HostList>> {
-    return this.#call('hosts/change', { id: checkId(id), ...checkDetails(details) }, parseHostList)
+  /** Replaces every detail of a host. Returns the new list. A new password goes into the vault. */
+  change(id: unknown, details: unknown, newPassword?: unknown): Promise<Result<HostList>> {
+    const host = { id: checkId(id), ...checkDetails(details), ...checkNewPassword(newPassword) }
+    return this.#call('hosts/change', host, parseHostList)
   }
 
   /** Returns what is left. */
@@ -85,6 +88,10 @@ function checkDetails(value: unknown): HostDetails {
     notes: checkText(value.notes, longestNotes),
     ...('folderId' in value && inFolder('folderId', value.folderId))
   }
+}
+
+function checkNewPassword(value: unknown): { newPassword?: string } {
+  return value === undefined ? {} : { newPassword: checkText(value, longestPassword) }
 }
 
 /** Nothing for a place at the top. */

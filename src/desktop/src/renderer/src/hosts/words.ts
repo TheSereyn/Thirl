@@ -2,6 +2,7 @@ import type { SavedHost } from '../../../shared/hosts'
 import { errorCodes } from '../../../shared/result'
 import { describeOpenFailure } from '../session/words'
 import { openFailureOf } from '../session/sessionView'
+import { describeVaultProblem } from '../vault/words'
 
 /** What the list calls a host. */
 export function titleOf({ name, address }: Pick<SavedHost, 'name' | 'address'>): string {
@@ -12,8 +13,13 @@ export function titleOf({ name, address }: Pick<SavedHost, 'name' | 'address'>):
 export interface SaveProblem {
   text: string
   /** Where the user can correct it. */
-  field?: 'address' | 'folderName' | 'place'
+  field?: 'address' | 'folderName' | 'place' | 'masterPassword'
 }
+
+const masterPasswordCodes: number[] = [
+  errorCodes.wrongMasterPassword,
+  errorCodes.masterPasswordTooShort
+]
 
 /** @param code The code of the engine's refusal. */
 export function saveProblemOf(code: number): SaveProblem {
@@ -41,6 +47,9 @@ export function saveProblemOf(code: number): SaveProblem {
         text: 'A folder cannot move into itself, or into a folder inside it. Choose another place.'
       }
   }
+  const vault = describeVaultProblem(code)
+  if (vault)
+    return { text: vault, ...(masterPasswordCodes.includes(code) && { field: 'masterPassword' }) }
   const failure = openFailureOf(code)
   if (failure !== 'unavailable') {
     return { field: 'address', text: describeOpenFailure(failure) ?? '' }

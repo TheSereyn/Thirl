@@ -31,6 +31,7 @@ import { describeEnd, describeOpenFailure, describeState } from '../session/word
 import { isBreakKey } from '../terminal/keys'
 import { TerminalView } from '../terminal/TerminalView'
 import { nameId, type TabState, type WorkspaceAction } from '../workspace/workspace'
+import { UnlockPrompt } from '../vault/UnlockPrompt'
 import { ClosePrompt } from './ClosePrompt'
 import { SearchButton } from './SearchButton'
 import styles from './TabPanel.module.css'
@@ -75,7 +76,8 @@ export const TabPanel = memo(function TabPanel(props: TabPanelProps): React.JSX.
   // The address that is still the one of the saved host stays its session.
   const connectTyped = (typed: Destination): void => {
     const isSame = typed.kind === view.kind && typed.address.trim() === address
-    open({ ...typed, host: isSame ? view.host : undefined })
+    const { host, passwordId } = view
+    open(isSame ? { ...typed, host, passwordId } : typed)
   }
 
   const connect = useEffectEvent((destination: LinkedDestination) => {
@@ -275,11 +277,21 @@ export const TabPanel = memo(function TabPanel(props: TabPanelProps): React.JSX.
               onAnswer={answerHostKey}
             />
           )}
+          {status?.state === 'awaitingUnlock' && (
+            <UnlockPrompt
+              key={view.step}
+              address={address}
+              afterDrop={view.hadShell === true}
+              onSkip={session.skipSavedPassword}
+              onCancel={end}
+            />
+          )}
           {status?.state === 'awaitingPassword' && (
             <PasswordPrompt
               key={view.step}
               address={address}
               again={status.again}
+              savedPassword={status.savedPassword}
               afterDrop={view.hadShell === true}
               onAnswer={answerPassword}
               onCancel={end}
@@ -292,6 +304,7 @@ export const TabPanel = memo(function TabPanel(props: TabPanelProps): React.JSX.
               instruction={status.instruction}
               questions={status.questions}
               again={status.again}
+              savedPassword={status.savedPassword}
               afterDrop={view.hadShell === true}
               onAnswer={session.answerQuestions}
               onCancel={end}

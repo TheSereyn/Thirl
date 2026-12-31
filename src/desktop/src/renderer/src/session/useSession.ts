@@ -15,12 +15,16 @@ export interface SessionControl {
   replace: (destination: LinkedDestination) => void
   /** Makes the session that of a saved host. */
   link: (host: LinkedDestination['host']) => void
+  /** Signs in with another saved password, or with none, from the next session on. */
+  setPasswordId: (passwordId: string | undefined) => void
   /** Opens the last address again, for a user that it did not name. */
   openAs: (username: string) => void
   /** Goes back to the address, without opening a session. */
   backToAddress: () => void
   answerHostKey: (answer: HostKeyAnswer) => void
   answerPassword: (password: string) => void
+  /** The user types the password of the host, instead of unlocking the saved one. */
+  skipSavedPassword: () => void
   answerQuestions: (answers: string[]) => void
   /** Interrupts a device. Calls back once the break was sent. */
   sendBreak: (onSent: () => void) => void
@@ -84,9 +88,18 @@ export function useSession(
     [onView]
   )
 
+  const setPasswordId = useCallback(
+    (passwordId: string | undefined) => {
+      runner.current?.setPasswordId(passwordId)
+      onView((last) => ({ ...last, passwordId }))
+    },
+    [onView]
+  )
+
   return {
     attach,
     link,
+    setPasswordId,
     open: (destination) => run((current) => current.open(destination)),
     reconnect: () => run((current) => current.reconnect()),
     replace: (destination) => run((current) => current.replace(destination)),
@@ -94,6 +107,7 @@ export function useSession(
     backToAddress: () => onView(({ host, ...last }) => ({ ...destinationOf(last), host })),
     answerHostKey: (answer) => run((current) => current.answerHostKey(answer)),
     answerPassword: (password) => run((current) => current.answerPassword(password)),
+    skipSavedPassword: () => run((current) => current.skipSavedPassword()),
     answerQuestions: (answers) => run((current) => current.answerQuestions(answers)),
     sendBreak: (onSent) =>
       run(async (current) => {

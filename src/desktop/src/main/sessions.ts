@@ -15,6 +15,7 @@ import {
   type SessionStatus,
   type TerminalSize
 } from '../shared/session'
+import { longestPassword } from '../shared/vault'
 import { callsTo, checkText, invalid, nothing, type Call } from './calls'
 import { parseOutput, parsePorts, parseSessionId } from './messages'
 
@@ -70,8 +71,16 @@ export class Sessions {
   }
 
   answerPassword(sessionId: unknown, password: unknown): Promise<Result<void>> {
-    const request = { sessionId: checkId(sessionId), password: checkText(password, 4096) }
+    const request = {
+      sessionId: checkId(sessionId),
+      password: checkText(password, longestPassword)
+    }
     return this.#call('session/answerPassword', request, nothing)
+  }
+
+  /** The user types the password of the host, instead of unlocking the saved one. */
+  skipSavedPassword(sessionId: unknown): Promise<Result<void>> {
+    return this.#call('session/skipSavedPassword', { sessionId: checkId(sessionId) }, nothing)
   }
 
   answerQuestions(sessionId: unknown, answers: unknown): Promise<Result<void>> {
@@ -156,9 +165,12 @@ export function checkDestination(value: unknown): Destination {
   const kind = sessionKinds.find((known) => known === value.kind)
   if (!kind) throw invalid()
   const address = checkText(value.address, 1024)
-  return kind === 'serial'
-    ? { kind, address, line: checkLine('line' in value ? value.line : undefined) }
-    : { kind, address }
+  if (kind === 'serial') {
+    return { kind, address, line: checkLine('line' in value ? value.line : undefined) }
+  }
+  const passwordId = 'passwordId' in value ? value.passwordId : undefined
+  if (passwordId === undefined) return { kind, address }
+  return { kind, address, passwordId: checkText(passwordId, 100) }
 }
 
 function checkLine(value: unknown): LineSettings {

@@ -14,7 +14,9 @@ import { LineFields } from '../session/LineFields'
 import { SerialPortField } from '../session/SerialPortField'
 import { useDestination } from '../session/useDestination'
 import { kindNames } from '../session/words'
+import { openVault, useVault } from '../vault/useVault'
 import styles from './HostDialog.module.css'
+import { PasswordFields, type PasswordChoice } from './PasswordFields'
 import { PlaceField } from './PlaceField'
 import { existingFolderId, type FolderPlace } from './tree'
 import type { Change } from './useHosts'
@@ -33,7 +35,8 @@ interface HostDialogProps {
   folderId?: string
   /** Whether the engine can look for serial ports. */
   ready: boolean
-  onSave: (details: HostDetails) => Change
+  /** Gets a password to save for it, when the user typed one. The vault is open then. */
+  onSave: (details: HostDetails, newPassword?: string) => Change
   /** What the window has to say. It cannot do so behind the dialog. */
   children: React.ReactNode
   onClose: () => void
@@ -64,6 +67,10 @@ function HostForm(props: HostDialogProps): React.JSX.Element {
   const id = useId()
   const isAddressWrong = problem?.field === 'address'
   const problemId = isAddressWrong ? `${id}-problem` : undefined
+  const [choice, setChoice] = useState<PasswordChoice>(host?.passwordId ? 'saved' : 'ask')
+  const vault = useVault(ready)
+  const password = useRef<HTMLInputElement>(null)
+  const masterPassword = useRef<HTMLInputElement>(null)
   const form = useRef<HTMLFormElement>(null)
 
   // To what the user has to correct, which can be out of sight.
@@ -71,7 +78,17 @@ function HostForm(props: HostDialogProps): React.JSX.Element {
     if (problem) form.current?.querySelector<HTMLElement>('[aria-invalid=true]')?.focus()
   }, [problem])
 
-  const reason = problem && (
+  const change = async (): Change => {
+    const details = { ...destination, name, notes, ...(folderId && { folderId }) }
+    if (kind !== 'ssh' || choice === 'ask') return onSave(details)
+    if (choice === 'saved') return onSave({ ...details, passwordId: host?.passwordId })
+    const newPassword = password.current?.value ?? ''
+    const opened = await openVault(vault, masterPassword.current?.value ?? '')
+    return opened.ok ? onSave(details, newPassword) : opened
+  }
+
+  const isMasterPasswordWrong = problem?.field === 'masterPassword'
+  const reason = problem && !isMasterPasswordWrong && (
     <p id={problemId} className={styles.problem} role="alert">
       {problem.text}
     </p>
@@ -83,8 +100,7 @@ function HostForm(props: HostDialogProps): React.JSX.Element {
       className={`stack ${styles.form}`}
       onSubmit={(event) => {
         event.preventDefault()
-        if (!isSaving)
-          save(() => onSave({ ...destination, name, notes, ...(folderId && { folderId }) }))
+        if (!isSaving) save(change)
       }}
     >
       <SelectField
@@ -142,6 +158,18 @@ function HostForm(props: HostDialogProps): React.JSX.Element {
         </label>
       )}
       {isAddressWrong && reason}
+      {kind === 'ssh' && (
+        <PasswordFields
+          choice={choice}
+          onChoice={setChoice}
+          hasSaved={host?.passwordId !== undefined}
+          vault={vault}
+          password={password}
+          masterPassword={masterPassword}
+          problem={isMasterPasswordWrong ? problem.text : undefined}
+          isWorking={isSaving}
+        />
+      )}
       {folders.length > 0 && (
         <PlaceField
           label="Folder"

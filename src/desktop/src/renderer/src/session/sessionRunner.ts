@@ -134,6 +134,11 @@ export class SessionRunner {
     this.#destination = { ...this.#destination, host }
   }
 
+  /** Signs in with another saved password, or with none, from the next session on. */
+  setPasswordId(passwordId: string | undefined): void {
+    this.#destination = { ...this.#destination, passwordId }
+  }
+
   /** Opens the last address again, for a user that it did not name. */
   async openAs(username: string): Promise<void> {
     const address = `${username.trim()}@${this.#destination.address}`
@@ -146,6 +151,10 @@ export class SessionRunner {
 
   async answerPassword(password: string): Promise<void> {
     if (this.#current) await window.api.sessions.answerPassword(this.#current.id, password)
+  }
+
+  async skipSavedPassword(): Promise<void> {
+    if (this.#current) await window.api.sessions.skipSavedPassword(this.#current.id)
   }
 
   async answerQuestions(answers: string[]): Promise<void> {

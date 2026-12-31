@@ -46,7 +46,7 @@ const api = {
     /** Sends the saved password to the host, now and later, because the user agreed. */
     useSavedPassword: (sessionId: string): Promise<Result<void>> =>
       ipcRenderer.invoke('session:useSavedPassword', sessionId),
-    /** The answers are in the order of the questions. A password among them can be saved, likewise. */
+    /** The answers are in the order of the questions. A password that is the only one can be saved, likewise. */
     answerQuestions: (sessionId: string, answers: string[], save: boolean): Promise<Result<void>> =>
       ipcRenderer.invoke('session:answerQuestions', sessionId, answers, save),
     write: (sessionId: string, data: Uint8Array): Promise<Result<void>> =>

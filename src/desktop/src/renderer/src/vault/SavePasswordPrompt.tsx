@@ -12,6 +12,8 @@ interface SavePasswordPromptProps {
   vault: VaultState
   /** The session had a shell, and dropped. See Prompt. */
   afterDrop: boolean
+  /** The vault did not open. Another running copy of Thirl can have changed it. */
+  onRefused: () => void
   onGiveUp: () => void
 }
 
@@ -20,18 +22,21 @@ interface SavePasswordPromptProps {
  * session goes on, and goes away once the vault is open.
  */
 export function SavePasswordPrompt(props: SavePasswordPromptProps): React.JSX.Element {
-  const { address, vault, afterDrop, onGiveUp } = props
+  const { address, vault, afterDrop, onRefused, onGiveUp } = props
   const field = useRef<HTMLInputElement>(null)
   const [isWorking, setWorking] = useState(false)
   const [problem, setProblem] = useState<string>()
 
   const open = async (): Promise<void> => {
     if (!field.current || isWorking) return
+    // Read once and cleared, so that the page keeps no copy.
+    const masterPassword = field.current.value
+    field.current.form?.reset()
     setWorking(true)
     setProblem(undefined)
     let code: number = errorCodes.engineUnavailable
     try {
-      const result = await openVault(vault, field.current.value)
+      const result = await openVault(vault, masterPassword)
       if (result.ok) return
       code = result.code
     } catch (error) {
@@ -40,7 +45,8 @@ export function SavePasswordPrompt(props: SavePasswordPromptProps): React.JSX.El
       setWorking(false)
     }
     setProblem(describeVaultProblem(code) ?? 'Thirl could not open the vault. Try again.')
-    field.current?.select()
+    field.current?.focus()
+    onRefused()
   }
 
   return (

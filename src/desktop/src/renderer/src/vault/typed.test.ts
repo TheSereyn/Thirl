@@ -122,6 +122,72 @@ test.each(['click', 'Escape'])(
   }
 )
 
+test('a wrong code keeps the wish to save the password', async () => {
+  const page = await openCore(() => (window.fake.vault = 'open'))
+  const ask = (text: string, again: boolean, canSavePassword?: boolean): Promise<void> => {
+    const questions = [{ text, isVisible: false }]
+    const more = { instruction: '', questions, canSavePassword }
+    return change(page, { state: 'awaitingAnswers', again, ...more })
+  }
+  await ask('Password:', false, true)
+  await page.getByRole('checkbox', box).check()
+  await page.keyboard.press('Enter')
+  await ask('Code:', false)
+  await page.getByLabel('Code:').fill('1')
+  await page.keyboard.press('Enter')
+  await ask('Password:', true, true)
+  await expect.poll(() => page.getByRole('checkbox', box).isChecked()).toBe(true)
+})
+
+test('the box stays after a typing mistake when the saved password is missing', async () => {
+  const page = await openCore()
+  await page.evaluate(() => (window.fake.vault = 'open'))
+  await change(page, { ...asked, savedPassword: 'missing' })
+  await page.getByRole('checkbox', box).waitFor()
+  await page.keyboard.press('Enter')
+  await change(page, { state: 'awaitingPassword', again: true })
+  await page.getByRole('alert').waitFor()
+  expect(await page.getByRole('checkbox', box).isChecked()).toBe(false)
+})
+
+test('says that nothing was saved when the session ends first, or the password has expired', async () => {
+  const page = await openCore()
+  await signIn(page)
+  await expectFocus(page, 'Master password')
+  await change(page, { state: 'ended', reason: 'closedByHost', signInMethods: [] })
+  const notice = page.getByRole('form', { name: 'Password' })
+  await expect.poll(() => notice.innerText()).toContain('The password was not saved.')
+
+  await page.getByRole('button', { name: 'Reconnect' }).click()
+  await expect.poll(async () => (await calls(page, 'open')).length).toBe(2)
+  await change(page, asked)
+  await page.getByRole('checkbox', box).check()
+  await page.keyboard.press('Enter')
+  await expect.poll(() => notice.count()).toBe(0)
+  // The engine has nothing to save, because the host asked for a new password.
+  await change(page, connected)
+  await expect.poll(() => notice.innerText()).toContain('The password was not saved.')
+  expect(await calls(page, 'saveTypedPassword')).toEqual([])
+})
+
+test('a vault that another copy of Thirl made meanwhile is unlocked', async () => {
+  const page = await openCore()
+  await signIn(page)
+  const prompt = page.getByRole('dialog', { name: 'Save the password?' })
+  await prompt.getByLabel('Master password', { exact: true }).fill('correct horse battery')
+  await prompt.getByLabel('Master password again').fill('correct horse battery')
+  await page.evaluate(() => {
+    window.fake.vault = 'closed'
+    window.fake.vaultRefusal = 1020
+  })
+  await page.keyboard.press('Enter')
+  await prompt.getByRole('button', { name: 'Unlock and save' }).waitFor()
+  await page.evaluate(() => (window.fake.vaultRefusal = undefined))
+  await prompt.getByLabel('Master password').fill('correct horse battery')
+  await page.keyboard.press('Enter')
+  await expect.poll(async () => (await calls(page, 'saveTypedPassword')).length).toBe(1)
+})
+
 test('says why a password was not saved', async () => {
   const page = await openCore(() => {
     window.fake.vault = 'open'

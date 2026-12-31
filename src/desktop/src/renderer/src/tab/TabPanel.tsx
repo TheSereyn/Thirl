@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useEffectEvent, useRef } from 'react'
 import type { EngineStatus } from '../../../shared/engineStatus'
 import type { SavedHost } from '../../../shared/hosts'
 import type { Destination } from '../../../shared/session'
@@ -119,21 +119,7 @@ export const TabPanel = memo(function TabPanel(props: TabPanelProps): React.JSX.
   const reconnecting = isReconnecting(view)
   const isOver = showTerminal && !connected && !reconnecting
 
-  /** What the box to save a password starts as: undefined for none, and as the user left it after a wrong one. */
-  const [savesPassword, setSavesPassword] = useState(false)
-  const offerToSave = (question: {
-    again: boolean
-    savedPassword?: string
-  }): boolean | undefined =>
-    saved && !isEarlier && (!saved.passwordId || question.savedPassword === 'missing')
-      ? question.again && savesPassword
-      : undefined
-  const typed = useTypedPassword({
-    step: connected && status.canSavePassword && saved ? view.step : undefined,
-    onSave: () => onHosts(session.saveTypedPassword(saved?.id ?? '')),
-    onForget: session.forgetTypedPassword,
-    say
-  })
+  const typed = useTypedPassword({ view, saved, session, onHosts, say })
   const asksToSave = typed.asks && !asksToClose
 
   const sendBreak = (): void => {
@@ -293,6 +279,7 @@ export const TabPanel = memo(function TabPanel(props: TabPanelProps): React.JSX.
               address={address}
               vault={typed.asks}
               afterDrop={view.hadShell === true}
+              onRefused={typed.refresh}
               onGiveUp={typed.giveUp}
             />
           )}
@@ -348,9 +335,9 @@ export const TabPanel = memo(function TabPanel(props: TabPanelProps): React.JSX.
               again={status.again}
               savedPassword={status.savedPassword}
               afterDrop={view.hadShell === true}
-              save={offerToSave(status)}
+              save={typed.offer(status)}
               onAnswer={(password, save) => {
-                setSavesPassword(save)
+                typed.onAnswer(status, save)
                 answerPassword(password, save)
               }}
               onCancel={end}
@@ -365,9 +352,9 @@ export const TabPanel = memo(function TabPanel(props: TabPanelProps): React.JSX.
               again={status.again}
               savedPassword={status.savedPassword}
               afterDrop={view.hadShell === true}
-              save={status.canSavePassword ? offerToSave(status) : undefined}
+              save={status.canSavePassword ? typed.offer(status) : undefined}
               onAnswer={(answers, save) => {
-                setSavesPassword(save)
+                if (status.canSavePassword) typed.onAnswer(status, save)
                 session.answerQuestions(answers, save)
               }}
               onCancel={end}

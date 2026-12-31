@@ -381,6 +381,13 @@ internal sealed class SshLink(Session session, ISshTransport transport, TrustedH
         }
 
         _isAnswering = true;
+        if (questions.AskForNewPassword)
+        {
+            // The one that the user typed first will not work again.
+            _toSave.Forget();
+        }
+
+        _startsWithPassword |= isFirst && questions.AskForPassword;
 
         // Only the first question gets it, because a later one can be for something else. Once it was refused, this
         // only says so.
@@ -396,7 +403,6 @@ internal sealed class SshLink(Session session, ISshTransport transport, TrustedH
             problem = questions.Again && _hasTyped ? null : answer.Problem;
         }
 
-        _startsWithPassword |= isFirst && questions.AskForPassword;
         var canSave = questions.AskForPassword && (isFirst || (questions.Again && _startsWithPassword));
         lock (_lock)
         {

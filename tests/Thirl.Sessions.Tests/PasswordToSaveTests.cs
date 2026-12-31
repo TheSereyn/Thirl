@@ -100,6 +100,20 @@ public sealed class PasswordToSaveTests : SessionScenario
     }
 
     [Test]
+    public async Task Answer_ThatHasExpired_IsNotSaved(CancellationToken cancellationToken)
+    {
+        var (session, attempt) = await ConnectToSignInAsync(cancellationToken);
+        await AnswerQuestionAsync(session, attempt, "Password:", "old", save: true, cancellationToken);
+        await AnswerQuestionAsync(session, attempt, "New password:", "new", save: false, cancellationToken);
+        await AnswerQuestionAsync(session, attempt, "Retype new password:", "new", save: false, cancellationToken);
+
+        attempt.Accept(Key);
+
+        await Assert.That((await NextAsync<SessionStatus.Connected>(cancellationToken)).CanSavePassword).IsFalse();
+        await Assert.That(session.ReadPasswordToSave).Throws<WrongStateException>();
+    }
+
+    [Test]
     public async Task Accepted_WaitsForTheUser_AlsoOverADrop(CancellationToken cancellationToken)
     {
         var (session, attempt) = await ConnectToSignInAsync(cancellationToken);

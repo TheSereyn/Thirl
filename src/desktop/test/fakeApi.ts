@@ -25,6 +25,8 @@ export interface Fake {
   folders: Folder[]
   /** Whether the file with them is damaged. */
   areHostsDamaged: boolean
+  /** The ids of the hosts whose password the engine has just taken out of the file. */
+  passwordsRemovedFrom: string[]
   /** Makes every call about saved hosts fail with this code. */
   hostRefusal: number | undefined
   /** The answer to settings.read(). */
@@ -86,6 +88,7 @@ export function installFakeApi(): void {
     hosts: [],
     folders: [],
     areHostsDamaged: false,
+    passwordsRemovedFrom: [],
     hostRefusal: undefined,
     stored: {
       settings: {
@@ -200,7 +203,12 @@ export function installFakeApi(): void {
         fake.hostRefusal === undefined
           ? {
               ok: true,
-              value: { hosts: fake.hosts, folders: fake.folders, isDamaged: fake.areHostsDamaged }
+              value: {
+                hosts: fake.hosts,
+                folders: fake.folders,
+                isDamaged: fake.areHostsDamaged,
+                passwordsRemovedFrom: fake.passwordsRemovedFrom
+              }
             }
           : { ok: false, code: fake.hostRefusal },
       add: async (details) => {

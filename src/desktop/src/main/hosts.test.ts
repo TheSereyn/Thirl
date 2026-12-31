@@ -26,7 +26,8 @@ test('passes on the hosts that the engine has, and nothing that it does not know
       { id: 'outer', name: 'Site', parentId: null },
       { id: 'inner', name: 'Rack', parentId: 'outer', extra: 1 }
     ],
-    isDamaged: false
+    isDamaged: false,
+    passwordsRemovedFrom: ['a']
   }))
 
   expect(await hosts.read()).toEqual({
@@ -40,7 +41,8 @@ test('passes on the hosts that the engine has, and nothing that it does not know
         { id: 'outer', name: 'Site' },
         { id: 'inner', name: 'Rack', parentId: 'outer' }
       ],
-      isDamaged: false
+      isDamaged: false,
+      passwordsRemovedFrom: ['a']
     }
   })
 })
@@ -49,7 +51,9 @@ test.each([
   null,
   {},
   { hosts: [{ id: 'a', ...ssh }], folders: [] },
-  { hosts: [], isDamaged: false },
+  { hosts: [], isDamaged: false, passwordsRemovedFrom: [] },
+  { hosts: [], folders: [], isDamaged: false },
+  { hosts: [], folders: [], isDamaged: false, passwordsRemovedFrom: [1] },
   { hosts: [], folders: [{ id: 'a' }], isDamaged: false },
   { hosts: [ssh], folders: [], isDamaged: false },
   { hosts: [{ id: 'a', ...ssh, kind: 'rlogin' }], folders: [], isDamaged: false },

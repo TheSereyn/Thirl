@@ -103,6 +103,26 @@ test('a host that is saved with another address does not get the session', async
   await page.getByRole('button', { name: 'Save host' }).waitFor()
 })
 
+test('a session whose address can hold a password goes on, and is saved only without that', async () => {
+  const page = await openReady()
+  await page.keyboard.type('deploy:hunter2@web-01')
+  await page.keyboard.press('Enter')
+  await expect.poll(async () => (await calls(page, 'open')).length).toBe(1)
+  await change(page, connected)
+  await page.evaluate(() => (window.fake.hostRefusal = 1016))
+  await page.getByRole('button', { name: 'Save host' }).click()
+  const form = page.getByRole('dialog', { name: 'Save host' })
+  await form.getByRole('button', { name: 'Save' }).click()
+  await form.getByRole('alert').getByText('a password can follow the colon').waitFor()
+
+  await page.evaluate(() => (window.fake.hostRefusal = undefined))
+  await form.getByLabel('Address').fill('deploy@web-01')
+  await page.keyboard.press('Enter')
+  await page.locator('[data-row="host-1"]').waitFor()
+  await expectFocus(page, TERMINAL)
+  expect(await tabs(page)).toHaveLength(1)
+})
+
 test('a host that cannot be saved does not get the session', async () => {
   const page = await openConnected()
   await page.evaluate(() => (window.fake.hostRefusal = 1011))

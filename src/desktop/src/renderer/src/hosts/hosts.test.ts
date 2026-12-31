@@ -101,6 +101,51 @@ test('an address that cannot be right stays in the form, with the reason', async
   await page.getByRole('alert').getByText('could not save the list').waitFor()
 })
 
+test('an address that can hold a password is not saved, and the reason is at its field', async () => {
+  const page = await openWithHosts()
+  await page.evaluate(() => (window.fake.hostRefusal = 1016))
+  for (const open of [
+    () => page.getByRole('button', { name: 'Add host' }).click(),
+    () => pick(page, 'alpha', 'Edit')
+  ]) {
+    await open()
+    const address = page.getByRole('dialog').getByLabel('Address')
+    await address.fill('admin:hunter2@switch-1')
+    await page.getByRole('button', { name: 'Save' }).click()
+
+    const reason = page.getByRole('alert')
+    await reason.getByText('a password can follow the colon').waitFor()
+    expect(await reason.innerText()).not.toContain('hunter2')
+    expect(await address.getAttribute('aria-describedby')).toBe(await reason.getAttribute('id'))
+    await expectFocus(page, 'Address')
+    const field = (await address.boundingBox())!
+    const below = (await reason.boundingBox())!.y - (field.y + field.height)
+    expect(below).toBeGreaterThanOrEqual(0)
+    expect(below).toBeLessThan(30)
+    await page.keyboard.press('Escape')
+  }
+})
+
+test('says from which hosts a password was taken out, until the next change', async () => {
+  const page = await openReady((fake) => {
+    fake.hosts = ['alpha', 'beta', ''].map((name, index) => ({
+      id: `host-${index}`,
+      name,
+      kind: 'ssh',
+      address: `admin@switch-${index}`,
+      notes: ''
+    }))
+    fake.passwordsRemovedFrom = ['host-0', 'host-2']
+  })
+  const notice = panel(page).getByRole('alert')
+  await notice.getByText('alpha, admin@switch-2').waitFor()
+  await expect.poll(() => listed(page)).toHaveLength(3)
+
+  await pick(page, 'beta', 'Delete')
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
+  await expect.poll(() => notice.count()).toBe(0)
+})
+
 test('a damaged list says so, until the next host is saved', async () => {
   const page = await openReady((fake) => (fake.areHostsDamaged = true))
   await panel(page).getByRole('alert').getByText('saved hosts are damaged').waitFor()

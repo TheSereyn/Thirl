@@ -28,6 +28,11 @@ export function saveProblemOf(code: number): SaveProblem {
       }
     case errorCodes.folderNameTaken:
       return { field: 'folderName', text: 'There is already a folder with this name here.' }
+    case errorCodes.passwordInAddress:
+      return {
+        field: 'address',
+        text: 'Thirl does not save a username with a colon, because a password can follow the colon, and saved hosts are plain text. Type only the username before the @, such as admin@switch-1. Thirl asks for the password when you connect.'
+      }
     case errorCodes.folderTooDeep:
       return { text: 'Folders can be at most 10 levels deep.' }
   }
@@ -38,6 +43,12 @@ export function saveProblemOf(code: number): SaveProblem {
   return {
     text: 'Thirl could not save the list of hosts. Check that the disk has room, and that you may write to hosts.json in Thirl’s folder.'
   }
+}
+
+/** What was done to hosts from an earlier version, which let a password into an address. */
+export function describeRemoval(hosts: SavedHost[]): string {
+  const names = hosts.map(titleOf).join(', ')
+  return `Thirl removed what followed the colon in the username of ${names}. It can be a password, and saved hosts are plain text. Thirl asks for the password when you connect.`
 }
 
 export function countOf(count: number, one: string): string {

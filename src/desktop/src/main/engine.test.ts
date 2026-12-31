@@ -32,7 +32,7 @@ function create(options: Omit<EngineOptions, 'onStatus'>): {
   return { engine, statuses }
 }
 
-const answer = `send({ result: { protocolVersion: 15, engineVersion: '1.2.3' } })`
+const answer = `send({ result: { protocolVersion: 16, engineVersion: '1.2.3' } })`
 
 test('an engine that answers is running', async () => {
   const { engine, statuses } = create(standIn(answer))

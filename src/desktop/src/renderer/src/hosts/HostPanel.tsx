@@ -12,7 +12,7 @@ import { SessionRow } from './SessionRow'
 import { rowsIn, type Place } from './tree'
 import type { HostsProblem, HostsState } from './useHosts'
 import { useRows } from './useRows'
-import { countOf, titleOf } from './words'
+import { countOf, describeRemoval, titleOf } from './words'
 
 const problems: Record<HostsProblem, string> = {
   damaged:
@@ -44,7 +44,7 @@ interface HostPanelProps {
 export function HostPanel(props: HostPanelProps): React.JSX.Element {
   const { state, tree, closed, onClosed, sessions, current, ready } = props
   const { takesFocus, dispatch, onTask } = props
-  const { list, problem } = state
+  const { list, problem, withoutPassword } = state
   const isEmpty = tree.folders.length + tree.hosts.length === 0
   const [menu, setMenu] = useState<RowMenu>()
   const [text, setText] = useState('')
@@ -155,6 +155,11 @@ export function HostPanel(props: HostPanelProps): React.JSX.Element {
       {problem && (
         <p className={styles.problem} role="alert">
           {problems[problem]}
+        </p>
+      )}
+      {withoutPassword.length > 0 && (
+        <p className={styles.problem} role="alert">
+          {describeRemoval(withoutPassword)}
         </p>
       )}
       <div

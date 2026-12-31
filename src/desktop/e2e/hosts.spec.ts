@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
-import { readFileSync, statSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { dirname } from 'node:path'
 import { startTelnetServer } from './telnetServer'
 import { launchThirl, readablePage } from './thirl'
 
@@ -68,6 +69,26 @@ test('saves a host, opens it with a click, still has it after a restart, and cha
   await expect(page.getByRole('alert')).toContainText('saved hosts are damaged')
   expect(readFileSync(file, 'utf8')).toBe('{ damaged')
   await third.close()
+})
+
+test('saves no password in an address, and takes one out that an earlier version saved', async () => {
+  const file = test.info().outputPath('user-data/hosts.json')
+  const old = { id: 'a', kind: 'ssh', name: 'Core', address: 'admin:hunter2@switch-1', notes: '' }
+  mkdirSync(dirname(file), { recursive: true })
+  writeFileSync(file, JSON.stringify({ hosts: [old], folders: [] }))
+  const app = await launchThirl()
+  const page = await app.firstWindow()
+  await expect(page.getByRole('alert')).toContainText('in the username of Core')
+  await expect(listed(page, 'Core')).toContainText('admin@switch-1')
+  expect(readFileSync(file, 'utf8')).not.toContain('hunter2')
+
+  await page.getByRole('button', { name: 'Add host' }).click()
+  const form = page.getByRole('dialog', { name: 'Add host' })
+  await form.getByLabel('Address').fill('admin:hunter2@switch-2')
+  await form.getByRole('button', { name: 'Save' }).click()
+  await expect(form.getByRole('alert')).toContainText('a password can follow the colon')
+  expect(readFileSync(file, 'utf8')).not.toContain('switch-2')
+  await app.close()
 })
 
 test('keeps hosts in folders over a restart, moves one, and deletes a folder with what it holds', async () => {

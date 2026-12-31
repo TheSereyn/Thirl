@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { spawn } from 'node:child_process'
+import { rmSync, symlinkSync } from 'node:fs'
 import { launchThirl, readablePage } from './thirl'
 
 interface Device {
@@ -11,20 +12,27 @@ interface Device {
   unplug: () => void
 }
 
-/** A device on a pseudo-terminal, which `script` holds open. It has no control lines and no real line settings. */
+/**
+ * A device on a pseudo-terminal, which `script` holds open. It has no control lines and no real line settings. Its port
+ * is a link, as those in /dev/serial/by-id are, because another program can get the same pseudo-terminal at once.
+ */
 async function plugIn(): Promise<Device> {
   const script = spawn('script', ['-qefc', 'echo "[$(tty)]"; exec sleep 600', '/dev/null'])
   let output = ''
   script.stdout.on('data', (data: Buffer) => (output += data.toString()))
   const name = /\[(\/dev\/pts\/\d+)\]\s+/
   await expect.poll(() => output).toMatch(name)
-  const port = name.exec(output)![1]!
+  const port = test.info().outputPath('ttyUSB0')
+  symlinkSync(name.exec(output)![1]!, port)
   output = ''
   return {
     port,
     received: () => output,
     print: (text) => void script.stdin.write(text),
-    unplug: () => void script.kill()
+    unplug: () => {
+      rmSync(port, { force: true })
+      script.kill()
+    }
   }
 }
 

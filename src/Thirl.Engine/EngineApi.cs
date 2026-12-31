@@ -336,6 +336,30 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings, Hos
         return new ListPasswordsResponse([.. passwords.Select(password => new SavedPasswordInfo(password.Id, password.Name, password.WasRefused))]);
     }
 
+    [JsonRpcMethod("vault/renamePassword", UseSingleObjectParameterDeserialization = true)]
+    public Task RenamePasswordAsync(RenamePasswordRequest request, CancellationToken cancellationToken)
+    {
+        CheckPasswordName(request.Name);
+        return UseVaultAsync(() => vault.RenameAsync(request.Id, request.Name.Trim(), cancellationToken));
+    }
+
+    [JsonRpcMethod("vault/replacePassword", UseSingleObjectParameterDeserialization = true)]
+    public Task ReplacePasswordAsync(ReplacePasswordRequest request, CancellationToken cancellationToken)
+    {
+        CheckNewPassword(request.Password);
+        return UseVaultAsync(async () =>
+        {
+            using var password = Secret.Of(request.Password);
+            await vault.ReplaceAsync(request.Id, password, cancellationToken);
+        });
+    }
+
+    [JsonRpcMethod("vault/deletePassword", UseSingleObjectParameterDeserialization = true)]
+    public Task<HostListInfo> DeletePasswordAsync(DeletePasswordRequest request, CancellationToken cancellationToken)
+    {
+        return SaveHostsAsync(() => _hostPasswords.DeleteAsync(request.Id, cancellationToken));
+    }
+
     [JsonRpcMethod("settings/read")]
     public Task<ReadSettingsResponse> ReadSettingsAsync(CancellationToken cancellationToken)
     {
@@ -436,17 +460,34 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings, Hos
             throw RefuseValue("A host has one password.");
         }
 
-        if (password is { Length: 0 or > MaxAnswer })
+        if (password is null)
+        {
+            return name is null ? null : throw RefuseValue("There is no password for this name.");
+        }
+
+        CheckNewPassword(password);
+        if (name is not null)
+        {
+            CheckPasswordName(name);
+        }
+
+        return new NewPassword(password, name?.Trim());
+    }
+
+    private static void CheckNewPassword(string password)
+    {
+        if (password.Length is 0 or > MaxAnswer)
         {
             throw RefuseValue("The password is empty or too long.");
         }
+    }
 
-        if (name is not null && (password is null || !PasswordVault.IsName(name)))
+    private static void CheckPasswordName(string name)
+    {
+        if (!PasswordVault.IsName(name))
         {
             throw RefuseValue("The name of the password is not valid.");
         }
-
-        return password is null ? null : new NewPassword(password, name?.Trim());
     }
 
     private static LocalRpcException RefuseVault(VaultException error)

@@ -149,6 +149,15 @@ const api = {
     /** Opens the vault until Thirl closes. */
     unlock: (masterPassword: string): Promise<Result<void>> =>
       ipcRenderer.invoke('vault:unlock', masterPassword),
+    /** Gives a saved password another name, which no other one may have. */
+    renamePassword: (id: string, name: string): Promise<Result<void>> =>
+      ipcRenderer.invoke('vault:renamePassword', id, name),
+    /** Puts another password in the place of a saved one, for all hosts that use it. */
+    replacePassword: (id: string, password: string): Promise<Result<void>> =>
+      ipcRenderer.invoke('vault:replacePassword', id, password),
+    /** Deletes a saved password. Returns the hosts, which do not use it any more. */
+    deletePassword: (id: string): Promise<Result<HostList>> =>
+      ipcRenderer.invoke('vault:deletePassword', id),
     /** Calls back when read() or listPasswords() can have another answer. Returns a function that stops it. */
     onChange: (callback: () => void): (() => void) => {
       const listener = (): void => callback()

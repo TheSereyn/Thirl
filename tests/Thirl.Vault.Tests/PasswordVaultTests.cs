@@ -396,6 +396,36 @@ public sealed class PasswordVaultTests : IDisposable
     }
 
     [Test]
+    public async Task Rename_KeepsEverythingElse_AndTakesNoNameOfAnother(CancellationToken cancellationToken)
+    {
+        var (vault, id) = await CreateWithPasswordAsync(cancellationToken);
+        using var password = Secret.Of("other");
+        await vault.AddAsync("Office", password, _other, cancellationToken);
+
+        await vault.RenameAsync(id, "Lab", cancellationToken);
+        await vault.RenameAsync(id, "LAB", cancellationToken);
+
+        await Assert.That(await ProblemAsync(() => vault.RenameAsync(id, "office", cancellationToken))).IsEqualTo(VaultProblem.NameTaken);
+        await Assert.That((await vault.ListAsync(cancellationToken)).Select(saved => saved.Name)).IsEquivalentTo(["LAB", "Office"]);
+        await Assert.That(await TakeAsync(vault, id, _switch, cancellationToken)).IsEqualTo("s3cret");
+    }
+
+    [Test]
+    public async Task Replace_CountsWhateverIsThere_AndNobodyHasRefusedTheNewOne(CancellationToken cancellationToken)
+    {
+        var (vault, id) = await CreateWithPasswordAsync(cancellationToken);
+        await vault.RefuseAsync(Version(id));
+        using var password = Secret.Of("new one");
+
+        await vault.ReplaceAsync(id, password, cancellationToken);
+        await vault.ReplaceAsync(id, password, cancellationToken);
+        await vault.RefuseAsync(Version(id));
+
+        await Assert.That(await TakeAsync(vault, id, _switch, cancellationToken)).IsEqualTo("new one");
+        await Assert.That(await ProblemAsync(() => vault.ReplaceAsync("nothing", password, cancellationToken))).IsEqualTo(VaultProblem.UnknownPassword);
+    }
+
+    [Test]
     public async Task List_GivesTheNames_AndOnlyOfAnOpenVault(CancellationToken cancellationToken)
     {
         var (vault, id) = await CreateWithPasswordAsync(cancellationToken);

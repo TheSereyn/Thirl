@@ -1,8 +1,15 @@
 import type { MessageConnection } from 'vscode-jsonrpc/node'
+import type { HostList } from '../shared/hosts'
 import type { Result } from '../shared/result'
-import { longestMasterPassword, type SavedPassword, type VaultState } from '../shared/vault'
-import { callsTo, checkText, nothing, type Call } from './calls'
-import { parsePasswords, parseVaultState } from './messages'
+import {
+  longestMasterPassword,
+  longestPassword,
+  longestPasswordName,
+  type SavedPassword,
+  type VaultState
+} from '../shared/vault'
+import { callsTo, checkId, checkText, nothing, type Call } from './calls'
+import { parseHostList, parsePasswords, parseVaultState } from './messages'
 
 /** The calls about the vault that the page can make. No answer ever holds a password. */
 export class VaultCalls {
@@ -27,6 +34,22 @@ export class VaultCalls {
 
   unlock(masterPassword: unknown): Promise<Result<void>> {
     return this.#call('vault/unlock', checkMasterPassword(masterPassword), nothing)
+  }
+
+  renamePassword(id: unknown, name: unknown): Promise<Result<void>> {
+    const request = { id: checkId(id), name: checkText(name, longestPasswordName) }
+    return this.#call('vault/renamePassword', request, nothing)
+  }
+
+  /** Puts another password in the place of a saved one. */
+  replacePassword(id: unknown, password: unknown): Promise<Result<void>> {
+    const request = { id: checkId(id), password: checkText(password, longestPassword) }
+    return this.#call('vault/replacePassword', request, nothing)
+  }
+
+  /** Returns the hosts, which do not use it any more. */
+  deletePassword(id: unknown): Promise<Result<HostList>> {
+    return this.#call('vault/deletePassword', { id: checkId(id) }, parseHostList)
   }
 }
 

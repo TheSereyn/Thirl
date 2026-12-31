@@ -94,8 +94,8 @@ public sealed record HostDetails
         return !string.IsNullOrWhiteSpace(id) && id.Length <= LongestPasswordId;
     }
 
-    /// <summary>The same with another saved password.</summary>
-    public HostDetails WithPassword(string id)
+    /// <summary>The same with another saved password, or with none.</summary>
+    public HostDetails WithPassword(string? id)
     {
         return new HostDetails(Name, Kind, Address, Line, Notes, FolderId, id);
     }

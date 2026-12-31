@@ -129,6 +129,19 @@ internal sealed class HostPasswords(HostListFile hosts, PasswordVault vault)
         return (changed, Find(changed, id).PasswordId!); // It was just given one.
     }
 
+    /// <summary>Deletes a saved password. The hosts that use it have none after that, so Thirl asks each time.</summary>
+    /// <exception cref="VaultException">Nothing was deleted.</exception>
+    /// <exception cref="IOException">It is deleted, but the hosts still refer to it. Thirl then says at the sign-in that it is not in the vault, and asks.</exception>
+    /// <exception cref="UnauthorizedAccessException">Likewise.</exception>
+    /// <exception cref="FormatException">Likewise, because the list of hosts is damaged.</exception>
+    public async Task<HostList> DeleteAsync(string passwordId, CancellationToken cancellationToken)
+    {
+        await vault.DeleteAsync(passwordId, cancellationToken);
+
+        // The password is gone, so nothing may stop this any more.
+        return await hosts.ChangeAsync(list => list.WithoutPassword(passwordId), CancellationToken.None);
+    }
+
     /// <summary>Whether a session with that address can be one of this host. Its own address can lack the username.</summary>
     private static bool IsAt(HostDetails details, HostAddress address)
     {

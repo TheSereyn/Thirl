@@ -10,6 +10,7 @@ import {
 } from '../../../shared/settings'
 import { Dialog } from '../controls/Dialog'
 import { schemeProperties, schemes } from '../terminal/schemes'
+import { SavedPasswords, type SavedPasswordsProps } from '../vault/SavedPasswords'
 import { FontField } from './FontField'
 import styles from './SettingsDialog.module.css'
 
@@ -24,6 +25,8 @@ interface SettingsDialogProps {
   settings: Settings
   /** Each change counts at once. */
   onChange: (changes: Partial<Settings>) => void
+  /** For the list of saved passwords. */
+  passwords: SavedPasswordsProps
   /** What the window has to say. It cannot do so behind the dialog. */
   children: React.ReactNode
   onClose: () => void
@@ -31,7 +34,7 @@ interface SettingsDialogProps {
 
 /** The user sees behind it what a change does to the terminal. */
 export function SettingsDialog(props: SettingsDialogProps): React.JSX.Element {
-  const { settings, onChange, children, onClose } = props
+  const { settings, onChange, passwords, children, onClose } = props
   const {
     screenReaderMode,
     keepPasswords,
@@ -113,6 +116,8 @@ export function SettingsDialog(props: SettingsDialogProps): React.JSX.Element {
           asks for the password after a drop.
         </p>
       </div>
+
+      <SavedPasswords {...passwords} />
     </Dialog>
   )
 }

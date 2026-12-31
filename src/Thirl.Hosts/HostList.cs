@@ -83,6 +83,14 @@ public sealed class HostList
         return new HostList(Hosts.Where(host => host != deleted), Folders);
     }
 
+    /// <summary>Takes a saved password from all the hosts that use it.</summary>
+    public HostList WithoutPassword(string passwordId)
+    {
+        return new HostList(
+            Hosts.Select(host => host.Details.PasswordId == passwordId ? host with { Details = host.Details.WithPassword(null) } : host),
+            Folders);
+    }
+
     /// <exception cref="KeyNotFoundException">The folder around it is not there.</exception>
     /// <exception cref="ArgumentException">The name is not valid.</exception>
     public FolderProblem? AddFolder(string name, string? parentId, out HostList? list)

@@ -34,6 +34,22 @@ public sealed record ListPasswordsResponse(IReadOnlyList<SavedPasswordInfo> Pass
 /// <param name="WasRefused">A host refused it, so Thirl asks before it sends it again.</param>
 public sealed record SavedPasswordInfo(string Id, string Name, bool WasRefused);
 
+/// <summary>Gives a saved password another name, which no other one may have.</summary>
+public sealed record RenamePasswordRequest(string Id, string Name);
+
+/// <summary>Puts another password in the place of a saved one, for all hosts that use it.</summary>
+public sealed record ReplacePasswordRequest(string Id, string Password)
+{
+    /// <summary>Leaves the password out, so that no log can hold it.</summary>
+    public override string ToString()
+    {
+        return nameof(ReplacePasswordRequest);
+    }
+}
+
+/// <summary>Deletes a saved password. The answer is the list of hosts, in which nothing refers to it any more.</summary>
+public sealed record DeletePasswordRequest(string Id);
+
 /// <summary>Makes a vault with a master password that nobody can recover, and opens it.</summary>
 public sealed record CreateVaultRequest(string MasterPassword)
 {

@@ -106,6 +106,9 @@ function start(): void {
   handle('vault:listPasswords', () => vault.listPasswords())
   handle('vault:create', (masterPassword) => vault.create(masterPassword))
   handle('vault:unlock', (masterPassword) => vault.unlock(masterPassword))
+  handle('vault:renamePassword', (id, name) => vault.renamePassword(id, name))
+  handle('vault:replacePassword', (id, password) => vault.replacePassword(id, password))
+  handle('vault:deletePassword', (id) => vault.deletePassword(id))
   handle('settings:read', () => settings.read())
   handle('settings:change', (changes) => settings.change(changes))
 

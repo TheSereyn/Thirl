@@ -42,3 +42,8 @@ export function checkText(value: unknown, maxLength: number): string {
   if (typeof value !== 'string' || value.length > maxLength) throw invalid()
   return value
 }
+
+/** The id of a saved host, a folder or a saved password. */
+export function checkId(value: unknown): string {
+  return checkText(value, 100)
+}

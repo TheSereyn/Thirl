@@ -7,6 +7,8 @@ namespace Thirl.Engine.Tests;
 /// <summary>The vault in Thirl's data folder, and the hosts that refer to it.</summary>
 public sealed class VaultTests : VaultScenario
 {
+    private const int InvalidParams = -32602;
+
     [Test]
     public async Task ASavedPassword_IsOnlyInTheVault(CancellationToken cancellationToken)
     {
@@ -131,5 +133,60 @@ public sealed class VaultTests : VaultScenario
         await Assert.That(await engine.RefusalAsync(method, JsonSerializer.Deserialize<JsonElement>(request), cancellationToken)).IsEqualTo(code);
 
         await Assert.That(File.Exists(VaultPath)).IsFalse();
+    }
+
+    [Test]
+    public async Task ASavedPassword_CanBeRenamedAndReplaced_AndIsNeverShown(CancellationToken cancellationToken)
+    {
+        var id = await SaveAsync("admin@switch-1.example.com", "s3cret", cancellationToken);
+        await using var engine = await UnlockedAsync(cancellationToken);
+        await engine.CallAsync("hosts/add", new { name = "", kind = "ssh", address = "admin@switch-2.example.com", notes = "", newPassword = "other", passwordName = "Office" }, cancellationToken);
+
+        await engine.CallAsync("vault/renamePassword", new { id, name = " Lab " }, cancellationToken);
+        await engine.CallAsync("vault/replacePassword", new { id, password = "n3w s3cret" }, cancellationToken);
+
+        var list = await PasswordsAsync(engine, cancellationToken);
+        await Assert.That(list.EnumerateArray().Select(password => password.GetProperty("name").GetString()!)).IsEquivalentTo(["Lab", "Office"]);
+        await Assert.That(list.GetRawText()).DoesNotContain("s3cret");
+        await Assert.That(await engine.RefusalAsync("vault/renamePassword", new { id, name = "OFFICE" }, cancellationToken)).IsEqualTo(ErrorCodes.PasswordNameTaken);
+        await Assert.That(await engine.RefusalAsync("vault/renamePassword", new { id, name = " " }, cancellationToken)).IsEqualTo(InvalidParams);
+        await Assert.That(await engine.RefusalAsync("vault/renamePassword", new { id = "nothing", name = "New" }, cancellationToken)).IsEqualTo(ErrorCodes.UnknownPassword);
+        await Assert.That(await engine.RefusalAsync("vault/replacePassword", new { id, password = "" }, cancellationToken)).IsEqualTo(InvalidParams);
+        await Assert.That(await engine.RefusalAsync("vault/replacePassword", new { id = "nothing", password = "new" }, cancellationToken)).IsEqualTo(ErrorCodes.UnknownPassword);
+    }
+
+    [Test]
+    public async Task ADeletedPassword_IsGoneFromItsHosts_AndOnlyFromThose(CancellationToken cancellationToken)
+    {
+        var passwordId = await SaveAsync("admin@switch-1.example.com", "s3cret", cancellationToken);
+        await using (var closed = new EngineClient(DataFolder))
+        {
+            await Assert.That(await closed.RefusalAsync("vault/deletePassword", new { id = passwordId }, cancellationToken)).IsEqualTo(ErrorCodes.VaultClosed);
+        }
+
+        await using var engine = await UnlockedAsync(cancellationToken);
+        await engine.CallAsync("hosts/add", new { name = "Second", kind = "ssh", address = "admin@switch-2.example.com", notes = "", passwordId }, cancellationToken);
+        await engine.CallAsync("hosts/add", Host("admin@switch-3.example.com", "other"), cancellationToken);
+
+        var list = await engine.CallAsync("vault/deletePassword", new { id = passwordId }, cancellationToken);
+
+        var left = (await PasswordsAsync(engine, cancellationToken)).EnumerateArray().Select(IdOf).ToList();
+        await Assert.That(left).HasSingleItem();
+        string[] expected = ["", "", left[0]];
+        await Assert.That(list.GetProperty("hosts").EnumerateArray().Select(host => host.TryGetProperty("passwordId", out var id) ? id.GetString() ?? "" : "")).IsEquivalentTo(expected);
+        await Assert.That(await File.ReadAllTextAsync(HostsPath, cancellationToken)).DoesNotContain(passwordId);
+    }
+
+    [Test]
+    public async Task APassword_CanBeDeleted_WhileTheListOfHostsIsDamaged(CancellationToken cancellationToken)
+    {
+        var passwordId = await SaveAsync("admin@switch-1.example.com", "s3cret", cancellationToken);
+        await File.WriteAllTextAsync(HostsPath, "{", cancellationToken);
+        await using var engine = await UnlockedAsync(cancellationToken);
+
+        await Assert.That(await engine.RefusalAsync("vault/deletePassword", new { id = passwordId }, cancellationToken)).IsEqualTo(ErrorCodes.UnknownHost);
+
+        await Assert.That((await PasswordsAsync(engine, cancellationToken)).GetArrayLength()).IsEqualTo(0);
+        await Assert.That(await File.ReadAllTextAsync(HostsPath, cancellationToken)).IsEqualTo("{");
     }
 }

@@ -63,7 +63,8 @@ function HostForm(props: HostDialogProps): React.JSX.Element {
   const { kind, address, port, line, destination } = input
   const { problem, isSaving, save } = useSave()
   const id = useId()
-  const problemId = problem?.field === 'address' ? `${id}-problem` : undefined
+  const isAddressWrong = problem?.field === 'address'
+  const problemId = isAddressWrong ? `${id}-problem` : undefined
   const form = useRef<HTMLFormElement>(null)
 
   // To what the user has to correct, which can be out of sight.
@@ -130,7 +131,7 @@ function HostForm(props: HostDialogProps): React.JSX.Element {
             data-start
             value={address}
             maxLength={1024}
-            aria-invalid={problem?.field === 'address'}
+            aria-invalid={isAddressWrong}
             aria-describedby={problemId}
             placeholder={placeholders[kind]}
             required
@@ -141,7 +142,7 @@ function HostForm(props: HostDialogProps): React.JSX.Element {
           />
         </label>
       )}
-      {problemId && reason}
+      {isAddressWrong && reason}
       {folders.length > 0 && (
         <SelectField
           label="Folder"
@@ -169,7 +170,7 @@ function HostForm(props: HostDialogProps): React.JSX.Element {
       <p id={`${id}-plain`} className={styles.hint}>
         Thirl saves notes as plain text. Keep passwords out of them.
       </p>
-      {!problemId && reason}
+      {!isAddressWrong && reason}
       <div className="cluster">
         <PrimaryButton>Save</PrimaryButton>
         <button type="button" onClick={close}>

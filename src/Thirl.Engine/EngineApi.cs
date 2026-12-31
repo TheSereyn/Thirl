@@ -203,13 +203,13 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings, Hos
     {
         try
         {
-            var (list, passwordsRemovedFrom) = await hosts.ReadAsync(cancellationToken);
+            var (list, passwordsRemovedFrom, areStillInFile) = await hosts.ReadAsync(cancellationToken);
             var info = Messages.ToInfo(list);
-            return new ReadHostsResponse(info.Hosts, info.Folders ?? [], IsDamaged: false, passwordsRemovedFrom);
+            return new ReadHostsResponse(info.Hosts, info.Folders ?? [], IsDamaged: false, passwordsRemovedFrom, areStillInFile);
         }
         catch (FormatException)
         {
-            return new ReadHostsResponse([], [], IsDamaged: true, []);
+            return new ReadHostsResponse([], [], IsDamaged: true, [], ArePasswordsStillInFile: false);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {

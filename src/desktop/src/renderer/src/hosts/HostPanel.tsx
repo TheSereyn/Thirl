@@ -44,7 +44,7 @@ interface HostPanelProps {
 export function HostPanel(props: HostPanelProps): React.JSX.Element {
   const { state, tree, closed, onClosed, sessions, current, ready } = props
   const { takesFocus, dispatch, onTask } = props
-  const { list, problem, withoutPassword } = state
+  const { list, problem, removal } = state
   const isEmpty = tree.folders.length + tree.hosts.length === 0
   const [menu, setMenu] = useState<RowMenu>()
   const [text, setText] = useState('')
@@ -157,9 +157,9 @@ export function HostPanel(props: HostPanelProps): React.JSX.Element {
           {problems[problem]}
         </p>
       )}
-      {withoutPassword.length > 0 && (
+      {removal && (
         <p className={styles.problem} role="alert">
-          {describeRemoval(withoutPassword)}
+          {describeRemoval(removal)}
         </p>
       )}
       <div

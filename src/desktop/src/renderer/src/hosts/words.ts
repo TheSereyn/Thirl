@@ -45,9 +45,19 @@ export function saveProblemOf(code: number): SaveProblem {
   }
 }
 
+/** A password that an earlier version let into the address of these hosts, and that is no longer there. */
+export interface PasswordRemoval {
+  hosts: SavedHost[]
+  /** The file could not be saved without it. */
+  isStillInFile: boolean
+}
+
 /** What was done to hosts from an earlier version, which let a password into an address. */
-export function describeRemoval(hosts: SavedHost[]): string {
+export function describeRemoval({ hosts, isStillInFile }: PasswordRemoval): string {
   const names = hosts.map(titleOf).join(', ')
+  if (isStillInFile) {
+    return `A password can follow the colon in the username of ${names}, and saved hosts are plain text. Thirl does not use it, but could not take it out of hosts.json. Check that the disk has room, and that you may write to that file, and start Thirl again.`
+  }
   return `Thirl removed what followed the colon in the username of ${names}. It can be a password, and saved hosts are plain text. Thirl asks for the password when you connect.`
 }
 

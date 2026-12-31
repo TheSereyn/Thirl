@@ -79,6 +79,11 @@ public sealed record HostDetails
     {
         ArgumentNullException.ThrowIfNull(address);
         var at = address.LastIndexOf('@', StringComparison.Ordinal);
+        if (at < 0)
+        {
+            return address;
+        }
+
         var username = address[..at].Split(':')[0];
         return username.Length == 0 ? address[(at + 1)..] : username + address[at..];
     }

@@ -215,6 +215,7 @@ public sealed class HostListTests : IDisposable
         var second = await ReadAsync(cancellationToken);
 
         await Assert.That(first.GetProperty("passwordsRemovedFrom").GetRawText()).IsEqualTo("""["a"]""");
+        await Assert.That(first.GetProperty("arePasswordsStillInFile").GetBoolean()).IsFalse();
         await Assert.That(second.GetProperty("passwordsRemovedFrom").GetArrayLength()).IsEqualTo(0);
         foreach (var list in new[] { first, second })
         {
@@ -223,6 +224,33 @@ public sealed class HostListTests : IDisposable
         }
 
         await Assert.That(await ReadFolderAsync(cancellationToken)).DoesNotContain("hunter2");
+    }
+
+    [Test]
+    public async Task Read_OfAPasswordThatCannotBeTakenOutOfTheFile_StillGivesTheHostsAndSaysSo(CancellationToken cancellationToken)
+    {
+        if (OperatingSystem.IsWindows() || Environment.IsPrivilegedProcess)
+        {
+            Skip.Test("Nothing stops this user from writing.");
+            return;
+        }
+
+        await ReadAsync(cancellationToken);
+        await File.WriteAllTextAsync(HostsFile, WithPassword("admin:hunter2@switch-1"), cancellationToken);
+        // The file for the lock is there already, so only the new list cannot be written.
+        File.SetUnixFileMode(_dataFolder, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        try
+        {
+            var list = await ReadAsync(cancellationToken);
+
+            await Assert.That(list.GetProperty("hosts")[0].GetProperty("address").GetString()).IsEqualTo("admin@switch-1");
+            await Assert.That(list.GetProperty("passwordsRemovedFrom").GetRawText()).IsEqualTo("""["a"]""");
+            await Assert.That(list.GetProperty("arePasswordsStillInFile").GetBoolean()).IsTrue();
+        }
+        finally
+        {
+            File.SetUnixFileMode(_dataFolder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
     }
 
     [Test]
@@ -240,6 +268,7 @@ public sealed class HostListTests : IDisposable
     [Arguments("\"address\": \"admin:hunter2@switch-1\", \"notes\": \"Zürich 10:30 a@b\"", "\"address\": \"admin@switch-1\", \"notes\": \"Zürich 10:30 a@b\"")]
     [Arguments("\"Address\" :\"EXAMPLE\\\\admin:hunter\\\"hunter2@switch-1:22\"", "\"Address\" :\"EXAMPLE\\\\admin@switch-1:22\"")]
     [Arguments("\"address\": \"admin@[2001:db8::7]:22\", \"x\": \"a@b\"", "\"address\": \"admin@[2001:db8::7]:22\", \"x\": \"a@b\"")]
+    [Arguments("\"address\": \"admin:hunter2", "\"address\": \"admin")]
     public async Task Add_ToADamagedFileWithAPassword_LeavesItOutOfTheCopy(string damaged, string copy, CancellationToken cancellationToken)
     {
         await File.WriteAllTextAsync(HostsFile, "{ " + damaged, cancellationToken);

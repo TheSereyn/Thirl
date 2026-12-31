@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import type { EngineStatus } from '../../../shared/engineStatus'
-import type { HostDetails, HostList, SavedHost } from '../../../shared/hosts'
+import type { HostDetails, HostList } from '../../../shared/hosts'
 import { errorCodes, type Result } from '../../../shared/result'
 import { countHosts, foldersIn, type FolderPlace } from './tree'
+import type { PasswordRemoval } from './words'
 
 /** Why the list is empty although there can be saved hosts. */
 export type HostsProblem = 'damaged' | 'unavailable'
@@ -15,8 +16,8 @@ export interface HostsState {
   list: HostList | undefined
   /** Until something is saved. */
   problem: HostsProblem | undefined
-  /** The hosts that just lost a password that was in their address. Likewise. */
-  withoutPassword: SavedHost[]
+  /** Likewise. */
+  removal: PasswordRemoval | undefined
   add: (details: HostDetails) => Change
   change: (id: string, details: HostDetails) => Change
   remove: (id: string) => Change
@@ -36,7 +37,7 @@ export function useHosts(engine: EngineStatus['state']): HostsState {
   const [list, setList] = useState<HostList>()
   const [problem, setProblem] = useState<HostsProblem>()
 
-  const [withoutPassword, setWithoutPassword] = useState<SavedHost[]>([])
+  const [removal, setRemoval] = useState<PasswordRemoval>()
 
   /** Goes up to read them again. */
   const [round, setRound] = useState(0)
@@ -48,11 +49,15 @@ export function useHosts(engine: EngineStatus['state']): HostsState {
       .then((result) => {
         setList(result.ok ? result.value : nothing)
         if (!result.ok) return setProblem('unavailable')
-        const { hosts, isDamaged, passwordsRemovedFrom } = result.value
+        const { hosts, isDamaged, passwordsRemovedFrom, arePasswordsStillInFile } = result.value
         setProblem(isDamaged ? 'damaged' : undefined)
         // Another reading of the same list has nothing to remove, and the user still has to see this.
-        if (passwordsRemovedFrom.length > 0)
-          setWithoutPassword(hosts.filter(({ id }) => passwordsRemovedFrom.includes(id)))
+        if (passwordsRemovedFrom.length > 0) {
+          setRemoval({
+            hosts: hosts.filter(({ id }) => passwordsRemovedFrom.includes(id)),
+            isStillInFile: arePasswordsStillInFile
+          })
+        }
       })
       .catch((error) => {
         console.error('The hosts could not be read:', error)
@@ -66,7 +71,7 @@ export function useHosts(engine: EngineStatus['state']): HostsState {
     if (result.ok) {
       setList(result.value)
       setProblem(undefined)
-      setWithoutPassword([])
+      setRemoval(undefined)
     } else if (changedCodes.includes(result.code)) {
       // Something else changed the list.
       setRound((last) => last + 1)
@@ -77,7 +82,7 @@ export function useHosts(engine: EngineStatus['state']): HostsState {
   return {
     list,
     problem,
-    withoutPassword,
+    removal,
     add: (details) => take(window.api.hosts.add(details)),
     change: (id, details) => take(window.api.hosts.change(id, details)),
     remove: (id) => take(window.api.hosts.delete(id)),

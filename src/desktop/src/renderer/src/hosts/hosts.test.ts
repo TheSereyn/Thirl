@@ -146,6 +146,16 @@ test('says from which hosts a password was taken out, until the next change', as
   await expect.poll(() => notice.count()).toBe(0)
 })
 
+test('says so when a password could not be taken out of the file', async () => {
+  const page = await openReady((fake) => {
+    fake.hosts = [{ id: 'a', name: 'Core', kind: 'ssh', address: 'admin@switch-1', notes: '' }]
+    fake.passwordsRemovedFrom = ['a']
+    fake.arePasswordsStillInFile = true
+  })
+  await panel(page).getByRole('alert').getByText('could not take it out of hosts.json').waitFor()
+  expect(await listed(page)).toEqual(['Core | SSH · admin@switch-1'])
+})
+
 test('a damaged list says so, until the next host is saved', async () => {
   const page = await openReady((fake) => (fake.areHostsDamaged = true))
   await panel(page).getByRole('alert').getByText('saved hosts are damaged').waitFor()

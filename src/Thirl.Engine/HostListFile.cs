@@ -7,6 +7,11 @@ using Thirl.Sessions;
 
 namespace Thirl.Engine;
 
+/// <param name="List">The hosts and folders, with no password in an address.</param>
+/// <param name="PasswordsRemovedFrom">The ids of the hosts that had one.</param>
+/// <param name="AreStillInFile">The file could not be saved without those passwords.</param>
+internal sealed record ReadHostList(HostList List, IReadOnlyList<string> PasswordsRemovedFrom, bool AreStillInFile = false);
+
 /// <summary>
 /// The file <c>hosts.json</c> in Thirl's data folder. When any part of it cannot be right, all of it counts as
 /// damaged. So no host goes missing without a word. Only a password in an address, which an earlier Thirl allowed, is no
@@ -27,15 +32,27 @@ internal sealed partial class HostListFile(string dataFolder) : IAsyncDisposable
 
     private readonly PrivateTextFile _file = new(dataFolder, "hosts.json", WithoutPasswords);
 
-    /// <returns>The list, and the ids of the hosts whose address had a password until now.</returns>
-    /// <exception cref="IOException">The file cannot be read, or a password in it cannot be taken out.</exception>
-    /// <exception cref="UnauthorizedAccessException">The user may not read the file, likewise.</exception>
+    /// <summary>Reads the list, and takes passwords in addresses out of the file.</summary>
+    /// <exception cref="IOException">The file cannot be read.</exception>
+    /// <exception cref="UnauthorizedAccessException">The user may not read the file.</exception>
     /// <exception cref="FormatException">The file is damaged.</exception>
-    public async Task<(HostList List, IReadOnlyList<string> PasswordsRemovedFrom)> ReadAsync(CancellationToken cancellationToken)
+    public async Task<ReadHostList> ReadAsync(CancellationToken cancellationToken)
     {
         var read = Parse(await _file.ReadAsync(cancellationToken));
-        // Saving is enough, because what is parsed has none.
-        return read.PasswordsRemovedFrom.Count == 0 ? read : (await ChangeAsync(list => list, cancellationToken), read.PasswordsRemovedFrom);
+        if (read.PasswordsRemovedFrom.Count == 0)
+        {
+            return read;
+        }
+
+        try
+        {
+            // Saving is enough, because what is parsed has none.
+            return read with { List = await ChangeAsync(list => list, cancellationToken) };
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return read with { AreStillInFile = true };
+        }
     }
 
     /// <summary>Changes the list, and returns the new one.</summary>
@@ -65,11 +82,11 @@ internal sealed partial class HostListFile(string dataFolder) : IAsyncDisposable
         await _file.WaitForChangesAsync();
     }
 
-    private static (HostList List, IReadOnlyList<string> PasswordsRemovedFrom) Parse(string? text)
+    private static ReadHostList Parse(string? text)
     {
         if (text is null)
         {
-            return (HostList.Empty, []);
+            return new ReadHostList(HostList.Empty, []);
         }
 
         try
@@ -77,7 +94,7 @@ internal sealed partial class HostListFile(string dataFolder) : IAsyncDisposable
             var list = JsonSerializer.Deserialize<HostListInfo>(text, _format) ?? throw new FormatException("There is no list.");
             List<string> passwordsRemovedFrom = [];
             var hosts = list.Hosts.Select(host => ToHost(host, passwordsRemovedFrom));
-            return (new HostList(hosts, (list.Folders ?? []).Select(ToFolder)), passwordsRemovedFrom);
+            return new ReadHostList(new HostList(hosts, (list.Folders ?? []).Select(ToFolder)), passwordsRemovedFrom);
         }
         catch (Exception error) when (error is JsonException or ArgumentException)
         {
@@ -113,12 +130,12 @@ internal sealed partial class HostListFile(string dataFolder) : IAsyncDisposable
         return Messages.ToDetails(host.Name, host.Kind, host.Address, host.Line, host.Notes, host.FolderId, out details);
     }
 
-    /// <summary>For a file that cannot be parsed, so this looks for an address and takes out what is between the first colon and the last @.</summary>
+    /// <summary>For a file that cannot be parsed, so this looks for an address and takes out what is between the first colon and the last @, or the end of a file that was cut off.</summary>
     private static string WithoutPasswords(string damaged)
     {
-        return PasswordInAddress().Replace(damaged, "${start}@");
+        return PasswordInAddress().Replace(damaged, "${start}${end}");
     }
 
-    [GeneratedRegex("""(?<start>"address"\s*:\s*"([^":\\]|\\.)*):([^"\\]|\\.)*@""", RegexOptions.IgnoreCase | RegexOptions.ExplicitCapture)]
+    [GeneratedRegex("""(?<start>"address"\s*:\s*"([^":\\]|\\.)*):([^"\\]|\\.)*(?<end>@|\z)""", RegexOptions.IgnoreCase | RegexOptions.ExplicitCapture)]
     private static partial Regex PasswordInAddress();
 }

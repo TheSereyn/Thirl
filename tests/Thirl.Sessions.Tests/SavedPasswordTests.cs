@@ -242,6 +242,46 @@ public sealed class SavedPasswordTests : SessionScenario
         await Assert.That(await NextAsync<SessionStatus.AwaitingPassword>(cancellationToken)).IsEqualTo(new SessionStatus.AwaitingPassword(Again: true));
     }
 
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task Typed_ThatIsRefusedAfterTheSavedOne_IsWhatTheUserIsTold(bool asksQuestions, CancellationToken cancellationToken)
+    {
+        var (session, attempt) = await ConnectToSignInAsync(cancellationToken, savedPasswordId: Id);
+        if (asksQuestions)
+        {
+            await attempt.AskQuestionAsync("Password:");
+            attempt.Refuse();
+            var asked = attempt.AskQuestionAsync("Password:", again: true);
+            await Assert.That((await NextAsync<SessionStatus.AwaitingAnswers>(cancellationToken)).Saved).IsEqualTo(SavedPasswordProblem.Refused);
+            session.AnswerQuestions(["typed"]);
+            await asked;
+            await NextAsync<SessionStatus.Connecting>(cancellationToken);
+
+            attempt.Refuse();
+            _ = attempt.AskQuestionAsync("Password:", again: true);
+
+            await Assert.That((await NextAsync<SessionStatus.AwaitingAnswers>(cancellationToken)).Saved).IsNull();
+        }
+        else
+        {
+            await TextOfAsync(attempt.AskPasswordAsync());
+            attempt.Refuse();
+            var asked = attempt.AskPasswordAsync(again: true);
+            await Assert.That((await NextAsync<SessionStatus.AwaitingPassword>(cancellationToken)).Saved).IsEqualTo(SavedPasswordProblem.Refused);
+            session.AnswerPassword("typed");
+            await TextOfAsync(asked);
+            await NextAsync<SessionStatus.Connecting>(cancellationToken);
+
+            attempt.Refuse();
+            _ = attempt.AskPasswordAsync(again: true);
+
+            await Assert.That(await NextAsync<SessionStatus.AwaitingPassword>(cancellationToken)).IsEqualTo(new SessionStatus.AwaitingPassword(Again: true));
+        }
+
+        await Assert.That(SavedPasswords.Taken).IsEqualTo(1);
+    }
+
     private static async Task<string> TextOfAsync(Task<Secret> offered)
     {
         using var password = await offered;

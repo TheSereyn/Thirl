@@ -23,6 +23,9 @@ internal sealed class SshLink(Session session, ISshTransport transport, TrustedH
     /// <summary>The host asked something on this connection already.</summary>
     private bool _hasAsked;
 
+    /// <summary>The user answered on this connection already. A refusal is then about that, and not about the saved password.</summary>
+    private bool _hasTyped;
+
     /// <summary>The key that the host has to show when the session connects again.</summary>
     private HostKey? _accepted;
 
@@ -184,6 +187,7 @@ internal sealed class SshLink(Session session, ISshTransport transport, TrustedH
     {
         saved.GiveOther();
         _hasAsked = false;
+        _hasTyped = false;
         List<string> types = [.. preferred.Select(key => key.Type)];
         return transport.OpenAsync(new ConnectRequest(address, session.Size, types, acceptHostKey, AskPasswordAsync, AskQuestionsAsync, saved.Refuse), cancellationToken);
     }
@@ -203,7 +207,7 @@ internal sealed class SshLink(Session session, ISshTransport transport, TrustedH
         }
 
         var (password, problem) = await TakeSavedAsync(cancellationToken);
-        return password ?? await AskUserPasswordAsync(again, problem, cancellationToken);
+        return password ?? await AskUserPasswordAsync(again, again && _hasTyped ? null : problem, cancellationToken);
     }
 
     /// <summary>The saved password, after the user has unlocked it if need be.</summary>
@@ -230,6 +234,7 @@ internal sealed class SshLink(Session session, ISshTransport transport, TrustedH
     private async Task<Secret> AskUserPasswordAsync(bool again, SavedPasswordProblem? problem, CancellationToken cancellationToken)
     {
         var password = Secret.Of(await AskAsync(ref _passwordAnswer, new SessionStatus.AwaitingPassword(again, problem), cancellationToken));
+        _hasTyped = true;
         try
         {
             await _password.KeepAsync(password, cancellationToken);
@@ -262,7 +267,7 @@ internal sealed class SshLink(Session session, ISshTransport transport, TrustedH
                 return [Encoding.UTF8.GetString(password.Bytes.Span)];
             }
 
-            problem = answer.Problem;
+            problem = questions.Again && _hasTyped ? null : answer.Problem;
         }
 
         lock (_lock)
@@ -271,6 +276,7 @@ internal sealed class SshLink(Session session, ISshTransport transport, TrustedH
         }
 
         var answers = await AskAsync(ref _answers, new SessionStatus.AwaitingAnswers(questions, problem), cancellationToken);
+        _hasTyped = true;
         session.Change(new SessionStatus.Connecting());
         return answers;
     }

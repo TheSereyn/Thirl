@@ -191,6 +191,16 @@ export function installFakeApi(): void {
       add: async (details) => {
         fake.calls.push(['addHost', details])
         return changeHosts((hosts) => [...hosts, { ...details, id: `host-${++added}` }])
+      },
+      change: async (id, details) => {
+        fake.calls.push(['changeHost', id, details])
+        return changeHosts((hosts) =>
+          hosts.map((host) => (host.id === id ? { ...details, id } : host))
+        )
+      },
+      delete: async (id) => {
+        fake.calls.push(['deleteHost', id])
+        return changeHosts((hosts) => hosts.filter((host) => host.id !== id))
       }
     },
     settings: {

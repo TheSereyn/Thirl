@@ -18,3 +18,9 @@ public sealed record ReadHostsResponse(IReadOnlyList<SavedHostInfo> Hosts, bool 
 
 /// <summary>Saves a host. The answer is the list with it. For the values see <see cref="SavedHostInfo"/>.</summary>
 public sealed record AddHostRequest(string Name, SessionKind Kind, string Address, string Notes, LineSettingsInfo? Line = null);
+
+/// <summary>Replaces every detail of a saved host. The answer is the new list. Sessions with it go on as they are.</summary>
+public sealed record ChangeHostRequest(string Id, string Name, SessionKind Kind, string Address, string Notes, LineSettingsInfo? Line = null);
+
+/// <summary>Deletes a saved host. The answer is the list without it. Sessions with it go on.</summary>
+public sealed record DeleteHostRequest(string Id);

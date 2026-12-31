@@ -35,4 +35,7 @@ public static class ErrorCodes
 
     /// <summary>The file with the saved hosts cannot be read or written.</summary>
     public const int HostsUnavailable = 1011;
+
+    /// <summary>There is no saved host with this id. Perhaps another window of Thirl deleted it.</summary>
+    public const int UnknownHost = 1012;
 }

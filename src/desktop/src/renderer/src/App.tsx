@@ -1,14 +1,13 @@
 import { useCallback, useMemo, useReducer, useRef, useState } from 'react'
 import styles from './App.module.css'
 import { useEngineStatus } from './engine/useEngineStatus'
-import { HostDialog } from './hosts/HostDialog'
+import { HostDialogs, type HostTask } from './hosts/HostDialogs'
 import { HostPanel } from './hosts/HostPanel'
 import { useHosts } from './hosts/useHosts'
-import { titleOf } from './hosts/words'
-import { TabPanel } from './tab/TabPanel'
 import { SettingsDialog } from './settings/SettingsDialog'
 import { SettingsNotice } from './settings/SettingsNotice'
 import { useSettings } from './settings/useSettings'
+import { TabPanel } from './tab/TabPanel'
 import { TerminalLook } from './terminal/look'
 import { Announcements } from './workspace/Announcements'
 import { Attention } from './workspace/Attention'
@@ -24,7 +23,7 @@ export function App(): React.JSX.Element {
   const [workspace, dispatch] = useReducer(changeWorkspace, emptyWorkspace)
   const { tabs, current, turn } = workspace
   const strip = useRef<HTMLElement>(null)
-  const [dialog, setDialog] = useState<'settings' | 'host'>()
+  const [dialog, setDialog] = useState<'settings' | HostTask>()
   const isSetting = dialog === 'settings'
   /** It shows from the start, and takes the focus only when the user asks for it. */
   const [hostPanel, setHostPanel] = useState<'shown' | 'askedFor' | 'hidden'>('shown')
@@ -104,7 +103,7 @@ export function App(): React.JSX.Element {
             state={hosts}
             ready={engine.state === 'running'}
             takesFocus={hostPanel === 'askedFor'}
-            onAdd={() => setDialog('host')}
+            onTask={setDialog}
             sessions={sessionsOf(workspace)}
             current={current}
             dispatch={dispatch}
@@ -139,18 +138,16 @@ export function App(): React.JSX.Element {
           {announcements}
         </SettingsDialog>
       )}
-      {dialog === 'host' && (
-        <HostDialog
+      {dialog && dialog !== 'settings' && (
+        <HostDialogs
+          task={dialog}
+          state={hosts}
           ready={engine.state === 'running'}
-          onSave={async (details) => {
-            const result = await hosts.add(details)
-            if (result.ok) dispatch({ type: 'say', text: `Saved ${titleOf(details)}.` })
-            return result
-          }}
+          say={(text) => dispatch({ type: 'say', text })}
           onClose={() => setDialog(undefined)}
         >
           {announcements}
-        </HostDialog>
+        </HostDialogs>
       )}
       {!dialog && announcements}
     </div>

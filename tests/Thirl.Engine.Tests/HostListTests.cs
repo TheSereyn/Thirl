@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Thirl.Contracts;
+using TUnit.Assertions.Enums;
 
 namespace Thirl.Engine.Tests;
 
@@ -172,6 +173,76 @@ public sealed class HostListTests : IDisposable
 
         await Assert.That(await engine.RefusalAsync("hosts/read", new { }, cancellationToken)).IsEqualTo(ErrorCodes.HostsUnavailable);
         await Assert.That(await engine.RefusalAsync("hosts/add", new { name = "", kind = "ssh", address = "switch-1", notes = "" }, cancellationToken)).IsEqualTo(ErrorCodes.HostsUnavailable);
+    }
+
+    [Test]
+    public async Task Change_OfEveryDetail_IsRememberedAndKeepsTheIdAndThePlace(CancellationToken cancellationToken)
+    {
+        await AddAsync("switch-1", cancellationToken);
+        await AddAsync("switch-2", cancellationToken);
+        var id = (await ReadAsync(cancellationToken)).GetProperty("hosts")[0].GetProperty("id").GetString();
+
+        await using (var engine = new EngineClient(_dataFolder))
+        {
+            var answer = await engine.CallAsync("hosts/change", new { id, name = "Console", kind = "serial", address = "COM3", notes = "Rack 4", line = _line }, cancellationToken);
+            await Assert.That(answer.GetProperty("hosts").EnumerateArray().Select(Describe)).IsEquivalentTo(["Console|serial|COM3|Rack 4", "|ssh|switch-2|"], CollectionOrdering.Matching);
+        }
+
+        var changed = (await ReadAsync(cancellationToken)).GetProperty("hosts")[0];
+        await Assert.That(Describe(changed)).IsEqualTo("Console|serial|COM3|Rack 4");
+        await Assert.That(changed.GetProperty("id").GetString()).IsEqualTo(id);
+        await Assert.That(JsonElement.DeepEquals(changed.GetProperty("line"), JsonSerializer.SerializeToElement(_line))).IsTrue();
+    }
+
+    [Test]
+    public async Task Change_ToAnAddressThatCannotBeRight_IsRefusedAndChangesNothing(CancellationToken cancellationToken)
+    {
+        await AddAsync("switch-1", cancellationToken);
+        var before = await File.ReadAllTextAsync(HostsFile, cancellationToken);
+        await using var engine = new EngineClient(_dataFolder);
+        var id = (await engine.CallAsync("hosts/read", null, cancellationToken)).GetProperty("hosts")[0].GetProperty("id").GetString();
+
+        await Assert.That(await engine.RefusalAsync("hosts/change", new { id, name = "", kind = "ssh", address = "switch-1:0", notes = "" }, cancellationToken)).IsEqualTo(ErrorCodes.InvalidPort);
+        await Assert.That(await File.ReadAllTextAsync(HostsFile, cancellationToken)).IsEqualTo(before);
+    }
+
+    [Test]
+    public async Task Delete_TakesOnlyThatHostAway(CancellationToken cancellationToken)
+    {
+        await AddAsync("switch-1", cancellationToken);
+        await AddAsync("switch-1", cancellationToken);
+        await AddAsync("switch-2", cancellationToken);
+        var hosts = (await ReadAsync(cancellationToken)).GetProperty("hosts").EnumerateArray().Select(host => host.GetProperty("id").GetString()).ToList();
+
+        await using (var engine = new EngineClient(_dataFolder))
+        {
+            await engine.CallAsync("hosts/delete", new { id = hosts[0] }, cancellationToken);
+        }
+
+        var left = (await ReadAsync(cancellationToken)).GetProperty("hosts").EnumerateArray().Select(host => host.GetProperty("id").GetString());
+        await Assert.That(left).IsEquivalentTo([hosts[1], hosts[2]], CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task ChangeAndDelete_OfAHostThatIsNotThere_AreRefused(CancellationToken cancellationToken)
+    {
+        await AddAsync("switch-1", cancellationToken);
+        await using var engine = new EngineClient(_dataFolder);
+
+        await Assert.That(await engine.RefusalAsync("hosts/change", new { id = "gone", name = "", kind = "ssh", address = "switch-1", notes = "" }, cancellationToken)).IsEqualTo(ErrorCodes.UnknownHost);
+        await Assert.That(await engine.RefusalAsync("hosts/delete", new { id = "gone" }, cancellationToken)).IsEqualTo(ErrorCodes.UnknownHost);
+    }
+
+    [Test]
+    public async Task ChangeAndDelete_InADamagedFile_AreRefusedAndLeaveIt(CancellationToken cancellationToken)
+    {
+        await File.WriteAllTextAsync(HostsFile, "{ damaged", cancellationToken);
+        await using var engine = new EngineClient(_dataFolder);
+
+        await Assert.That(await engine.RefusalAsync("hosts/change", new { id = "a", name = "", kind = "ssh", address = "switch-1", notes = "" }, cancellationToken)).IsEqualTo(ErrorCodes.HostsUnavailable);
+        await Assert.That(await engine.RefusalAsync("hosts/delete", new { id = "a" }, cancellationToken)).IsEqualTo(ErrorCodes.HostsUnavailable);
+        await Assert.That(await File.ReadAllTextAsync(HostsFile, cancellationToken)).IsEqualTo("{ damaged");
+        await Assert.That(File.Exists(HostsFile + ".damaged")).IsFalse();
     }
 
     private static string Describe(JsonElement host)

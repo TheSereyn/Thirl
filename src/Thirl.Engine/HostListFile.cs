@@ -32,10 +32,14 @@ internal sealed class HostListFile(string dataFolder) : IAsyncDisposable
         return Parse(await _file.ReadAsync(cancellationToken));
     }
 
-    /// <summary>Changes the list, and returns the new one. A damaged file is kept beside the new one.</summary>
+    /// <summary>Changes the list, and returns the new one.</summary>
+    /// <param name="change">Makes the new list.</param>
+    /// <param name="cancellationToken">Stops the wait for the file.</param>
+    /// <param name="startAgain">Whether a damaged file makes place for a new list. It is kept beside that.</param>
     /// <exception cref="IOException">The file cannot be read or written.</exception>
     /// <exception cref="UnauthorizedAccessException">The user may not read or write the file.</exception>
-    public async Task<HostList> ChangeAsync(Func<HostList, HostList> change, CancellationToken cancellationToken)
+    /// <exception cref="FormatException">The file is damaged, and <paramref name="startAgain"/> is off.</exception>
+    public async Task<HostList> ChangeAsync(Func<HostList, HostList> change, CancellationToken cancellationToken, bool startAgain = false)
     {
         var list = HostList.Empty;
         await _file.ChangeAsync(
@@ -45,7 +49,7 @@ internal sealed class HostListFile(string dataFolder) : IAsyncDisposable
                 return JsonSerializer.Serialize(Messages.ToInfo(list), _format) + "\n";
             },
             cancellationToken,
-            startAgain: true);
+            startAgain);
         return list;
     }
 

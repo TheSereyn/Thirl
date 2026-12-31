@@ -3,6 +3,7 @@ import type { SavedHost } from '../../../shared/hosts'
 import { Menu, type Corner } from '../controls/Menu'
 import { progressByHost, type TabState, type WorkspaceAction } from '../workspace/workspace'
 import styles from './HostPanel.module.css'
+import type { HostTask } from './HostDialogs'
 import { HostRow } from './HostRow'
 import { SessionRow } from './SessionRow'
 import type { HostsProblem, HostsState } from './useHosts'
@@ -27,20 +28,18 @@ interface HostPanelProps {
   /** The user asked for it, so it takes the focus when it appears. */
   takesFocus: boolean
   dispatch: (action: WorkspaceAction) => void
-  onAdd: () => void
+  onTask: (task: HostTask) => void
 }
 
 /** What is open and the saved hosts, at the left of the sessions. */
 export function HostPanel(props: HostPanelProps): React.JSX.Element {
-  const { state, sessions, current, ready, takesFocus, dispatch, onAdd } = props
+  const { state, sessions, current, ready, takesFocus, dispatch, onTask } = props
   const { hosts, problem } = state
   const panel = useRef<HTMLElement>(null)
   const [menu, setMenu] = useState<{ host: SavedHost; at: Corner }>()
   const id = useId()
-  const { stop, onReach, onKeyDown } = useRows([
-    ...sessions.map((session) => session.id),
-    ...(hosts ?? []).map((host) => host.id)
-  ])
+  const rows = [...sessions, ...(hosts ?? [])].map((row) => row.id)
+  const { stop, onReach, onKeyDown } = useRows(rows)
 
   const progress = progressByHost(sessions)
 
@@ -56,7 +55,7 @@ export function HostPanel(props: HostPanelProps): React.JSX.Element {
         <h2 id={`${id}-title`} className={styles.title}>
           Hosts
         </h2>
-        <button disabled={!hosts} onClick={onAdd}>
+        <button disabled={!hosts} onClick={() => onTask({ type: 'add' })}>
           Add host
         </button>
       </header>
@@ -118,6 +117,15 @@ export function HostPanel(props: HostPanelProps): React.JSX.Element {
             {
               label: 'Open another session',
               onSelect: () => dispatch({ type: 'connect', host: menu.host, another: true })
+            },
+            { label: 'Edit', onSelect: () => onTask({ type: 'edit', host: menu.host }) },
+            {
+              label: 'Delete',
+              onSelect: () => {
+                const index = rows.indexOf(menu.host.id)
+                const next = rows[index + 1] ?? rows[index - 1]
+                onTask({ type: 'delete', host: menu.host, next })
+              }
             }
           ]}
           onClose={() => setMenu(undefined)}

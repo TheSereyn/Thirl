@@ -51,9 +51,15 @@ export class HostCalls {
     return this.#call('hosts/renameFolder', folder, parseHostList)
   }
 
-  /** Deletes a folder with all that is in it. Returns what is left. */
-  deleteFolder(id: unknown): Promise<Result<HostList>> {
-    return this.#call('hosts/deleteFolder', { id: checkId(id) }, parseHostList)
+  /**
+   * Deletes a folder with all that is in it, unless that is not what the user was told. Returns what is left.
+   *
+   * @param hosts How many hosts the user was told that it holds, also further inside.
+   * @param folders The same for folders.
+   */
+  deleteFolder(id: unknown, hosts: unknown, folders: unknown): Promise<Result<HostList>> {
+    const folder = { id: checkId(id), hosts: checkCount(hosts), folders: checkCount(folders) }
+    return this.#call('hosts/deleteFolder', folder, parseHostList)
   }
 }
 
@@ -78,4 +84,11 @@ function checkDetails(value: unknown): HostDetails {
 /** Nothing for a place at the top. */
 function inFolder<Name extends string>(name: Name, id: unknown): Partial<Record<Name, string>> {
   return id === undefined ? {} : ({ [name]: checkId(id) } as Record<Name, string>)
+}
+
+function checkCount(value: unknown): number {
+  if (!Number.isSafeInteger(value) || Number(value) < 0) {
+    throw new Error('Invalid value from the page')
+  }
+  return Number(value)
 }

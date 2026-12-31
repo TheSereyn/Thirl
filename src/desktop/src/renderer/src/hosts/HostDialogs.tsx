@@ -1,4 +1,4 @@
-import type { SavedHost } from '../../../shared/hosts'
+import type { HostDetails, SavedHost } from '../../../shared/hosts'
 import { DeleteDialog } from './DeleteDialog'
 import { focusHosts, rowOf } from './focusHosts'
 import { FolderDialog } from './FolderDialog'
@@ -24,6 +24,8 @@ interface HostDialogsProps {
   task: HostTask
   state: HostsState
   tree: Place
+  /** Opens a folder, and those around it, so that the user sees what comes there. */
+  onReveal: (folder: string) => void
   /** Whether the engine is there. */
   ready: boolean
   /** Tells a screen reader what was saved. */
@@ -35,7 +37,7 @@ interface HostDialogsProps {
 
 /** The dialog for what the user does with the list. */
 export function HostDialogs(props: HostDialogsProps): React.JSX.Element {
-  const { task, state, tree, ready, say, children, onClose } = props
+  const { task, state, tree, onReveal, ready, say, children, onClose } = props
 
   /** The browser gives the focus back to the row that the task was about, unless that has gone or moved. */
   const close = (id: string, next?: string): void => {
@@ -50,6 +52,13 @@ export function HostDialogs(props: HostDialogsProps): React.JSX.Element {
     return result
   }
 
+  /** For a host that can go into a folder. */
+  const placing = async (change: Change, details: HostDetails): Change => {
+    const result = await saying(change, `Saved ${titleOf(details)}.`)
+    if (result.ok && details.folderId !== undefined) onReveal(details.folderId)
+    return result
+  }
+
   switch (task.type) {
     case 'add':
       return (
@@ -57,8 +66,8 @@ export function HostDialogs(props: HostDialogsProps): React.JSX.Element {
           folders={foldersIn(tree)}
           folderId={task.folderId}
           ready={ready}
-          onSave={(details) => saying(state.add(details), `Saved ${titleOf(details)}.`)}
-          onClose={onClose}
+          onSave={(details) => placing(state.add(details), details)}
+          onClose={() => (task.folderId === undefined ? onClose() : close(task.folderId))}
         >
           {children}
         </HostDialog>
@@ -70,7 +79,7 @@ export function HostDialogs(props: HostDialogsProps): React.JSX.Element {
           host={host}
           folders={foldersIn(tree)}
           ready={ready}
-          onSave={(details) => saying(state.change(host.id, details), `Saved ${titleOf(details)}.`)}
+          onSave={(details) => placing(state.change(host.id, details), details)}
           onClose={() => close(host.id)}
         >
           {children}
@@ -96,7 +105,7 @@ export function HostDialogs(props: HostDialogsProps): React.JSX.Element {
           name=""
           around={task.around?.path}
           onSave={(name) => saying(state.addFolder(name, task.around?.folder.id), `Saved ${name}.`)}
-          onClose={onClose}
+          onClose={() => (task.around ? close(task.around.folder.id) : onClose())}
         >
           {children}
         </FolderDialog>
@@ -115,13 +124,15 @@ export function HostDialogs(props: HostDialogsProps): React.JSX.Element {
       )
     }
     case 'deleteFolder': {
-      const { place, next } = task
-      const { id, name } = place.folder
+      const { next } = task
+      const { id, name } = task.place.folder
+      // As it is now, because something else can have changed it.
+      const place = foldersIn(tree).find(({ folder }) => folder.id === id) ?? task.place
       return (
         <DeleteDialog
           name={name}
           holding={describeHolding(countHosts(place), foldersIn(place).length)}
-          onDelete={() => saying(state.removeFolder(id), `Deleted ${name}.`)}
+          onDelete={() => saying(state.removeFolder(place), `Deleted ${name}.`)}
           onClose={() => close(id, next)}
         >
           {children}

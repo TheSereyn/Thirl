@@ -6,7 +6,7 @@ namespace Thirl.Hosts;
 /// <param name="ParentId">The folder that it is in, or null at the top.</param>
 public sealed record Folder(string Id, string Name, string? ParentId);
 
-/// <summary>Why a folder cannot be where the user wants it, or have that name.</summary>
+/// <summary>Why the user cannot do this with a folder.</summary>
 public enum FolderProblem
 {
     /// <summary>Another folder in the same place has this name.</summary>
@@ -14,4 +14,7 @@ public enum FolderProblem
 
     /// <summary>It would be deeper than <see cref="HostList.MostLevels"/>.</summary>
     TooDeep,
+
+    /// <summary>It holds more or less than the user agreed to delete.</summary>
+    HoldsSomethingElse,
 }

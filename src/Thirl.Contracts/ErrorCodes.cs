@@ -44,4 +44,7 @@ public static class ErrorCodes
 
     /// <summary>Folders cannot be this deep inside each other.</summary>
     public const int FolderTooDeep = 1014;
+
+    /// <summary>The folder holds more or less than the user was told, so it was not deleted.</summary>
+    public const int FolderChanged = 1015;
 }

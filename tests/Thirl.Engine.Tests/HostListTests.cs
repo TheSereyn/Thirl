@@ -280,7 +280,7 @@ public sealed class HostListTests : IDisposable
     }
 
     [Test]
-    public async Task RenameFolder_KeepsWhatItHolds(CancellationToken cancellationToken)
+    public async Task RenameFolder_WithAnotherInside_KeepsWhatItHolds(CancellationToken cancellationToken)
     {
         await using (var engine = new EngineClient(_dataFolder))
         {
@@ -306,10 +306,28 @@ public sealed class HostListTests : IDisposable
                 await engine.CallAsync("hosts/add", new { name = "", kind = "ssh", address, notes = "", folderId }, cancellationToken);
             }
 
-            await engine.CallAsync("hosts/deleteFolder", new { id = site }, cancellationToken);
+            await engine.CallAsync("hosts/deleteFolder", new { id = site, hosts = 2, folders = 1 }, cancellationToken);
         }
 
         await Assert.That(await DescribeTreeAsync(cancellationToken)).IsEquivalentTo(["Other/", "Other/switch-3", "switch-4"]);
+    }
+
+    [Test]
+    [Arguments(0, 1)]
+    [Arguments(1, 0)]
+    [Arguments(2, 1)]
+    public async Task DeleteFolder_ThatHoldsSomethingElseThanTheUserWasTold_IsRefused(int hosts, int folders, CancellationToken cancellationToken)
+    {
+        await using (var engine = new EngineClient(_dataFolder))
+        {
+            var site = await AddFolderAsync(engine, "Site", null, cancellationToken);
+            var folderId = await AddFolderAsync(engine, "Rack", site, cancellationToken);
+            await engine.CallAsync("hosts/add", new { name = "", kind = "ssh", address = "switch-1", notes = "", folderId }, cancellationToken);
+
+            await Assert.That(await engine.RefusalAsync("hosts/deleteFolder", new { id = site, hosts, folders }, cancellationToken)).IsEqualTo(ErrorCodes.FolderChanged);
+        }
+
+        await Assert.That(await DescribeTreeAsync(cancellationToken)).IsEquivalentTo(["Site/", "Site/Rack/", "Site/Rack/switch-1"]);
     }
 
     [Test]
@@ -359,7 +377,7 @@ public sealed class HostListTests : IDisposable
         await Assert.That(await engine.RefusalAsync("hosts/add", new { name = "", kind = "ssh", address = "switch-1", notes = "", folderId = "gone" }, cancellationToken)).IsEqualTo(ErrorCodes.UnknownHost);
         await Assert.That(await engine.RefusalAsync("hosts/addFolder", new { name = "Rack", parentId = "gone" }, cancellationToken)).IsEqualTo(ErrorCodes.UnknownHost);
         await Assert.That(await engine.RefusalAsync("hosts/renameFolder", new { id = "gone", name = "Rack" }, cancellationToken)).IsEqualTo(ErrorCodes.UnknownHost);
-        await Assert.That(await engine.RefusalAsync("hosts/deleteFolder", new { id = "gone" }, cancellationToken)).IsEqualTo(ErrorCodes.UnknownHost);
+        await Assert.That(await engine.RefusalAsync("hosts/deleteFolder", new { id = "gone", hosts = 0, folders = 0 }, cancellationToken)).IsEqualTo(ErrorCodes.UnknownHost);
         await Assert.That(File.Exists(HostsFile)).IsFalse();
     }
 

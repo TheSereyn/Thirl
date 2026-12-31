@@ -42,4 +42,7 @@ public sealed record AddFolderRequest(string Name, string? ParentId = null);
 public sealed record RenameFolderRequest(string Id, string Name);
 
 /// <summary>Deletes a folder with every host and folder in it. The answer is what is left.</summary>
-public sealed record DeleteFolderRequest(string Id);
+/// <param name="Id">Which folder.</param>
+/// <param name="Hosts">How many hosts the user was told that it holds, also further inside.</param>
+/// <param name="Folders">How many folders the user was told that it holds, also further inside.</param>
+public sealed record DeleteFolderRequest(string Id, int Hosts, int Folders);

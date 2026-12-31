@@ -16,5 +16,6 @@ export const errorCodes = {
   hostsUnavailable: 1011,
   unknownHost: 1012,
   folderNameTaken: 1013,
-  folderTooDeep: 1014
+  folderTooDeep: 1014,
+  folderChanged: 1015
 }

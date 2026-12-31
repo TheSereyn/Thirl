@@ -239,19 +239,19 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings, Hos
     [JsonRpcMethod("hosts/addFolder", UseSingleObjectParameterDeserialization = true)]
     public Task<HostListInfo> AddFolderAsync(AddFolderRequest request, CancellationToken cancellationToken)
     {
-        return ChangeHostsAsync(list => list.AddFolder(request.Name, request.ParentId, out var changed) is { } problem ? throw RefuseFolder(problem) : changed!, cancellationToken, startAgain: true);
+        return ChangeHostsAsync(list => Accept(list.AddFolder(request.Name, request.ParentId, out var changed), changed), cancellationToken, startAgain: true);
     }
 
     [JsonRpcMethod("hosts/renameFolder", UseSingleObjectParameterDeserialization = true)]
     public Task<HostListInfo> RenameFolderAsync(RenameFolderRequest request, CancellationToken cancellationToken)
     {
-        return ChangeHostsAsync(list => list.RenameFolder(request.Id, request.Name, out var changed) is { } problem ? throw RefuseFolder(problem) : changed!, cancellationToken);
+        return ChangeHostsAsync(list => Accept(list.RenameFolder(request.Id, request.Name, out var changed), changed), cancellationToken);
     }
 
     [JsonRpcMethod("hosts/deleteFolder", UseSingleObjectParameterDeserialization = true)]
     public Task<HostListInfo> DeleteFolderAsync(DeleteFolderRequest request, CancellationToken cancellationToken)
     {
-        return ChangeHostsAsync(list => list.DeleteFolder(request.Id), cancellationToken);
+        return ChangeHostsAsync(list => Accept(list.DeleteFolder(request.Id, request.Hosts, request.Folders, out var changed), changed), cancellationToken);
     }
 
     [JsonRpcMethod("settings/read")]
@@ -329,9 +329,10 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings, Hos
         return Refuse(Messages.ToCode(problem ?? AddressProblem.InvalidHost), "The address is not valid.");
     }
 
-    private static LocalRpcException RefuseFolder(FolderProblem problem)
+    /// <summary>The changed list, unless there was a problem.</summary>
+    private static HostList Accept(FolderProblem? problem, HostList? changed)
     {
-        return Refuse(Messages.ToCode(problem), "The folder cannot be there.");
+        return changed ?? throw Refuse(Messages.ToCode(problem.GetValueOrDefault()), "This cannot be done with the folder.");
     }
 
     private static LineSettings SettingsOf(LineSettingsInfo? line)

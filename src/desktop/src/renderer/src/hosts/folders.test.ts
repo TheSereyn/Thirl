@@ -118,9 +118,11 @@ test('the user makes a folder, one inside it, and adds a host there', async () =
 
 test('a host moves to another folder, and out of all folders', async () => {
   const page = await openWithFolders()
+  await row(page, 'lab').click()
   await pick(page, 'router', 'Edit')
   await page.getByLabel('Folder').selectOption('Lab')
   await page.getByRole('button', { name: 'Save' }).click()
+  // A folder that was closed opens, so that the host does not disappear.
   await expect.poll(async () => (await listed(page)).slice(0, 2)).toEqual(['Lab', '- router'])
   await expectRow(page, 'router')
 
@@ -172,4 +174,41 @@ test('deleting a folder says what goes with it, and only does so when the user c
 
   await pick(page, 'Lab', 'Delete')
   await dialog.getByText('It holds no hosts.').waitFor()
+})
+
+test('a folder that got more hosts in the meantime is only deleted when the user agrees to that', async () => {
+  const page = await openWithFolders()
+  await pick(page, 'Lab', 'Delete')
+  await page.evaluate(() => {
+    const [host] = window.fake.hosts
+    window.fake.hosts = [...window.fake.hosts, { ...host, id: 'new', name: 'new', folderId: 'lab' }]
+  })
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: 'Delete' }).click()
+  await dialog.getByText('nothing was deleted').waitFor()
+  await dialog.getByText('It holds 1 host.').waitFor()
+
+  await dialog.getByRole('button', { name: 'Delete' }).click()
+  await expect.poll(() => dialog.count()).toBe(0)
+  expect(await calls(page, 'deleteFolder')).toEqual([
+    ['deleteFolder', 'lab', 0, 0],
+    ['deleteFolder', 'lab', 1, 0]
+  ])
+})
+
+test('a host can still be saved when its folder has gone in the meantime', async () => {
+  const page = await openWithFolders()
+  await pick(page, 'Lab', 'Add host here')
+  await page.getByRole('dialog').getByLabel('Address').fill('new.example.com')
+  await page.evaluate(() => {
+    window.fake.folders = window.fake.folders.filter(({ id }) => id !== 'lab')
+  })
+  await page.getByRole('button', { name: 'Save' }).click()
+  await page.getByRole('dialog').getByText('no longer in the list').waitFor()
+  await expect.poll(() => page.getByLabel('Folder').inputValue()).toBe('')
+
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect.poll(() => listed(page)).toContain('new.example.com')
+  const [, last] = await calls(page, 'addHost')
+  expect(last[1]).not.toHaveProperty('folderId')
 })

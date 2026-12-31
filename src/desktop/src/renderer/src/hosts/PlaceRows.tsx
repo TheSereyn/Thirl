@@ -51,6 +51,7 @@ export function PlaceRows(props: PlaceRowsProps): React.JSX.Element {
               aria-expanded={isOpen}
               onClick={() => onToggle(id)}
               onKeyDown={(event) => {
+                if (event.ctrlKey || event.shiftKey || event.altKey || event.metaKey) return
                 if (event.key === (isOpen ? 'ArrowLeft' : 'ArrowRight')) onToggle(id)
               }}
             >

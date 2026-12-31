@@ -87,6 +87,7 @@ public sealed class HostList
     /// <exception cref="ArgumentException">The name is not valid.</exception>
     public FolderProblem? AddFolder(string name, string? parentId, out HostList? list)
     {
+        ArgumentNullException.ThrowIfNull(name);
         CheckFolder(parentId);
         var folder = new Folder(NewId(), name.Trim(), parentId);
         FolderProblem? problem = IsNameTaken(folder) ? FolderProblem.NameTaken
@@ -100,6 +101,7 @@ public sealed class HostList
     /// <exception cref="ArgumentException">The name is not valid.</exception>
     public FolderProblem? RenameFolder(string id, string name, out HostList? list)
     {
+        ArgumentNullException.ThrowIfNull(name);
         CheckFolder(id);
         var renamed = _folders[id] with { Name = name.Trim() };
         FolderProblem? problem = IsNameTaken(renamed) ? FolderProblem.NameTaken : null;
@@ -107,15 +109,16 @@ public sealed class HostList
         return problem;
     }
 
-    /// <summary>Deletes a folder with every host and folder in it.</summary>
+    /// <summary>Deletes a folder with every host and folder in it, when those are as many as the user agreed to.</summary>
     /// <exception cref="KeyNotFoundException">There is no folder with this id.</exception>
-    public HostList DeleteFolder(string id)
+    public FolderProblem? DeleteFolder(string id, int hosts, int folders, out HostList? list)
     {
         CheckFolder(id);
         var deleted = Folders.Where(folder => PathOf(folder).Any(around => around.Id == id)).Select(folder => folder.Id).ToHashSet();
-        return new HostList(
-            Hosts.Where(host => host.Details.FolderId is not { } folder || !deleted.Contains(folder)),
-            Folders.Where(folder => !deleted.Contains(folder.Id)));
+        List<SavedHost> left = [.. Hosts.Where(host => host.Details.FolderId is not { } folder || !deleted.Contains(folder))];
+        FolderProblem? problem = Hosts.Count - left.Count == hosts && deleted.Count - 1 == folders ? null : FolderProblem.HoldsSomethingElse;
+        list = problem is null ? new HostList(left, Folders.Where(folder => !deleted.Contains(folder.Id))) : null;
+        return problem;
     }
 
     private static string NewId()

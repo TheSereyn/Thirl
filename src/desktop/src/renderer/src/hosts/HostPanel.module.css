@@ -131,8 +131,13 @@
 }
 
 .count {
-    flex: none;
+    /* Gives way before the name, deep inside other folders. */
+    flex: 0 100 auto;
+    min-inline-size: 0;
+    overflow: hidden;
     margin-inline-start: auto;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     color: var(--color-text-muted);
     font-size: var(--font-size-sm);
     font-weight: var(--font-weight-body);

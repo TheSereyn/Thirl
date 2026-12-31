@@ -338,6 +338,7 @@ test('Ctrl+F6 leaves the terminal, and Tab stays with the host', async () => {
     'Screen reader mode',
     'Settings',
     'Add host',
+    'New folder',
     'deploy@web-01\nconnected',
     'End session',
     'Search'

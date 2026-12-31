@@ -105,9 +105,9 @@ const api = {
     /** Returns the new list. */
     renameFolder: (id: string, name: string): Promise<Result<HostList>> =>
       ipcRenderer.invoke('hosts:renameFolder', id, name),
-    /** Deletes a folder with all that is in it. Returns what is left. */
-    deleteFolder: (id: string): Promise<Result<HostList>> =>
-      ipcRenderer.invoke('hosts:deleteFolder', id)
+    /** Deletes a folder with all that is in it, unless that is not the number of hosts and folders that the user was told. Returns what is left. */
+    deleteFolder: (id: string, hosts: number, folders: number): Promise<Result<HostList>> =>
+      ipcRenderer.invoke('hosts:deleteFolder', id, hosts, folders)
   },
   settings: {
     read: (): Promise<Result<StoredSettings>> => ipcRenderer.invoke('settings:read'),

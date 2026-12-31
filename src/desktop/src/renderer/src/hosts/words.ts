@@ -22,6 +22,10 @@ export function saveProblemOf(code: number): SaveProblem {
       return {
         text: 'The list has changed in the meantime, and this is no longer in the list.'
       }
+    case errorCodes.folderChanged:
+      return {
+        text: 'What the folder holds has changed in the meantime, so nothing was deleted. Look at it again.'
+      }
     case errorCodes.folderNameTaken:
       return { field: 'folderName', text: 'There is already a folder with this name here.' }
     case errorCodes.folderTooDeep:

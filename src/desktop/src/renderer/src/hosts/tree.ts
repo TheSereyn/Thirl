@@ -39,6 +39,13 @@ export function foldersIn({ folders }: Place): FolderPlace[] {
   return folders.flatMap((folder) => [folder, ...foldersIn(folder)])
 }
 
+/** The ids of a folder in a place and of those around it. */
+export function pathTo(place: Place, id: string): string[] {
+  return foldersIn(place)
+    .filter((around) => [around, ...foldersIn(around)].some(({ folder }) => folder.id === id))
+    .map(({ folder }) => folder.id)
+}
+
 /** How many hosts a place holds, also in the folders inside it. */
 export function countHosts(place: Place): number {
   return [place, ...foldersIn(place)].reduce((count, { hosts }) => count + hosts.length, 0)

@@ -105,14 +105,14 @@ test('sends which folder to make, rename or delete, and where', async () => {
   await hosts.addFolder('Site')
   await hosts.addFolder('Rack', 'a')
   await hosts.renameFolder('a', 'Site B')
-  await hosts.deleteFolder('a')
+  await hosts.deleteFolder('a', 2, 1)
   await hosts.add({ ...ssh, folderId: 'a' })
 
   expect(sent).toEqual([
     ['hosts/addFolder', { name: 'Site' }],
     ['hosts/addFolder', { name: 'Rack', parentId: 'a' }],
     ['hosts/renameFolder', { id: 'a', name: 'Site B' }],
-    ['hosts/deleteFolder', { id: 'a' }],
+    ['hosts/deleteFolder', { id: 'a', hosts: 2, folders: 1 }],
     ['hosts/add', { ...ssh, folderId: 'a' }]
   ])
   for (const name of [undefined, 1, 'a'.repeat(101)]) {
@@ -120,7 +120,9 @@ test('sends which folder to make, rename or delete, and where', async () => {
     expect(() => hosts.renameFolder('a', name)).toThrow('Invalid value from the page')
   }
   expect(() => hosts.addFolder('Rack', 1)).toThrow('Invalid value from the page')
-  expect(() => hosts.deleteFolder(null)).toThrow('Invalid value from the page')
+  expect(() => hosts.deleteFolder(null, 0, 0)).toThrow('Invalid value from the page')
+  expect(() => hosts.deleteFolder('a', -1, 0)).toThrow('Invalid value from the page')
+  expect(() => hosts.deleteFolder('a', 0, '1')).toThrow('Invalid value from the page')
   expect(() => hosts.add({ ...ssh, folderId: 1 })).toThrow('Invalid value from the page')
   expect(sent).toHaveLength(5)
 })

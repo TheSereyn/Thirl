@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { EngineStatus } from '../../../shared/engineStatus'
 import type { HostDetails, HostList } from '../../../shared/hosts'
 import { errorCodes, type Result } from '../../../shared/result'
+import { countHosts, foldersIn, type FolderPlace } from './tree'
 
 /** Why the list is empty although there can be saved hosts. */
 export type HostsProblem = 'damaged' | 'unavailable'
@@ -19,8 +20,12 @@ export interface HostsState {
   remove: (id: string) => Change
   addFolder: (name: string, parentId?: string) => Change
   renameFolder: (id: string, name: string) => Change
-  removeFolder: (id: string) => Change
+  /** @param place What the user agreed to delete. */
+  removeFolder: (place: FolderPlace) => Change
 }
+
+/** The engine has another list than the user sees. */
+const changedCodes: number[] = [errorCodes.unknownHost, errorCodes.folderChanged]
 
 const nothing: HostList = { hosts: [], folders: [] }
 
@@ -53,7 +58,7 @@ export function useHosts(engine: EngineStatus['state']): HostsState {
     if (result.ok) {
       setList(result.value)
       setProblem(undefined)
-    } else if (result.code === errorCodes.unknownHost) {
+    } else if (changedCodes.includes(result.code)) {
       // Something else changed the list.
       setRound((last) => last + 1)
     }
@@ -68,6 +73,9 @@ export function useHosts(engine: EngineStatus['state']): HostsState {
     remove: (id) => take(window.api.hosts.delete(id)),
     addFolder: (name, parentId) => take(window.api.hosts.addFolder(name, parentId)),
     renameFolder: (id, name) => take(window.api.hosts.renameFolder(id, name)),
-    removeFolder: (id) => take(window.api.hosts.deleteFolder(id))
+    removeFolder: (place) =>
+      take(
+        window.api.hosts.deleteFolder(place.folder.id, countHosts(place), foldersIn(place).length)
+      )
   }
 }

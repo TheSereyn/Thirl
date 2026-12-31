@@ -53,7 +53,9 @@ function HostForm(props: HostDialogProps): React.JSX.Element {
   const [name, setName] = useState(host?.name ?? '')
   const [notes, setNotes] = useState(host?.notes ?? '')
   /** Empty at the top. */
-  const [folderId, setFolderId] = useState((host ? host.folderId : props.folderId) ?? '')
+  const [wanted, setWanted] = useState(host ? host.folderId : props.folderId)
+  // Something else can have deleted it.
+  const folderId = folders.some(({ folder }) => folder.id === wanted) ? wanted : ''
   const input = useDestination(host ?? { kind: 'ssh', address: '' })
   const { kind, address, port, line, destination } = input
   const { problem, isSaving, save } = useSave()
@@ -127,7 +129,7 @@ function HostForm(props: HostDialogProps): React.JSX.Element {
         <SelectField
           label="Folder"
           value={folderId}
-          onChange={(event) => setFolderId(event.target.value)}
+          onChange={(event) => setWanted(event.target.value)}
         >
           <option value="">None</option>
           {folders.map(({ folder, path }) => (

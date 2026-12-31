@@ -1,4 +1,4 @@
-import { useContext } from 'react'
+import { useContext, useId } from 'react'
 import { CloseDialog } from '../controls/closeDialog'
 import { Dialog } from '../controls/Dialog'
 import { PrimaryButton } from '../controls/PrimaryButton'
@@ -31,6 +31,7 @@ export function DeleteDialog(props: DeleteDialogProps): React.JSX.Element {
 function DeleteForm({ holding, onDelete }: DeleteDialogProps): React.JSX.Element {
   const close = useContext(CloseDialog)
   const { problem, isSaving, save } = useSave()
+  const holdingId = useId()
 
   return (
     <form
@@ -40,7 +41,7 @@ function DeleteForm({ holding, onDelete }: DeleteDialogProps): React.JSX.Element
         close()
       }}
     >
-      {holding && <p>{holding}</p>}
+      {holding && <p id={holdingId}>{holding}</p>}
       <p>You cannot undo this. Sessions that are open go on.</p>
       {problem && (
         <p className={styles.problem} role="alert">
@@ -49,7 +50,12 @@ function DeleteForm({ holding, onDelete }: DeleteDialogProps): React.JSX.Element
       )}
       <div className="cluster">
         <PrimaryButton>Keep</PrimaryButton>
-        <button type="button" disabled={isSaving} onClick={() => save(onDelete)}>
+        <button
+          type="button"
+          disabled={isSaving}
+          aria-describedby={holding && holdingId}
+          onClick={() => save(onDelete)}
+        >
           Delete
         </button>
       </div>

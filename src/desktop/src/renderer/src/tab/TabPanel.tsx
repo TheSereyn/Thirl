@@ -47,7 +47,7 @@ interface TabPanelProps {
  */
 export const TabPanel = memo(function TabPanel(props: TabPanelProps): React.JSX.Element {
   const { tab, turn, engine, forScreenReader, dispatch, onLeave } = props
-  const { id, view, connectTo, searching, isClosing } = tab
+  const { id, view, connectTo, searching, asksToClose } = tab
   const { address, status, openFailure } = view
   const onView = useCallback(
     (change: (last: SessionView) => SessionView) => dispatch({ type: 'view', tab: id, change }),
@@ -101,7 +101,7 @@ export const TabPanel = memo(function TabPanel(props: TabPanelProps): React.JSX.
         hidden={!turn}
         // Before the terminal, which would send the key to the host.
         onKeyDownCapture={(event) => {
-          if (!canBreak || isClosing || !isBreakKey(event.nativeEvent)) return
+          if (!canBreak || asksToClose || !isBreakKey(event.nativeEvent)) return
           event.preventDefault()
           event.stopPropagation()
           if (!event.repeat) sendBreak()
@@ -189,7 +189,7 @@ export const TabPanel = memo(function TabPanel(props: TabPanelProps): React.JSX.
           <TerminalView
             tabShown={turn > 0}
             hidden={!showTerminal}
-            covered={isClosing}
+            covered={asksToClose}
             active={connected}
             searching={searching}
             onSearchEnd={() => dispatch({ type: 'endSearch', tab: id })}
@@ -198,7 +198,7 @@ export const TabPanel = memo(function TabPanel(props: TabPanelProps): React.JSX.
             onLeave={onLeave}
           />
           {status?.state === 'connecting' && !reconnecting && <Connecting />}
-          {isClosing && (
+          {asksToClose && (
             <ClosePrompt
               address={address}
               onClose={() => dispatch({ type: 'confirm', tab: id })}

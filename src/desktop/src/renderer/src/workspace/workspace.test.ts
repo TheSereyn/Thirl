@@ -179,7 +179,7 @@ test('Ctrl+Shift+W closes a tab without a session at once, and goes to its neigh
   expect(await tabs(page)).toEqual(['deploy@web-01, connected'])
 })
 
-test('Ctrl+Shift+W asks before it ends a session, and Enter keeps it', async () => {
+test('Ctrl+Shift+W asks before it ends a session, and Enter or Escape keeps it', async () => {
   const page = await openConnected()
   await print(page, 'still here', 'session-1')
   const question = page.getByRole('alertdialog', { name: 'End the session with deploy@web-01?' })
@@ -189,6 +189,10 @@ test('Ctrl+Shift+W asks before it ends a session, and Enter keeps it', async () 
   await expect.poll(() => rows(page)).toEqual(['still here'])
   await page.keyboard.press('Tab')
   await page.keyboard.press('Enter')
+  await expectFocus(page, TERMINAL)
+  await page.keyboard.press('Control+Shift+W')
+  await question.waitFor()
+  await page.keyboard.press('Escape')
   await expectFocus(page, TERMINAL)
   expect(await calls(page, 'close')).toEqual([])
 

@@ -142,3 +142,16 @@
     font-size: var(--font-size-sm);
     font-weight: var(--font-weight-body);
 }
+
+.search {
+    inline-size: 100%;
+    min-inline-size: 0;
+}
+
+/* All of it, because the end says most. */
+.path {
+    color: var(--color-text-muted);
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-body);
+    overflow-wrap: anywhere;
+}

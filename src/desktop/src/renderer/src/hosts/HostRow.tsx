@@ -11,6 +11,8 @@ import { titleOf } from './words'
 
 interface HostRowProps {
   host: SavedHost
+  /** The names of the folders around it, when the list does not show them. */
+  path?: string
   /** Of its first open session. */
   progress: Progress | undefined
   /** Whether the engine is ready to connect. */
@@ -24,7 +26,7 @@ interface HostRowProps {
 
 /** A saved host in the list, which opens a session or goes to the open one. */
 export const HostRow = memo(function HostRow(props: HostRowProps): React.JSX.Element {
-  const { host, progress, ready, isStop, onReach, onMenu, dispatch } = props
+  const { host, path, progress, ready, isStop, onReach, onMenu, dispatch } = props
 
   return (
     <li>
@@ -35,7 +37,7 @@ export const HostRow = memo(function HostRow(props: HostRowProps): React.JSX.Ele
         isStop={isStop}
         onReach={onReach}
         onMenu={(at) => onMenu({ host, at })}
-        title={host.address}
+        title={path ? `${host.address}\n${path}` : host.address}
         disabled={!ready}
         onClick={() => dispatch({ type: 'connect', host })}
       >
@@ -48,6 +50,7 @@ export const HostRow = memo(function HostRow(props: HostRowProps): React.JSX.Ele
           {host.name && ` · ${host.address}`}
           {progress && <span className="visually-hidden">, open</span>}
         </span>
+        {path && <span className={styles.path}>In {path}</span>}
       </RowWithMenu>
     </li>
   )

@@ -19,7 +19,8 @@
 }
 
 .title {
-    margin-inline-end: auto;
+    /* A line of its own. */
+    inline-size: 100%;
     font-size: var(--font-size-body);
 }
 
@@ -57,7 +58,7 @@
 
 /* What a folder holds. */
 .list .list {
-    padding-inline-start: var(--space-sm);
+    padding-inline-start: var(--space-md);
 }
 
 .item {

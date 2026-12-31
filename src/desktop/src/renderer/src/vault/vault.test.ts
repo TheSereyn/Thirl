@@ -109,13 +109,38 @@ test('a damaged vault is reported, and the host is not saved', async () => {
   const form = page.getByRole('dialog', { name: 'Add host' })
   await form.getByLabel('Address').fill('admin@switch-1')
   await form.getByRole('combobox', { name: 'Password' }).selectOption('Save a password')
-  await form.getByLabel('New password').fill('s3cret')
-  await page.keyboard.press('Enter')
-
+  // Before anybody types a password for nothing.
   await expect
     .poll(() => form.getByRole('alert').innerText())
     .toContain('Thirl leaves the file as it is')
+  await form.getByLabel('New password').fill('s3cret')
+  await page.keyboard.press('Enter')
+
+  await expect.poll(() => form.getByRole('alert').count()).toBe(2)
   expect(await calls(page, 'createVault')).toEqual([])
+})
+
+test('a vault that another copy of Thirl made meanwhile is unlocked, and not made', async () => {
+  const page = await openReady()
+  await page.getByRole('button', { name: 'Add host' }).first().click()
+  const form = page.getByRole('dialog', { name: 'Add host' })
+  await form.getByLabel('Address').fill('admin@switch-1')
+  await form.getByRole('combobox', { name: 'Password' }).selectOption('Save a password')
+  await form.getByLabel('New password').fill('s3cret')
+  await form.getByLabel('Master password', { exact: true }).fill('correct horse battery')
+  await form.getByLabel('Master password again').fill('correct horse battery')
+  await page.evaluate(() => {
+    window.fake.vault = 'closed'
+    window.fake.vaultRefusal = 1020
+  })
+  await page.keyboard.press('Enter')
+
+  await form.getByRole('group', { name: 'Unlock your saved passwords' }).waitFor()
+  await page.evaluate(() => (window.fake.vaultRefusal = undefined))
+  await form.getByLabel('Master password').fill('the one of the other copy')
+  await page.keyboard.press('Enter')
+  await expect.poll(() => form.count()).toBe(0)
+  expect(await calls(page, 'unlockVault')).toEqual([['unlockVault', 'the one of the other copy']])
 })
 
 test('only an SSH host has a password to save', async () => {
@@ -177,18 +202,23 @@ test('asks for the master password when a session needs it, again when it was wr
   expect(await calls(page, 'unlockVault')).toEqual([['unlockVault', 'wrong']])
 })
 
-test('the user can type the password of the host instead of the master password', async () => {
-  const page = await openWithSaved()
-  await change(page, { state: 'awaitingUnlock' })
-  await page.getByRole('button', { name: 'Type the host’s password instead' }).click()
-  await expect
-    .poll(() => calls(page, 'skipSavedPassword'))
-    .toEqual([['skipSavedPassword', 'session-1']])
+test.each(['click', 'Escape'])(
+  'the user can type the password of the host instead: %s',
+  async (how) => {
+    const page = await openWithSaved()
+    await change(page, { state: 'awaitingUnlock' })
+    const instead = page.getByRole('button', { name: 'Type the host’s password instead' })
+    await expectFocus(page, 'Master password')
+    await (how === 'click' ? instead.click() : page.keyboard.press(how))
+    await expect
+      .poll(() => calls(page, 'skipSavedPassword'))
+      .toEqual([['skipSavedPassword', 'session-1']])
 
-  await change(page, { state: 'awaitingPassword', again: false, savedPassword: 'locked' })
-  await expectFocus(page, 'Password for admin@switch-1')
-  expect(await page.getByRole('alert').count()).toBe(0)
-})
+    await change(page, { state: 'awaitingPassword', again: false, savedPassword: 'closed' })
+    await expectFocus(page, 'Password for admin@switch-1')
+    expect(await page.getByRole('alert').count()).toBe(0)
+  }
+)
 
 test.each([
   ['refused', true, 'The host did not accept the saved password'],

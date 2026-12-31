@@ -67,7 +67,7 @@ public sealed record HostDetails
             throw new ArgumentException("A serial port needs line settings, and nothing else has them.", nameof(line));
         }
 
-        if (passwordId is not null && (kind != HostKind.Ssh || string.IsNullOrWhiteSpace(passwordId) || passwordId.Length > LongestPasswordId))
+        if (passwordId is not null && (kind != HostKind.Ssh || !IsPasswordId(passwordId)))
         {
             throw new ArgumentException("The id of the password is not valid.", nameof(passwordId));
         }
@@ -86,6 +86,12 @@ public sealed record HostDetails
 
         details = problem is null ? new HostDetails(name, kind, address.Trim(), line, notes, folderId, passwordId) : null;
         return problem;
+    }
+
+    /// <summary>Whether this can be the id of a saved password.</summary>
+    public static bool IsPasswordId(string id)
+    {
+        return !string.IsNullOrWhiteSpace(id) && id.Length <= LongestPasswordId;
     }
 
     /// <summary>The same with another saved password.</summary>

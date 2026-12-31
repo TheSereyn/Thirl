@@ -39,6 +39,7 @@ public sealed class SavedPasswordTests : SessionScenario
         var (session, attempt) = await ConnectToSignInAsync(cancellationToken, savedPasswordId: Id);
         await TextOfAsync(attempt.AskPasswordAsync());
 
+        attempt.Refuse();
         var asked = attempt.AskPasswordAsync(again: true);
 
         await Assert.That(await NextAsync<SessionStatus.AwaitingPassword>(cancellationToken)).IsEqualTo(new SessionStatus.AwaitingPassword(Again: true, SavedPasswordProblem.Refused));
@@ -96,7 +97,7 @@ public sealed class SavedPasswordTests : SessionScenario
         session.SkipSavedPassword();
 
         await NextAsync<SessionStatus.Connecting>(cancellationToken);
-        await Assert.That(await NextAsync<SessionStatus.AwaitingPassword>(cancellationToken)).IsEqualTo(new SessionStatus.AwaitingPassword(Again: false, SavedPasswordProblem.Locked));
+        await Assert.That(await NextAsync<SessionStatus.AwaitingPassword>(cancellationToken)).IsEqualTo(new SessionStatus.AwaitingPassword(Again: false, SavedPasswordProblem.Closed));
         session.AnswerPassword("typed");
         await Assert.That(await TextOfAsync(asked)).IsEqualTo("typed");
         await NextAsync<SessionStatus.Connecting>(cancellationToken);
@@ -149,6 +150,7 @@ public sealed class SavedPasswordTests : SessionScenario
         await NextAsync<SessionStatus.Connecting>(cancellationToken);
 
         // The answer that was wrong can be the second one, so nobody says that the saved password was refused.
+        attempt.Refuse();
         _ = attempt.AskQuestionAsync("Password:", again: true);
         await Assert.That((await NextAsync<SessionStatus.AwaitingAnswers>(cancellationToken)).Saved).IsNull();
         await Assert.That(SavedPasswords.Taken).IsEqualTo(1);
@@ -176,9 +178,68 @@ public sealed class SavedPasswordTests : SessionScenario
         var (_, attempt) = await ConnectToSignInAsync(cancellationToken, savedPasswordId: Id);
         await attempt.AskQuestionAsync("Password:");
 
+        attempt.Refuse();
         _ = attempt.AskQuestionAsync("Password:", again: true);
 
         await Assert.That((await NextAsync<SessionStatus.AwaitingAnswers>(cancellationToken)).Saved).IsEqualTo(SavedPasswordProblem.Refused);
+    }
+
+    [Test]
+    public async Task Question_AfterAnotherOne_IsForTheUser_AlsoWhenTheHostAsksAgain(CancellationToken cancellationToken)
+    {
+        var (session, attempt) = await ConnectToSignInAsync(cancellationToken, savedPasswordId: Id);
+        foreach (var (question, again) in new[] { ("Code:", false), ("Password:", false), ("Code:", true) })
+        {
+            var asked = attempt.AskQuestionAsync(question, again);
+            await NextAsync<SessionStatus.AwaitingAnswers>(cancellationToken);
+            session.AnswerQuestions(["typed"]);
+            await asked;
+            await NextAsync<SessionStatus.Connecting>(cancellationToken);
+        }
+
+        _ = attempt.AskQuestionAsync("Password:", again: true);
+
+        await NextAsync<SessionStatus.AwaitingAnswers>(cancellationToken);
+        await Assert.That(SavedPasswords.Taken).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task Question_WhoseSavedAnswerIsRefused_CountsForTheNextWayToSignInToo(CancellationToken cancellationToken)
+    {
+        KeepsPasswords = false;
+        var (session, attempt) = await ConnectToSignInAsync(cancellationToken, savedPasswordId: Id);
+        await attempt.AskQuestionAsync("Password:");
+
+        attempt.Refuse();
+        var asked = attempt.AskPasswordAsync();
+
+        await Assert.That((await NextAsync<SessionStatus.AwaitingPassword>(cancellationToken)).Saved).IsEqualTo(SavedPasswordProblem.Refused);
+        session.AnswerPassword("typed");
+        await TextOfAsync(asked);
+        await NextAsync<SessionStatus.Connecting>(cancellationToken);
+        attempt.Accept(Key).End(EndReason.ConnectionLost);
+        await NextAsync<SessionStatus.Connected>(cancellationToken);
+        _ = (await NextAttemptAsync(cancellationToken)).AskPasswordAsync();
+        await NextAsync<SessionStatus.AwaitingPassword>(cancellationToken);
+        await Assert.That(SavedPasswords.Taken).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task Typed_ThatIsRefused_IsNotBlamedOnTheSavedOne(CancellationToken cancellationToken)
+    {
+        // A host that wants an answer to its question and a password as well.
+        var (session, attempt) = await ConnectToSignInAsync(cancellationToken, savedPasswordId: Id);
+        await attempt.AskQuestionAsync("Password:");
+        var asked = attempt.AskPasswordAsync();
+        await NextAsync<SessionStatus.AwaitingPassword>(cancellationToken);
+        session.AnswerPassword("typed");
+        await TextOfAsync(asked);
+        await NextAsync<SessionStatus.Connecting>(cancellationToken);
+
+        attempt.Refuse();
+        _ = attempt.AskPasswordAsync(again: true);
+
+        await Assert.That(await NextAsync<SessionStatus.AwaitingPassword>(cancellationToken)).IsEqualTo(new SessionStatus.AwaitingPassword(Again: true));
     }
 
     private static async Task<string> TextOfAsync(Task<Secret> offered)

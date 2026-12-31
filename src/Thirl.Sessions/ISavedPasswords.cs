@@ -18,7 +18,7 @@ public sealed record SavedPasswordAnswer(Secret? Password, SavedPasswordProblem?
 public enum SavedPasswordProblem
 {
     /// <summary>The user has to give the master password first.</summary>
-    Locked,
+    Closed,
 
     /// <summary>It is not among them, or nothing is saved at all.</summary>
     Missing,

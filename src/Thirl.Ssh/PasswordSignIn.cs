@@ -10,7 +10,7 @@ namespace Thirl.Ssh;
 /// Signs in with a password, but asks for it only once the host wants one, and again while it is wrong and
 /// the host allows more attempts. SSH.NET's own method needs the password before it connects, and tries once.
 /// </summary>
-internal sealed class PasswordSignIn(string username, SignInProgress progress, Func<bool, CancellationToken, Task<Secret>> ask) : AuthenticationMethod(username)
+internal sealed class PasswordSignIn(string username, SignInProgress progress, Func<bool, CancellationToken, Task<Secret>> ask, Action refused) : AuthenticationMethod(username)
 {
     public override string Name => "password";
 
@@ -26,6 +26,11 @@ internal sealed class PasswordSignIn(string username, SignInProgress progress, F
             var result = method.Authenticate(session);
             progress.Decided();
             AllowedAuthentications = method.AllowedAuthentications;
+            if (result == AuthenticationResult.Failure)
+            {
+                refused();
+            }
+
             if (result != AuthenticationResult.Failure || !AllowedAuthentications.Contains(Name))
             {
                 return result;

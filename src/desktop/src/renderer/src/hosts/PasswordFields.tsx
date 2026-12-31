@@ -6,6 +6,7 @@ import {
   type VaultState
 } from '../../../shared/vault'
 import { SelectField } from '../controls/SelectField'
+import { describeVaultState } from '../vault/words'
 import styles from './PasswordFields.module.css'
 
 /** How a host is signed in to: the user is asked, or the password it has already, or one to save now. */
@@ -70,7 +71,14 @@ export function PasswordFields(props: PasswordFieldsProps): React.JSX.Element {
 function MasterPasswordFields(props: PasswordFieldsProps): React.JSX.Element | null {
   const { vault, masterPassword, problem, isWorking } = props
   const id = useId()
-  if (vault !== 'none' && vault !== 'closed') return null
+  const unusable = describeVaultState(vault)
+  if (vault !== 'none' && vault !== 'closed') {
+    return (
+      <p className={unusable && styles.problem} role={unusable ? 'alert' : 'status'}>
+        {vault === undefined ? 'Looking for the vault…' : unusable}
+      </p>
+    )
+  }
   const isNew = vault === 'none'
   const about = `${id}-about${problem ? ` ${id}-problem` : ''}`
 

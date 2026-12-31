@@ -11,12 +11,11 @@ interface UnlockPromptProps {
   afterDrop: boolean
   /** The user rather types the password of the host. */
   onSkip: () => void
-  onCancel: () => void
 }
 
 /** Asks for the master password, because a session needs a saved one. It goes away once the vault is open. */
 export function UnlockPrompt(props: UnlockPromptProps): React.JSX.Element {
-  const { address, afterDrop, onSkip, onCancel } = props
+  const { address, afterDrop, onSkip } = props
   const field = useRef<HTMLInputElement>(null)
   const [isChecking, setChecking] = useState(false)
   const [problem, setProblem] = useState<string>()
@@ -54,13 +53,10 @@ export function UnlockPrompt(props: UnlockPromptProps): React.JSX.Element {
           <button type="button" onClick={onSkip}>
             Type the host’s password instead
           </button>
-          <button type="button" onClick={onCancel}>
-            Cancel
-          </button>
         </>
       }
       onSubmit={() => void unlock()}
-      onCancel={onCancel}
+      onCancel={onSkip}
     >
       {problem && <p role="alert">{problem}</p>}
       <p>

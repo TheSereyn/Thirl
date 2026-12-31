@@ -185,9 +185,13 @@ internal sealed class VaultContents : IDisposable
                 }
             }
 
-            Check(id is not null && name is not null && password is not null && hosts is not null);
-            Check(_entries.TrueForAll(entry => entry.Id != id && !IsSameName(entry.Name, name!)));
-            _entries.Add(new VaultEntry(id!, name!, password!, hosts!));
+            if (id is null || name is null || password is null || hosts is null)
+            {
+                throw new FormatException("A value is missing.");
+            }
+
+            Check(_entries.TrueForAll(entry => entry.Id != id && !IsSameName(entry.Name, name)));
+            _entries.Add(new VaultEntry(id, name, password, hosts));
         }
         catch
         {
@@ -225,8 +229,12 @@ internal sealed class VaultContents : IDisposable
             var text = reader.GetString()!; // The token is a string.
             var host = HostPlace.Of(text);
             // Only in the one way to write it, so that two that look different are different.
-            Check(host is not null && host.ToString() == text && !hosts.Contains(host));
-            hosts.Add(host!);
+            if (host is null || host.ToString() != text || hosts.Contains(host))
+            {
+                throw new FormatException("A host cannot be right.");
+            }
+
+            hosts.Add(host);
         }
 
         return hosts;

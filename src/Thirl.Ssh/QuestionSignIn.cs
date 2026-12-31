@@ -10,7 +10,7 @@ namespace Thirl.Ssh;
 /// Signs in with answers to the host's own questions, which SSH calls keyboard-interactive. Starts again
 /// while an answer is wrong and the host allows more attempts.
 /// </summary>
-internal sealed class QuestionSignIn(string username, SignInProgress progress, Func<HostQuestions, CancellationToken, Task<IReadOnlyList<string>>> ask) : AuthenticationMethod(username)
+internal sealed class QuestionSignIn(string username, SignInProgress progress, Func<HostQuestions, CancellationToken, Task<IReadOnlyList<string>>> ask, Action refused) : AuthenticationMethod(username)
 {
     /// <summary>What the host said since its last question.</summary>
     private string _said = "";
@@ -40,6 +40,10 @@ internal sealed class QuestionSignIn(string username, SignInProgress progress, F
                 var result = method.Authenticate(session);
                 progress.Decided();
                 AllowedAuthentications = method.AllowedAuthentications;
+                if (result == AuthenticationResult.Failure && asked)
+                {
+                    refused();
+                }
 
                 // A host that refuses without a question would do so for ever. Then the next method gets its turn.
                 if (result != AuthenticationResult.Failure || !asked || !AllowedAuthentications.Contains(Name))

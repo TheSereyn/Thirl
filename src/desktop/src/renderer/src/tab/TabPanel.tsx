@@ -283,7 +283,6 @@ export const TabPanel = memo(function TabPanel(props: TabPanelProps): React.JSX.
               address={address}
               afterDrop={view.hadShell === true}
               onSkip={session.skipSavedPassword}
-              onCancel={end}
             />
           )}
           {status?.state === 'awaitingPassword' && (

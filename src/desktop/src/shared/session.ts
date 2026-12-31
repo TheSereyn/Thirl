@@ -151,7 +151,7 @@ export type EndReason =
 
 export const savedPasswordProblems = [
   /** The user did not unlock the vault. */
-  'locked',
+  'closed',
   'missing',
   /** It was not saved for this host. */
   'otherHost',

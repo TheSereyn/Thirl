@@ -34,6 +34,11 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings, Hos
     public OpenSessionResponse OpenSession(OpenSessionRequest request)
     {
         var size = SizeOf(request.Columns, request.Rows);
+        if (request.PasswordId is { } passwordId && (request.Kind != SessionKind.Ssh || !HostDetails.IsPasswordId(passwordId)))
+        {
+            throw RefuseValue("The id of the password is not valid.");
+        }
+
         AddressProblem? problem;
         Session? session = null;
         switch (request.Kind)

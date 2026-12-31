@@ -17,7 +17,19 @@ internal sealed class SessionSavedPassword(ISavedPasswords passwords, string? id
     /// <summary>The host said no. Then only the user can say what is right.</summary>
     private bool _wasRefused;
 
-    /// <summary>What the host judges next is something else, as on a new connection or after an answer of the user.</summary>
+    /// <summary>Whether the host refused it, so that this session does not offer it again.</summary>
+    public bool IsRefused
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _wasRefused;
+            }
+        }
+    }
+
+    /// <summary>What the host judges next is something else, as on a new connection or once it asks for more.</summary>
     public void GiveOther()
     {
         lock (_lock)

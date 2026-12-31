@@ -54,6 +54,12 @@ internal sealed class TestHost : ISshTransport
             return isAccepted;
         }
 
+        /// <summary>The host says no to what it got last.</summary>
+        public void Refuse()
+        {
+            request.Refused();
+        }
+
         public Task<IReadOnlyList<string>> AskQuestionAsync(string question, bool again = false)
         {
             return request.AskQuestionsAsync(HostQuestions.Create("", [new HostQuestion(question, IsVisible: false)], again), cancellationToken);

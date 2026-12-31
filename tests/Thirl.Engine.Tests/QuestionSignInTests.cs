@@ -18,7 +18,7 @@ public sealed class QuestionSignInTests
         {
             asked.Add(questions);
             return Task.FromResult<IReadOnlyList<string>>([.. questions.Questions.Select(question => $"to {question.Text}")]);
-        });
+        }, () => { });
         AuthenticationPrompt device = new(0, true, "Device:");
         AuthenticationPrompt code = new(1, false, "Code:");
 

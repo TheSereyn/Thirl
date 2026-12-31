@@ -26,7 +26,7 @@ internal sealed class TestSavedPasswords : ISavedPasswords
 
     public Task<SavedPasswordAnswer> TakeAsync(string id, HostPlace host, CancellationToken cancellationToken)
     {
-        SavedPasswordProblem? problem = !_opened.Task.IsCompleted ? SavedPasswordProblem.Locked
+        SavedPasswordProblem? problem = !_opened.Task.IsCompleted ? SavedPasswordProblem.Closed
             : !_passwords.TryGetValue(id, out var saved) ? SavedPasswordProblem.Missing
             : saved.Host != host ? SavedPasswordProblem.OtherHost
             : null;

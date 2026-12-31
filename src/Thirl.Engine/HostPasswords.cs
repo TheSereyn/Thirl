@@ -39,7 +39,11 @@ internal sealed class HostPasswords(HostListFile hosts, PasswordVault vault)
                 },
                 cancellationToken),
             cancellationToken);
-        await FollowAddressAsync(before, details, cancellationToken);
+        if (newPassword is null)
+        {
+            await FollowAddressAsync(before, details, cancellationToken);
+        }
+
         return changed;
     }
 

@@ -166,7 +166,7 @@ public sealed class PasswordVault : ISavedPasswords, IDisposable
         {
             return new SavedPasswordAnswer(null, error.Problem switch
             {
-                VaultProblem.Closed => SavedPasswordProblem.Locked,
+                VaultProblem.Closed => SavedPasswordProblem.Closed,
                 VaultProblem.Missing => SavedPasswordProblem.Missing,
                 _ => SavedPasswordProblem.Unavailable,
             });
@@ -309,6 +309,7 @@ public sealed class PasswordVault : ISavedPasswords, IDisposable
     private AesGcm CipherFor(SealedVault stored)
     {
         var isOpen = IsOpen(stored);
+        CryptographicException closed;
         lock (_lock)
         {
             try
@@ -319,9 +320,12 @@ public sealed class PasswordVault : ISavedPasswords, IDisposable
             {
                 // The computer did not give the key back.
                 Close();
-                throw new VaultException(VaultProblem.Closed, error);
+                closed = error;
             }
         }
+
+        _changed();
+        throw new VaultException(VaultProblem.Closed, closed);
     }
 
     private Task ChangeAsync(Action<VaultContents> change, CancellationToken cancellationToken)

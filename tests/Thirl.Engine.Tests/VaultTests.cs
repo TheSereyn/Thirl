@@ -77,6 +77,8 @@ public sealed class VaultTests : VaultScenario
     [Arguments("vault/unlock", """{}""", -32000)]
     [Arguments("hosts/add", """{"name":"","kind":"ssh","address":"switch-1.example.com","notes":"","newPassword":""}""", -32602)]
     [Arguments("hosts/add", """{"name":"","kind":"telnet","address":"switch-1.example.com","notes":"","newPassword":"s3cret"}""", -32602)]
+    [Arguments("session/open", """{"kind":"ssh","address":"admin@switch-1.example.com","columns":80,"rows":24,"passwordId":" "}""", -32602)]
+    [Arguments("session/open", """{"kind":"telnet","address":"switch-1.example.com","columns":80,"rows":24,"passwordId":"one"}""", -32602)]
     [Arguments("session/skipSavedPassword", """{"sessionId":"nobody"}""", ErrorCodes.UnknownSession)]
     public async Task ACall_ThatCannotBeRight_IsRefused(string method, string request, int code, CancellationToken cancellationToken)
     {

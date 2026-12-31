@@ -41,7 +41,7 @@ public sealed class PasswordVaultTests : IDisposable
 
         var second = Open();
         await Assert.That(await second.ReadStateAsync(cancellationToken)).IsEqualTo(VaultState.Closed);
-        await Assert.That(await TakeAsync(second, id, _switch, cancellationToken)).IsEqualTo("Locked");
+        await Assert.That(await TakeAsync(second, id, _switch, cancellationToken)).IsEqualTo("Closed");
         await second.UnlockAsync(Master, cancellationToken);
 
         await Assert.That(await second.ReadStateAsync(cancellationToken)).IsEqualTo(VaultState.Open);
@@ -250,7 +250,7 @@ public sealed class PasswordVaultTests : IDisposable
 
         await Assert.That(Bytes()).IsEquivalentTo(other);
         await Assert.That(await vault.ReadStateAsync(cancellationToken)).IsEqualTo(VaultState.Closed);
-        await Assert.That(await TakeAsync(vault, id, _switch, cancellationToken)).IsEqualTo("Locked");
+        await Assert.That(await TakeAsync(vault, id, _switch, cancellationToken)).IsEqualTo("Closed");
         await Assert.That(vault.WaitUntilOpenAsync(cancellationToken).IsCompleted).IsFalse();
     }
 
@@ -340,7 +340,7 @@ public sealed class PasswordVaultTests : IDisposable
         first.Dispose();
         vault.Dispose();
         await Assert.That(_guard.Held).IsEqualTo(0);
-        await Assert.That(await TakeAsync(vault, id, _switch, cancellationToken)).IsEqualTo("Locked");
+        await Assert.That(await TakeAsync(vault, id, _switch, cancellationToken)).IsEqualTo("Closed");
     }
 
     private PasswordVault Open()

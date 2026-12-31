@@ -185,17 +185,17 @@ internal sealed class SshLink(Session session, ISshTransport transport, TrustedH
         saved.GiveOther();
         _hasAsked = false;
         List<string> types = [.. preferred.Select(key => key.Type)];
-        return transport.OpenAsync(new ConnectRequest(address, session.Size, types, acceptHostKey, AskPasswordAsync, AskQuestionsAsync), cancellationToken);
+        return transport.OpenAsync(new ConnectRequest(address, session.Size, types, acceptHostKey, AskPasswordAsync, AskQuestionsAsync, saved.Refuse), cancellationToken);
     }
 
     /// <summary>The password that worked before, or else the saved one, or else the one that the user types now.</summary>
     [SuppressMessage("Reliability", "CA2000", Justification = "The transport disposes the password.")]
     private async Task<Secret> AskPasswordAsync(bool again, CancellationToken cancellationToken)
     {
+        saved.GiveOther();
         if (again)
         {
             _password.Forget();
-            saved.Refuse();
         }
         else if (await _password.TakeAsync(cancellationToken) is { } kept)
         {
@@ -212,7 +212,7 @@ internal sealed class SshLink(Session session, ISshTransport transport, TrustedH
         while (true)
         {
             var answer = await saved.TakeAsync(cancellationToken);
-            if (answer.Problem != SavedPasswordProblem.Locked || _isSkipped)
+            if (answer.Problem != SavedPasswordProblem.Closed || _isSkipped)
             {
                 return answer;
             }
@@ -247,15 +247,14 @@ internal sealed class SshLink(Session session, ISshTransport transport, TrustedH
     private async Task<IReadOnlyList<string>> AskQuestionsAsync(HostQuestions questions, CancellationToken cancellationToken)
     {
         SavedPasswordProblem? problem = null;
-        if (questions.Again)
-        {
-            saved.Refuse();
-        }
+        saved.GiveOther();
+        var isFirst = !_hasAsked;
+        _hasAsked = true;
 
-        // Only the first question, because a later one can be for something else.
-        if (questions.AskForPassword && (!_hasAsked || questions.Again))
+        // Only the first question gets it, because a later one can be for something else. Once it was refused, this
+        // only says so.
+        if (questions.AskForPassword && (isFirst || saved.IsRefused))
         {
-            _hasAsked = true;
             var answer = await TakeSavedAsync(cancellationToken);
             using var password = answer.Password;
             if (password is not null)
@@ -266,13 +265,11 @@ internal sealed class SshLink(Session session, ISshTransport transport, TrustedH
             problem = answer.Problem;
         }
 
-        _hasAsked = true;
         lock (_lock)
         {
             _questionCount = questions.Questions.Count;
         }
 
-        saved.GiveOther();
         var answers = await AskAsync(ref _answers, new SessionStatus.AwaitingAnswers(questions, problem), cancellationToken);
         session.Change(new SessionStatus.Connecting());
         return answers;

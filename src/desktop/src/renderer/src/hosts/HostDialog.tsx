@@ -83,8 +83,10 @@ function HostForm(props: HostDialogProps): React.JSX.Element {
     if (kind !== 'ssh' || choice === 'ask') return onSave(details)
     if (choice === 'saved') return onSave({ ...details, passwordId: host?.passwordId })
     const newPassword = password.current?.value ?? ''
-    const opened = await openVault(vault, masterPassword.current?.value ?? '')
-    return opened.ok ? onSave(details, newPassword) : opened
+    const opened = await openVault(vault.state, masterPassword.current?.value ?? '')
+    const saved = opened.ok ? await onSave(details, newPassword) : opened
+    if (!saved.ok) vault.refresh()
+    return saved
   }
 
   const isMasterPasswordWrong = problem?.field === 'masterPassword'
@@ -163,7 +165,7 @@ function HostForm(props: HostDialogProps): React.JSX.Element {
           choice={choice}
           onChoice={setChoice}
           hasSaved={host?.passwordId !== undefined}
-          vault={vault}
+          vault={vault.state}
           password={password}
           masterPassword={masterPassword}
           problem={isMasterPasswordWrong ? problem.text : undefined}

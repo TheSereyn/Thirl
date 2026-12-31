@@ -9,6 +9,7 @@ import {
   openAnother,
   openConnected,
   openReady,
+  said,
   tabs,
   TERMINAL
 } from '../../../../test/session'
@@ -97,7 +98,7 @@ test('an address that cannot be right stays in the form, with the reason', async
 
   await page.evaluate(() => (window.fake.hostRefusal = 1011))
   await page.keyboard.press('Enter')
-  await page.getByRole('alert').getByText('could not save the host').waitFor()
+  await page.getByRole('alert').getByText('could not save the list').waitFor()
 })
 
 test('a damaged list says so, until the next host is saved', async () => {
@@ -285,4 +286,152 @@ test('Ctrl+Shift+L hides the hosts and goes back to the session, and then shows 
   await expect
     .poll(async () => (await calls(page, 'write')).map((call) => call[2]).join(''))
     .toBe('ls!')
+})
+
+/** Opens the menu of a saved host, and picks an action. */
+async function pick(page: Page, name: string, action: string): Promise<void> {
+  await page.getByRole('button', { name: `Actions for ${name}` }).click()
+  await page.getByRole('menuitem', { name: action }).click()
+}
+
+test('every detail of a saved host can be changed, also its kind', async () => {
+  const page = await openWithHosts()
+  await pick(page, 'alpha', 'Edit')
+  const form = page.getByRole('dialog', { name: 'Edit host' })
+  await expectFocus(page, 'Address')
+  expect(await form.getByLabel('Name').inputValue()).toBe('alpha')
+  expect(await form.getByLabel('Address').inputValue()).toBe('alpha.example.com')
+  expect(await form.getByLabel('Kind of session').inputValue()).toBe('telnet')
+
+  await form.getByLabel('Kind of session').selectOption('SSH')
+  await form.getByLabel('Address').fill('admin@gamma.example.com')
+  await form.getByLabel('Name').fill('gamma')
+  await form.getByLabel('Notes').fill('Rack 4')
+  await form.getByRole('button', { name: 'Save' }).click()
+
+  await expect
+    .poll(() => listed(page))
+    .toEqual(['gamma | SSH · admin@gamma.example.com', 'beta | Telnet · beta.example.com'])
+  expect(await calls(page, 'changeHost')).toEqual([
+    [
+      'changeHost',
+      'alpha',
+      { name: 'gamma', kind: 'ssh', address: 'admin@gamma.example.com', notes: 'Rack 4' }
+    ]
+  ])
+  await expect.poll(() => page.locator(':focus').getAttribute('aria-label')).toContain('gamma')
+})
+
+test('a serial host shows its port and line settings to change, also without the adapter', async () => {
+  const page = await openReady((fake) => {
+    fake.hosts = [
+      {
+        id: 'console',
+        name: 'Console',
+        kind: 'serial',
+        address: 'COM4',
+        notes: '',
+        line: {
+          baudRate: 115200,
+          dataBits: 8,
+          parity: 'none',
+          stopBits: 1,
+          flowControl: 'none',
+          dtr: true,
+          rts: true,
+          pasteWaitMilliseconds: 50
+        }
+      }
+    ]
+  })
+  await pick(page, 'Console', 'Edit')
+  const form = page.getByRole('dialog', { name: 'Edit host' })
+  await expectFocus(page, 'Name (optional)')
+  await form.getByLabel('Name (optional)').fill('Console 2')
+  await form.getByRole('button', { name: 'Save' }).click()
+
+  await expect.poll(() => listed(page)).toEqual(['Console 2 | Serial · COM4'])
+  const [[, , details]] = await calls(page, 'changeHost')
+  expect(details).toMatchObject({ address: 'COM4', line: { baudRate: 115200 } })
+})
+
+test('deleting a host asks first, and the keys go on in the list', async () => {
+  const page = await openWithHosts()
+  const question = page.getByRole('dialog', { name: 'Delete alpha?' })
+
+  await pick(page, 'alpha', 'Delete')
+  await question.waitFor()
+  await page.keyboard.press('Enter')
+  await expect.poll(() => question.count()).toBe(0)
+  expect(await calls(page, 'deleteHost')).toEqual([])
+  expect(await listed(page)).toHaveLength(2)
+
+  await pick(page, 'alpha', 'Delete')
+  await question.getByRole('button', { name: 'Delete' }).click()
+
+  await expect.poll(() => listed(page)).toEqual(['beta | Telnet · beta.example.com'])
+  expect(await calls(page, 'deleteHost')).toEqual([['deleteHost', 'alpha']])
+  await expect.poll(() => page.locator(':focus').getAttribute('data-row')).toBe('beta')
+  await expect.poll(() => said(page)).toContain('Deleted alpha.')
+
+  await pick(page, 'beta', 'Delete')
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
+  await panel(page).getByText('No saved hosts yet').waitFor()
+  await expect.poll(() => page.locator(':focus').innerText()).toBe('Add host')
+})
+
+test('a running session goes on as it is when its host is changed or deleted', async () => {
+  const page = await openWithHosts()
+  for (const [index, name] of ['alpha', 'beta'].entries()) {
+    await savedHost(page, name).click()
+    await expect.poll(async () => (await calls(page, 'open')).length).toBe(index + 1)
+    await change(page, connectedByTelnet)
+  }
+  const open = ['alpha, connected, not encrypted', 'beta, connected, not encrypted']
+  await expect.poll(() => tabs(page)).toEqual(open)
+
+  await pick(page, 'alpha', 'Edit')
+  await page.getByLabel('Address').fill('gamma.example.com')
+  await page.getByLabel('Name').fill('gamma')
+  await page.getByRole('button', { name: 'Save' }).click()
+  await pick(page, 'beta', 'Delete')
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
+
+  await expect.poll(() => listed(page)).toEqual(['gamma | Telnet · gamma.example.com | , open'])
+  expect(await tabs(page)).toEqual(open)
+  expect(await calls(page, 'close')).toEqual([])
+  await page.getByRole('tab', { name: 'beta' }).click()
+  await expectFocus(page, TERMINAL)
+  await page.keyboard.type('x')
+  await expect.poll(() => calls(page, 'write')).toEqual([['write', 'session-2', 'x']])
+})
+
+test('says why a change was not saved, and keeps what was typed', async () => {
+  const page = await openWithHosts()
+  await page.evaluate(() => (window.fake.hostRefusal = 1011))
+
+  await pick(page, 'alpha', 'Edit')
+  await page.getByLabel('Name').fill('gamma')
+  await page.getByRole('button', { name: 'Save' }).click()
+  await page.getByRole('dialog').getByText('could not save the list').waitFor()
+  expect(await page.getByLabel('Name').inputValue()).toBe('gamma')
+  await page.keyboard.press('Escape')
+
+  await pick(page, 'beta', 'Delete')
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
+  await page.getByRole('dialog').getByText('could not save the list').waitFor()
+  expect(await listed(page)).toHaveLength(2)
+})
+
+test('a host that has gone in the meantime cannot be changed, and the list says so too', async () => {
+  const page = await openWithHosts()
+  await pick(page, 'alpha', 'Edit')
+  await page.evaluate(() => (window.fake.hosts = window.fake.hosts.slice(1)))
+
+  await page.getByRole('button', { name: 'Save' }).click()
+
+  await page.getByRole('dialog').getByText('no longer in the list').waitFor()
+  await expect.poll(() => listed(page)).toEqual(['beta | Telnet · beta.example.com'])
+  await page.keyboard.press('Escape')
+  await expect.poll(() => page.locator(':focus').getAttribute('data-row')).toBe('beta')
 })

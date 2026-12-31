@@ -82,6 +82,8 @@ function start(): void {
   handle('session:close', (id) => sessions.close(id))
   handle('hosts:read', () => hosts.read())
   handle('hosts:add', (details) => hosts.add(details))
+  handle('hosts:change', (id, details) => hosts.change(id, details))
+  handle('hosts:delete', (id) => hosts.delete(id))
   handle('settings:read', () => settings.read())
   handle('settings:change', (changes) => settings.change(changes))
 

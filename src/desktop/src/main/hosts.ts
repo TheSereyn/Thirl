@@ -27,6 +27,21 @@ export class HostCalls {
   add(details: unknown): Promise<Result<SavedHost[]>> {
     return this.#call('hosts/add', checkDetails(details), parseHosts)
   }
+
+  /** Replaces every detail of a host. Returns every host. */
+  change(id: unknown, details: unknown): Promise<Result<SavedHost[]>> {
+    return this.#call('hosts/change', { id: checkId(id), ...checkDetails(details) }, parseHosts)
+  }
+
+  /** Returns the hosts that are left. */
+  delete(id: unknown): Promise<Result<SavedHost[]>> {
+    return this.#call('hosts/delete', { id: checkId(id) }, parseHosts)
+  }
+}
+
+/** Any short text, because the engine knows which hosts there are. */
+function checkId(value: unknown): string {
+  return checkText(value, 100)
 }
 
 function checkDetails(value: unknown): HostDetails {

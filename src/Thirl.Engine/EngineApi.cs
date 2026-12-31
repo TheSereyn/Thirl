@@ -218,8 +218,21 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings, Hos
     [JsonRpcMethod("hosts/add", UseSingleObjectParameterDeserialization = true)]
     public Task<HostListInfo> AddHostAsync(AddHostRequest request, CancellationToken cancellationToken)
     {
-        var details = DetailsOf(request);
-        return ChangeHostsAsync(list => list.Add(details), cancellationToken);
+        var details = DetailsOf(request.Name, request.Kind, request.Address, request.Line, request.Notes);
+        return ChangeHostsAsync(list => list.Add(details), cancellationToken, startAgain: true);
+    }
+
+    [JsonRpcMethod("hosts/change", UseSingleObjectParameterDeserialization = true)]
+    public Task<HostListInfo> ChangeHostAsync(ChangeHostRequest request, CancellationToken cancellationToken)
+    {
+        var details = DetailsOf(request.Name, request.Kind, request.Address, request.Line, request.Notes);
+        return ChangeHostsAsync(list => list.Change(request.Id, details), cancellationToken);
+    }
+
+    [JsonRpcMethod("hosts/delete", UseSingleObjectParameterDeserialization = true)]
+    public Task<HostListInfo> DeleteHostAsync(DeleteHostRequest request, CancellationToken cancellationToken)
+    {
+        return ChangeHostsAsync(list => list.Delete(request.Id), cancellationToken);
     }
 
     [JsonRpcMethod("settings/read")]
@@ -258,11 +271,16 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings, Hos
         return sessions.TryGet(sessionId, out var session) ? session : throw UnknownSession();
     }
 
-    private async Task<HostListInfo> ChangeHostsAsync(Func<HostList, HostList> change, CancellationToken cancellationToken)
+    private async Task<HostListInfo> ChangeHostsAsync(Func<HostList, HostList> change, CancellationToken cancellationToken, bool startAgain = false)
     {
         try
         {
-            return Messages.ToInfo(await hosts.ChangeAsync(change, cancellationToken));
+            return Messages.ToInfo(await hosts.ChangeAsync(change, cancellationToken, startAgain));
+        }
+        catch (Exception error) when (error is KeyNotFoundException or FormatException)
+        {
+            // A damaged list counts as an empty one.
+            throw Refuse(ErrorCodes.UnknownHost, "There is no such host.");
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
@@ -270,11 +288,11 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings, Hos
         }
     }
 
-    private static HostDetails DetailsOf(AddHostRequest host)
+    private static HostDetails DetailsOf(string name, SessionKind kind, string address, LineSettingsInfo? line, string notes)
     {
         try
         {
-            var problem = Messages.ToDetails(host.Name, host.Kind, host.Address, host.Line, host.Notes, out var details);
+            var problem = Messages.ToDetails(name, kind, address, line, notes, out var details);
             return details ?? throw RefuseAddress(problem);
         }
         catch (ArgumentException error)

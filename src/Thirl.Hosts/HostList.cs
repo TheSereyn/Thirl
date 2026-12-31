@@ -26,4 +26,23 @@ public sealed class HostList
     {
         return new HostList([.. Hosts, new SavedHost(Guid.NewGuid().ToString("N"), details)]);
     }
+
+    /// <exception cref="KeyNotFoundException">There is no host with this id.</exception>
+    public HostList Change(string id, HostDetails details)
+    {
+        var changed = Find(id) with { Details = details };
+        return new HostList(Hosts.Select(host => host.Id == id ? changed : host));
+    }
+
+    /// <exception cref="KeyNotFoundException">There is no host with this id.</exception>
+    public HostList Delete(string id)
+    {
+        var deleted = Find(id);
+        return new HostList(Hosts.Where(host => host != deleted));
+    }
+
+    private SavedHost Find(string id)
+    {
+        return Hosts.FirstOrDefault(host => host.Id == id) ?? throw new KeyNotFoundException("There is no such host.");
+    }
 }

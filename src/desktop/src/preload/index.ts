@@ -93,7 +93,12 @@ const api = {
     read: (): Promise<Result<StoredHosts>> => ipcRenderer.invoke('hosts:read'),
     /** Saves a host. Returns every host, with the new one. */
     add: (details: HostDetails): Promise<Result<SavedHost[]>> =>
-      ipcRenderer.invoke('hosts:add', details)
+      ipcRenderer.invoke('hosts:add', details),
+    /** Replaces every detail of a host. Returns every host. */
+    change: (id: string, details: HostDetails): Promise<Result<SavedHost[]>> =>
+      ipcRenderer.invoke('hosts:change', id, details),
+    /** Returns the hosts that are left. */
+    delete: (id: string): Promise<Result<SavedHost[]>> => ipcRenderer.invoke('hosts:delete', id)
   },
   settings: {
     read: (): Promise<Result<StoredSettings>> => ipcRenderer.invoke('settings:read'),

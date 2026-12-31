@@ -91,7 +91,7 @@ The keys of the hosts you trust are in `known_hosts`, in OpenSSH's format, in `~
 
 Its settings, such as the colours, font and line spacing of the terminal, are in `settings.json` in the same folder. If that file is damaged, Thirl says so and starts with the defaults. The next setting you change starts a new file, and a copy of the damaged one stays beside it as `settings.json.damaged` (then `.damaged-2`, and so on).
 
-The hosts you save are in `hosts.json` in the same folder, as plain text that only you can read. It has no place for passwords, so keep them out of the notes too. If any part of the file is damaged, Thirl says so and shows an empty list. The next change to the list then starts a new file, and a copy of the damaged one stays beside it, as for the settings.
+The hosts you save are in `hosts.json` in the same folder, as plain text that only you can read. It has no place for passwords, so keep them out of the notes too. If any part of the file is damaged, Thirl says so and shows an empty list. The next host you add then starts a new file, and a copy of the damaged one stays beside it, as for the settings.
 
 ## Architecture
 

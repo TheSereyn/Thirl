@@ -5,7 +5,6 @@ import {
   type HostDetails,
   type SavedHost
 } from '../../../shared/hosts'
-import { errorCodes, type Result } from '../../../shared/result'
 import { sessionKinds } from '../../../shared/session'
 import { CloseDialog } from '../controls/closeDialog'
 import { Dialog } from '../controls/Dialog'
@@ -16,71 +15,53 @@ import { SerialPortField } from '../session/SerialPortField'
 import { useDestination } from '../session/useDestination'
 import { kindNames } from '../session/words'
 import styles from './HostDialog.module.css'
-import { saveProblemOf, type SaveProblem } from './words'
+import type { Change } from './useHosts'
+import { useSave } from './useSave'
 
 const placeholders = { ssh: 'user@host or user@host:port', telnet: 'host or host:port' }
 
 interface HostDialogProps {
+  /** The one to change. Without it, the form is for a new one. */
+  host?: SavedHost
   /** Whether the engine can look for serial ports. */
   ready: boolean
-  onSave: (details: HostDetails) => Promise<Result<SavedHost[]>>
+  onSave: (details: HostDetails) => Change
   /** What the window has to say. It cannot do so behind the dialog. */
   children: React.ReactNode
   onClose: () => void
 }
 
 /** The form for a saved host. */
-export function HostDialog({
-  ready,
-  onSave,
-  children,
-  onClose
-}: HostDialogProps): React.JSX.Element {
+export function HostDialog(props: HostDialogProps): React.JSX.Element {
+  const { host, ready, onSave, children, onClose } = props
   return (
-    <Dialog title="Add host" startAt="[data-start]" onClose={onClose}>
+    <Dialog title={host ? 'Edit host' : 'Add host'} startAt="[data-start]" onClose={onClose}>
       {children}
-      <HostForm ready={ready} onSave={onSave} />
+      <HostForm host={host} ready={ready} onSave={onSave} />
     </Dialog>
   )
 }
 
-interface HostFormProps {
-  ready: boolean
-  onSave: HostDialogProps['onSave']
-}
-
-function HostForm({ ready, onSave }: HostFormProps): React.JSX.Element {
+function HostForm({
+  host,
+  ready,
+  onSave
+}: Pick<HostDialogProps, 'host' | 'ready' | 'onSave'>): React.JSX.Element {
   const close = useContext(CloseDialog)
-  const [name, setName] = useState('')
-  const [notes, setNotes] = useState('')
-  const input = useDestination({ kind: 'ssh', address: '' })
+  const [name, setName] = useState(host?.name ?? '')
+  const [notes, setNotes] = useState(host?.notes ?? '')
+  const input = useDestination(host ?? { kind: 'ssh', address: '' })
   const { kind, address, port, line, destination } = input
-  const [problem, setProblem] = useState<SaveProblem>()
-  const [isSaving, setSaving] = useState(false)
+  const { problem, isSaving, save } = useSave()
   const id = useId()
   const problemId = problem?.isAboutAddress ? `${id}-problem` : undefined
-
-  const save = async (): Promise<void> => {
-    setSaving(true)
-    setProblem(undefined)
-    try {
-      const result = await onSave({ ...destination, name, notes })
-      if (result.ok) close()
-      else setProblem(saveProblemOf(result.code))
-    } catch (error) {
-      console.error('The host could not be saved:', error)
-      setProblem(saveProblemOf(errorCodes.engineUnavailable))
-    } finally {
-      setSaving(false)
-    }
-  }
 
   return (
     <form
       className={`stack ${styles.form}`}
       onSubmit={(event) => {
         event.preventDefault()
-        if (!isSaving) void save()
+        if (!isSaving) save(() => onSave({ ...destination, name, notes }))
       }}
     >
       <SelectField
@@ -97,6 +78,7 @@ function HostForm({ ready, onSave }: HostFormProps): React.JSX.Element {
       <label className={styles.field}>
         Name (optional)
         <input
+          data-start={kind === 'serial' || undefined}
           value={name}
           maxLength={longestHostName}
           autoComplete="off"

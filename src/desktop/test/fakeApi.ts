@@ -119,8 +119,14 @@ export function installFakeApi(): void {
     return { ok: true, value: undefined }
   }
 
-  const changeHosts = (change: (hosts: SavedHost[]) => SavedHost[]): Result<SavedHost[]> => {
+  const changeHosts = (
+    change: (hosts: SavedHost[]) => SavedHost[],
+    id?: string
+  ): Result<SavedHost[]> => {
     if (fake.hostRefusal !== undefined) return { ok: false, code: fake.hostRefusal }
+    if (id !== undefined && !fake.hosts.some((host) => host.id === id)) {
+      return { ok: false, code: 1012 }
+    }
     fake.hosts = change(fake.hosts)
     return { ok: true, value: fake.hosts }
   }
@@ -191,6 +197,17 @@ export function installFakeApi(): void {
       add: async (details) => {
         fake.calls.push(['addHost', details])
         return changeHosts((hosts) => [...hosts, { ...details, id: `host-${++added}` }])
+      },
+      change: async (id, details) => {
+        fake.calls.push(['changeHost', id, details])
+        return changeHosts(
+          (hosts) => hosts.map((host) => (host.id === id ? { ...details, id } : host)),
+          id
+        )
+      },
+      delete: async (id) => {
+        fake.calls.push(['deleteHost', id])
+        return changeHosts((hosts) => hosts.filter((host) => host.id !== id), id)
       }
     },
     settings: {

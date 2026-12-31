@@ -13,5 +13,6 @@ export const errorCodes = {
   settingsUnavailable: 1008,
   unexpectedUsername: 1009,
   invalidSerialPort: 1010,
-  hostsUnavailable: 1011
+  hostsUnavailable: 1011,
+  unknownHost: 1012
 }

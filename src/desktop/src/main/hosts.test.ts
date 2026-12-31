@@ -60,6 +60,28 @@ test('sends the details of a new host, and nothing else', async () => {
   expect(sent).toEqual([['hosts/add', ssh]])
 })
 
+test('sends which host to change or to delete', async () => {
+  const { hosts, sent } = hostsThatAnswer(() => ({ hosts: [] }))
+
+  expect(await hosts.change('a', { ...serial, id: 'b' })).toEqual({ ok: true, value: [] })
+  expect(await hosts.delete('a')).toEqual({ ok: true, value: [] })
+  expect(sent).toEqual([
+    ['hosts/change', { id: 'a', ...serial }],
+    ['hosts/delete', { id: 'a' }]
+  ])
+})
+
+test('refuses a change or a deletion that names no host, and sends nothing', () => {
+  const { hosts, sent } = hostsThatAnswer(() => null)
+
+  for (const id of [undefined, 1, 'a'.repeat(101)]) {
+    expect(() => hosts.change(id, ssh)).toThrow('Invalid value from the page')
+    expect(() => hosts.delete(id)).toThrow('Invalid value from the page')
+  }
+  expect(() => hosts.change('a', undefined)).toThrow('Invalid value from the page')
+  expect(sent).toEqual([])
+})
+
 test('gives the page the code when a host is refused', async () => {
   const { hosts } = hostsThatAnswer(() => {
     throw new ResponseError(1004, 'The address is not valid.')

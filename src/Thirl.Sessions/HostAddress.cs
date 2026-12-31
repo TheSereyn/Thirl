@@ -23,6 +23,9 @@ public enum AddressProblem
 
     /// <summary>It cannot be the name of a serial port.</summary>
     InvalidSerialPort,
+
+    /// <summary>The username has a colon, so a password can follow it. Only a host that is saved may not have one.</summary>
+    PasswordInAddress,
 }
 
 /// <summary>Where to connect, and as whom.</summary>

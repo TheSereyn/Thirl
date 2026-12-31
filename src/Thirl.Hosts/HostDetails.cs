@@ -60,7 +60,7 @@ public sealed record HostDetails
 
         var problem = kind switch
         {
-            HostKind.Ssh => HostAddress.Parse(address, out _),
+            HostKind.Ssh => ParseSsh(address),
             HostKind.Telnet => TelnetAddress.Parse(address, out _),
             HostKind.Serial => SerialAddress.Parse(address, line!, out _), // Checked above.
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown kind."),
@@ -72,6 +72,12 @@ public sealed record HostDetails
 
         details = problem is null ? new HostDetails(name, kind, address.Trim(), line, notes, folderId) : null;
         return problem;
+    }
+
+    private static AddressProblem? ParseSsh(string address)
+    {
+        var problem = HostAddress.Parse(address, out var parsed);
+        return parsed?.Username.Contains(':', StringComparison.Ordinal) == true ? AddressProblem.PasswordInAddress : problem;
     }
 }
 

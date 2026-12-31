@@ -1,4 +1,5 @@
 using System.Text.Json;
+using StreamJsonRpc;
 using Thirl.Contracts;
 using TUnit.Assertions.Enums;
 
@@ -75,6 +76,42 @@ public sealed class HostListTests : IDisposable
 
         await Assert.That(await engine.RefusalAsync("hosts/add", new { name = "", kind, address, notes = "" }, cancellationToken)).IsEqualTo(code);
         await Assert.That(File.Exists(HostsFile)).IsFalse();
+    }
+
+    [Test]
+    [Arguments("admin:hunter2@switch-1")]
+    [Arguments(":hunter2@switch-1:2222")]
+    [Arguments("admin@example.com:hunter2@switch-1")]
+    [Arguments("admin:hunter2@more@[2001:db8::7]:2222")]
+    public async Task AddAndChange_OfAnAddressThatCanHoldAPassword_AreRefusedWithoutRepeatingIt(string address, CancellationToken cancellationToken)
+    {
+        await AddAsync("admin@switch-1", cancellationToken);
+        var before = await File.ReadAllTextAsync(HostsFile, cancellationToken);
+        await using var engine = new EngineClient(_dataFolder);
+        var id = (await engine.CallAsync("hosts/read", null, cancellationToken)).GetProperty("hosts")[0].GetProperty("id").GetString();
+
+        foreach (var (method, request) in new (string, object)[]
+        {
+            ("hosts/add", new { name = "", kind = "ssh", address, notes = "" }),
+            ("hosts/change", new { id, name = "", kind = "ssh", address, notes = "" }),
+        })
+        {
+            var error = await Assert.That(() => engine.CallAsync(method, request, cancellationToken)).Throws<RemoteRpcException>();
+            await Assert.That((int?)error?.ErrorCode).IsEqualTo(ErrorCodes.PasswordInAddress);
+            await Assert.That($"{error} {error?.ErrorData}").DoesNotContain("hunter2");
+        }
+
+        await Assert.That(await File.ReadAllTextAsync(HostsFile, cancellationToken)).IsEqualTo(before);
+    }
+
+    [Test]
+    [Arguments("admin@[2001:db8::7]:2222")]
+    [Arguments("admin@example.com@switch-1:2222")]
+    public async Task Add_OfAnAddressWithAColonAfterTheUsername_IsAllowed(string address, CancellationToken cancellationToken)
+    {
+        await AddAsync(address, cancellationToken);
+
+        await Assert.That((await ReadAsync(cancellationToken)).GetProperty("hosts")[0].GetProperty("address").GetString()).IsEqualTo(address);
     }
 
     [Test]

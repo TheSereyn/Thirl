@@ -12,6 +12,7 @@ import {
   openReady,
   print,
   rows,
+  screen,
   TERMINAL
 } from '../../../../test/session'
 import type { SessionStatus } from '../../../shared/session'
@@ -339,9 +340,7 @@ test('Ctrl+F6 leaves the terminal, and Tab stays with the host', async () => {
     'Add host',
     'deploy@web-01\nconnected',
     'End session',
-    'Search',
-    'Split right',
-    'Split below'
+    'Search'
   ]
   for (const name of names) {
     await page.keyboard.press('Tab')
@@ -519,37 +518,6 @@ test('a terminal draws with WebGL only while it shows', async () => {
   expect(await page.locator('.xterm-rows').filter({ visible: true }).count()).toBe(0)
 }, 20_000)
 
-test('of many panes that show, some are drawn with WebGL and the others all the same', async () => {
-  const page = await openWithWebgl()
-  await page.setViewportSize({ width: 1600, height: 1200 })
-  // Chromium takes the oldest context away beyond 16, also from a terminal that shows.
-  const panes = page.getByRole('group', { name: /connected$/ })
-  for (let count = 1; count < 18; count++) {
-    // Halves every pane before it halves one of them again, so that each keeps some space.
-    const level = Math.floor(Math.log2(count))
-    const name = level % 2 ? 'Split below' : 'Split right'
-    await panes
-      .nth(count - 2 ** level)
-      .getByRole('button', { name })
-      .click()
-    await expectFocus(page, 'Address')
-    await page.keyboard.press('Enter')
-    await change(page, connected, `session-${count + 1}`)
-    await expectFocus(page, TERMINAL)
-  }
-
-  await expect.poll(async () => (await webglUse(page)).held).toBe(12)
-  // Those without a context have rows of text on the page.
-  const withElements = page.locator('.xterm-rows').filter({ visible: true })
-  await expect.poll(() => withElements.count()).toBe(6)
-  await print(page, 'last', 'session-18')
-  await withElements.getByText('last').waitFor()
-
-  // They all give it back, and the new tab takes one for itself.
-  await page.keyboard.press('Control+Shift+T')
-  await expect.poll(async () => (await webglUse(page)).held).toBe(1)
-}, 40_000)
-
 test.each([1100, 760, 700, 640, 560, 480])(
   'leaves the terminal most of a window that is %i wide',
   async (width) => {
@@ -565,3 +533,67 @@ test.each([1100, 760, 700, 640, 560, 480])(
     }
   }
 )
+
+/** Prints numbered lines that are wider than a narrow window, and waits for the last one. */
+async function printRows(page: Page, count: number): Promise<void> {
+  await page.evaluate((count) => {
+    let output = ''
+    for (let number = 1; number <= count; number++) {
+      output += `${`row ${number} `.padEnd(100, 'x')}\r\n`
+    }
+    window.fake.print(output)
+  }, count)
+  await expect.poll(() => screen(page)).toContain(`row ${count} `)
+}
+
+test('a full terminal keeps its oldest line when the window gets narrow, and when it is wide again', async () => {
+  const page = await openConnected()
+  await printRows(page, 9_000)
+  const toTop = async (): Promise<void> => {
+    await page.locator('.xterm').hover()
+    const slider = await page.locator('.scrollbar.vertical .slider').boundingBox()
+    await page.mouse.move(slider!.x + 2, slider!.y + slider!.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(slider!.x + 2, 0)
+    await page.mouse.up()
+  }
+  const { width, height } = page.viewportSize()!
+
+  await page.setViewportSize({ width: 700, height })
+  await expect.poll(() => rows(page).then((all) => all[0]!.length)).toBeLessThan(100)
+  await toTop()
+  await expect.poll(() => screen(page)).toMatch(/^row 1 x/)
+
+  await page.setViewportSize({ width, height })
+  await toTop()
+  await expect.poll(() => screen(page)).toMatch(/^row 1 x+\s+row 2 /)
+})
+
+test('after a new size, the wheel goes on from the lines that show', async () => {
+  const page = await openConnected()
+  await printRows(page, 1_000)
+  // From the first turn on, xterm.js remembers where it is.
+  await page.locator('.xterm').hover()
+  await page.mouse.wheel(0, -100)
+  await expect.poll(() => screen(page)).not.toContain('row 1000 ')
+  await page.mouse.wheel(0, 100)
+  await expect.poll(() => screen(page)).toContain('row 1000 ')
+  await page.setViewportSize({ width: 700, height: page.viewportSize()!.height })
+  await expect.poll(() => rows(page).then((all) => all[0]!.length)).toBeLessThan(100)
+  const firstRow = async (): Promise<number> => Number(/row (\d+) /.exec(await screen(page))?.[1])
+  const before = await firstRow()
+
+  await page.locator('.xterm').hover()
+  await page.mouse.wheel(0, -100)
+
+  await expect.poll(firstRow).toBeLessThan(before)
+  expect(await firstRow()).toBeGreaterThan(before - 20)
+})
+
+test('Ctrl+Shift with an arrow is for the host', async () => {
+  const page = await openConnected()
+
+  await page.keyboard.press('Control+Shift+ArrowLeft')
+
+  await expect.poll(() => calls(page, 'write')).toEqual([['write', 'session-1', '\x1b[1;6D']])
+})

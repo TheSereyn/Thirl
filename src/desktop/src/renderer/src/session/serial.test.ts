@@ -312,25 +312,6 @@ test('an adapter that is unplugged offers Reconnect with the same settings', asy
   expect(second?.[4]).toEqual({ ...usual, baudRate: 115200 })
 })
 
-test('a new pane offers the same port with the same settings', async () => {
-  const page = await chooseSerial('COM3', 'COM4')
-  await choice(page, 'Port').selectOption('COM4')
-  await page.getByText('9600 8N1').click()
-  await page.getByLabel('Stop bits').selectOption('2')
-  await connect(page)
-  await change(page, { state: 'connected', protection: { kind: 'localSerial' }, canBreak: true })
-  await expectFocus(page, TERMINAL)
-
-  await page.keyboard.press('Control+Shift+D')
-  await expect.poll(() => hasFocus(choice(page, 'Port'))).toBe(true)
-  await pressConnect(page)
-
-  await expect.poll(() => opened(page)).toHaveLength(2)
-  const [first, second] = await opened(page)
-  expect(second?.[1]).toBe('COM4')
-  expect(second?.[4]).toEqual(first?.[4])
-})
-
 const dialout: PortGroup = { name: 'dialout', isOnlyInSystemFile: false, hasUser: false }
 const add = 'sudo usermod -aG dialout $USER'
 const addGroup = "grep '^dialout:' /usr/lib/group | sudo tee -a /etc/group"

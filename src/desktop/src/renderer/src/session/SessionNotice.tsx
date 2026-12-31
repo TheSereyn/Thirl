@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from 'react'
-import { usePaneFocus } from '../pane/paneFocus'
+import { useTabFocus } from '../tab/tabFocus'
 import styles from './SessionNotice.module.css'
 
 interface SessionNoticeProps {
@@ -27,7 +27,7 @@ export function SessionNotice(props: SessionNoticeProps): React.JSX.Element {
   const [tookFocus] = useState(takesFocus)
   // Coming here later is no reason to interrupt. The text then describes the notice, which gets the focus.
   const [interrupts] = useState(urgent)
-  usePaneFocus(notice, undefined, tookFocus)
+  useTabFocus(notice, undefined, tookFocus)
 
   return (
     <form

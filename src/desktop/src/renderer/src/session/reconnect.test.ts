@@ -169,7 +169,7 @@ test('keys meant for the shell do not answer a question of the host after a drop
   expect(await calls(page, 'answerQuestions')).toEqual([])
 })
 
-test('a prompt after a drop leaves the focus in the pane that the user works in', async () => {
+test('a prompt after a drop leaves the focus in the tab that the user works in', async () => {
   const page = await openConnected()
   await openAnother(page, 'deploy@web-02')
   await drop(page, 'session-1')

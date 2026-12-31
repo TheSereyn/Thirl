@@ -3,7 +3,7 @@ import { ProgressMark } from '../session/ProgressMark'
 import { isNotEncrypted, progressOf } from '../session/sessionView'
 import { describeTab, nameOf } from '../session/words'
 import styles from './TabStrip.module.css'
-import { currentPane, nameId, type TabState, type WorkspaceAction } from './workspace'
+import { nameId, type TabState, type WorkspaceAction } from './workspace'
 
 interface TabStripProps {
   tabs: TabState[]
@@ -31,7 +31,7 @@ export function TabStrip({ tabs, current, dispatch }: TabStripProps): React.JSX.
   }, [current])
 
   const onKeyDown = (event: React.KeyboardEvent, tab: string): void => {
-    if (event.key === 'Delete') return dispatch({ type: 'closeTab', tab })
+    if (event.key === 'Delete') return dispatch({ type: 'close', tab })
     const names = [...(strip.current?.querySelectorAll<HTMLElement>('[role=tab]') ?? [])]
     const index = tabs.findIndex(({ id }) => id === tab)
     const next = {
@@ -47,11 +47,9 @@ export function TabStrip({ tabs, current, dispatch }: TabStripProps): React.JSX.
 
   return (
     <div ref={strip} className={styles.strip} role="tablist" aria-label="Sessions">
-      {tabs.map((tab) => {
-        const { id, panes } = tab
-        const { view } = currentPane(tab)
+      {tabs.map(({ id, view }) => {
         const name = nameOf(view)
-        const label = describeTab(view, panes.length)
+        const label = describeTab(view)
         return (
           <div key={id} className={styles.tab} role="presentation" data-current={id === current}>
             <button
@@ -64,7 +62,7 @@ export function TabStrip({ tabs, current, dispatch }: TabStripProps): React.JSX.
               tabIndex={id === current ? 0 : -1}
               aria-label={label}
               title={label}
-              // A click goes to the pane, so it must not take the focus from there first.
+              // A click goes to the session, so it must not take the focus from there first.
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => dispatch({ type: 'select', tab: id })}
               onKeyDown={(event) => onKeyDown(event, id)}
@@ -72,7 +70,6 @@ export function TabStrip({ tabs, current, dispatch }: TabStripProps): React.JSX.
               <ProgressMark progress={progressOf(view)} />
               <span className={styles.address}>{name}</span>
               {isNotEncrypted(view) && <span className={styles.notEncrypted}>Not encrypted</span>}
-              {panes.length > 1 && <span className={styles.count}>{panes.length}</span>}
             </button>
             {/* For the mouse. From the keyboard it is Delete here. */}
             <button
@@ -81,7 +78,7 @@ export function TabStrip({ tabs, current, dispatch }: TabStripProps): React.JSX.
               tabIndex={-1}
               title={`Close ${name}`}
               onMouseDown={(event) => event.preventDefault()}
-              onClick={() => dispatch({ type: 'closeTab', tab: id })}
+              onClick={() => dispatch({ type: 'close', tab: id })}
             >
               ×
             </button>

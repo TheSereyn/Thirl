@@ -1,7 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import type { SavedHost } from '../../../shared/hosts'
 import { Menu, type Corner } from '../controls/Menu'
-import { progressByHost, type PaneState, type WorkspaceAction } from '../workspace/workspace'
+import { progressByHost, type TabState, type WorkspaceAction } from '../workspace/workspace'
 import styles from './HostPanel.module.css'
 import { HostRow } from './HostRow'
 import { SessionRow } from './SessionRow'
@@ -18,9 +18,9 @@ const problems: Record<HostsProblem, string> = {
 
 interface HostPanelProps {
   state: HostsState
-  /** Those that have a tab, in its order. */
-  sessions: PaneState[]
-  /** The id of the pane that the user works in. */
+  /** The tabs that have or had one. */
+  sessions: TabState[]
+  /** The id of the tab that shows. */
   current: string
   /** Whether the engine is ready to connect. */
   ready: boolean

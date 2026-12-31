@@ -1,22 +1,13 @@
-/* Placed by its edges and not in a grid, because panes that are split again do not share rows or columns. */
-.pane {
-    position: absolute;
-    inset: var(--inset);
+.panel {
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    container: pane / inline-size;
+    container: tab / inline-size;
 }
 
-/* Which of several panes gets the keys. The line is there or not, so it does not depend on its colour. Every
-   pane has the room for it, so that no terminal changes its size when the user moves. */
-.pane[data-split='true'] {
-    padding: var(--focus-width);
-}
-
-.pane[data-current='true'] {
-    outline: var(--focus-width) solid var(--color-primary);
-    outline-offset: calc(-1 * var(--focus-width));
+/* Not drawn at all, so that a tab in the background costs little. */
+.panel[hidden] {
+    display: none;
 }
 
 .bar {
@@ -38,8 +29,8 @@
     overflow-wrap: anywhere;
 }
 
-/* Beside another pane there is less room, so the state breaks into two lines before the bar does. */
-@container pane (inline-size < 48rem) {
+/* In a narrow window the state breaks into two lines before the bar does. */
+@container tab (inline-size < 48rem) {
     .state {
         flex-basis: min(100%, 14ch);
         line-height: var(--line-height-tight);

@@ -16,8 +16,8 @@
     font-family: var(--font-family-mono);
 }
 
-/* In a narrow pane only a screen reader gets the name, and the mouse finds it in the title. */
-@container pane (inline-size < 48rem) {
+/* In a narrow tab only a screen reader gets the name, and the mouse finds it in the title. */
+@container tab (inline-size < 48rem) {
     .name {
         position: absolute;
         inline-size: 1px;

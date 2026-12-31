@@ -1,31 +1,23 @@
 import { WebglAddon } from '@xterm/addon-webgl'
 import type { Terminal } from '@xterm/xterm'
 
-/**
- * Beyond 16 contexts, Chromium drops the oldest one of the page, also when its terminal still shows. This
- * leaves some for terminals that are just being hidden.
- */
-const maxContexts = 12
-let contextsInUse = 0
 let isFast: boolean | undefined
 
 /**
- * Draws a terminal with WebGL, which is much faster with a graphics card. Without one, or when no context
- * is free, xterm.js goes on drawing with ordinary elements. Returns a function that goes back to those and
- * gives the context back.
+ * Draws a terminal with WebGL, which is much faster with a graphics card. Without one, or when the page can have no
+ * more contexts, xterm.js goes on drawing with ordinary elements. Returns a function that goes back to those and gives
+ * the context back.
  */
 export function drawWithWebgl(terminal: Terminal): () => void {
   isFast ??= hasFastWebgl()
-  if (!isFast || contextsInUse >= maxContexts) return () => {}
+  if (!isFast) return () => {}
 
   const webgl = new WebglAddon()
   let context: WebGL2RenderingContext | undefined
   let isDrawing = true
-  contextsInUse++
   const stop = (): void => {
     if (!isDrawing) return
     isDrawing = false
-    contextsInUse--
     webgl.dispose()
     // The add-on leaves it to the garbage collector, which can take long.
     if (context) release(context)

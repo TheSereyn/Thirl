@@ -39,12 +39,9 @@ _Avoid_: Known host, except for OpenSSH's `known_hosts` format
 One live link to a host or serial port. It can start from a saved host or a quick connect, and one saved host can have several sessions.
 _Avoid_: Connection, terminal, shell
 
-**Pane**:
-The part of a tab that shows one session.
-_Avoid_: Split, window
-
 **Tab**:
-One or more panes shown together, or the editor of one saved host.
+A place in the window for one session. One tab shows at a time.
+_Avoid_: Pane, split, window
 
 ### Broadcast
 

@@ -9,6 +9,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Thirl.Engine" />
+    <InternalsVisibleTo Include="Thirl.Engine.Tests" />
     <InternalsVisibleTo Include="Thirl.Vault.Tests" />
   </ItemGroup>
 

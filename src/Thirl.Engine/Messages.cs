@@ -2,6 +2,7 @@ using System.Text.Json;
 using Thirl.Contracts;
 using Thirl.Hosts;
 using Thirl.Sessions;
+using Thirl.Vault;
 
 namespace Thirl.Engine;
 
@@ -15,11 +16,13 @@ internal static class Messages
             SessionStatus.Connecting => new(sessionId, SessionPhase.Connecting),
             SessionStatus.AwaitingHostKey(var key) => new(sessionId, SessionPhase.AwaitingHostKey, HostKey: ToInfo(key)),
             SessionStatus.HostKeyChanged(var key, var trusted) => new(sessionId, SessionPhase.HostKeyChanged, HostKey: ToInfo(key), TrustedKeys: [.. trusted.Select(ToInfo)]),
-            SessionStatus.AwaitingPassword(var again) => new(sessionId, SessionPhase.AwaitingPassword, Again: again),
-            SessionStatus.AwaitingAnswers(var asked) => new(
+            SessionStatus.AwaitingUnlock => new(sessionId, SessionPhase.AwaitingUnlock),
+            SessionStatus.AwaitingPassword(var again, var saved) => new(sessionId, SessionPhase.AwaitingPassword, Again: again, SavedPassword: ToCode(saved)),
+            SessionStatus.AwaitingAnswers(var asked, var saved) => new(
                 sessionId,
                 SessionPhase.AwaitingAnswers,
                 Again: asked.Again,
+                SavedPassword: ToCode(saved),
                 Instruction: asked.Instruction,
                 Questions: [.. asked.Questions.Select(question => new HostQuestionInfo(question.Text, question.IsVisible))]),
             SessionStatus.Connected(var protection, var canBreak, var lines) => new(
@@ -108,7 +111,7 @@ internal static class Messages
 
     /// <returns>What is wrong with the address, or null when nothing is.</returns>
     /// <exception cref="ArgumentException">Something else is wrong.</exception>
-    public static AddressProblem? ToDetails(string name, SessionKind kind, string address, LineSettingsInfo? line, string notes, string? folderId, out HostDetails? details)
+    public static AddressProblem? ToDetails(string name, SessionKind kind, string address, LineSettingsInfo? line, string notes, string? folderId, string? passwordId, out HostDetails? details)
     {
         var hostKind = kind switch
         {
@@ -117,7 +120,7 @@ internal static class Messages
             SessionKind.Serial => HostKind.Serial,
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown kind."),
         };
-        return HostDetails.Create(name, hostKind, address, line is null ? null : ToSettings(line), notes, folderId, out details);
+        return HostDetails.Create(name, hostKind, address, line is null ? null : ToSettings(line), notes, folderId, passwordId, out details);
     }
 
     public static HostListInfo ToInfo(HostList list)
@@ -147,7 +150,7 @@ internal static class Messages
             HostKind.Serial => SessionKind.Serial,
             _ => throw new ArgumentOutOfRangeException(nameof(host), details.Kind, "Unknown kind."),
         };
-        return new SavedHostInfo(host.Id, details.Name, kind, details.Address, details.Notes, details.Line is null ? null : ToInfo(details.Line), details.FolderId);
+        return new SavedHostInfo(host.Id, details.Name, kind, details.Address, details.Notes, details.Line is null ? null : ToInfo(details.Line), details.FolderId, details.PasswordId);
     }
 
     private static LineSettingsInfo ToInfo(LineSettings line)
@@ -167,6 +170,45 @@ internal static class Messages
             _ => throw new ArgumentOutOfRangeException(nameof(line), line.FlowControl, "Unknown flow control."),
         };
         return new LineSettingsInfo(line.BaudRate, line.DataBits, parity, line.StopBits, flowControl, line.Dtr, line.Rts, (int)line.PasteWait.TotalMilliseconds);
+    }
+
+    public static VaultPhase ToPhase(VaultState state)
+    {
+        return state switch
+        {
+            VaultState.None => VaultPhase.None,
+            VaultState.Closed => VaultPhase.Closed,
+            VaultState.Open => VaultPhase.Open,
+            VaultState.Damaged => VaultPhase.Damaged,
+            VaultState.Newer => VaultPhase.Newer,
+            VaultState.Unavailable => VaultPhase.Unavailable,
+            _ => throw new ArgumentOutOfRangeException(nameof(state), state, "Unknown state."),
+        };
+    }
+
+    public static int ToCode(VaultProblem problem)
+    {
+        return problem switch
+        {
+            VaultProblem.Closed => ErrorCodes.VaultClosed,
+            VaultProblem.Missing => ErrorCodes.VaultMissing,
+            VaultProblem.AlreadyThere => ErrorCodes.VaultAlreadyThere,
+            VaultProblem.Damaged => ErrorCodes.VaultDamaged,
+            VaultProblem.Newer => ErrorCodes.VaultNewer,
+            VaultProblem.Unavailable => ErrorCodes.VaultUnavailable,
+            VaultProblem.WrongMasterPassword => ErrorCodes.WrongMasterPassword,
+            VaultProblem.MasterPasswordTooShort => ErrorCodes.MasterPasswordTooShort,
+            VaultProblem.Unprotected => ErrorCodes.VaultUnprotected,
+            VaultProblem.NotEnoughMemory => ErrorCodes.NotEnoughMemory,
+            VaultProblem.Busy => ErrorCodes.VaultBusy,
+            VaultProblem.Full => ErrorCodes.VaultFull,
+            _ => throw new ArgumentOutOfRangeException(nameof(problem), problem, "Unknown problem."),
+        };
+    }
+
+    private static string? ToCode(SavedPasswordProblem? problem)
+    {
+        return problem is null ? null : JsonNamingPolicy.CamelCase.ConvertName($"{problem}");
     }
 
     private static string ToCode(EndReason reason)

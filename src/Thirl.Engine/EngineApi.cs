@@ -3,14 +3,20 @@ using Thirl.Contracts;
 using Thirl.Hosts;
 using Thirl.Serial;
 using Thirl.Sessions;
+using Thirl.Vault;
 
 namespace Thirl.Engine;
 
 /// <summary>The calls that the engine answers. It checks each one, although the main process has done so too.</summary>
-internal sealed class EngineApi(SessionList sessions, SettingsFile settings, HostListFile hosts)
+internal sealed class EngineApi(SessionList sessions, SettingsFile settings, HostListFile hosts, PasswordVault vault)
 {
     private const int MaxWrite = 1024 * 1024;
     private const int MaxAnswer = 4096;
+
+    /// <summary>In UTF-16, as the vault counts it.</summary>
+    private const int MaxMasterPassword = 1024;
+
+    private readonly HostPasswords _hostPasswords = new(hosts, vault);
 
     [JsonRpcMethod("engine/hello", UseSingleObjectParameterDeserialization = true)]
     public static HelloResponse Hello(HelloRequest request)
@@ -34,7 +40,7 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings, Hos
         {
             case SessionKind.Ssh:
                 problem = HostAddress.Parse(request.Address, out var host);
-                session = host is null ? null : sessions.Open(host, size);
+                session = host is null ? null : sessions.Open(host, size, request.PasswordId);
                 break;
             case SessionKind.Telnet:
                 problem = TelnetAddress.Parse(request.Address, out var telnetHost);
@@ -68,6 +74,12 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings, Hos
         }
 
         InState(() => Find(request.SessionId).AnswerPassword(request.Password));
+    }
+
+    [JsonRpcMethod("session/skipSavedPassword", UseSingleObjectParameterDeserialization = true)]
+    public void SkipSavedPassword(SkipSavedPasswordRequest request)
+    {
+        InState(() => Find(request.SessionId).SkipSavedPassword());
     }
 
     [JsonRpcMethod("session/answerQuestions", UseSingleObjectParameterDeserialization = true)]
@@ -220,15 +232,17 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings, Hos
     [JsonRpcMethod("hosts/add", UseSingleObjectParameterDeserialization = true)]
     public Task<HostListInfo> AddHostAsync(AddHostRequest request, CancellationToken cancellationToken)
     {
-        var details = DetailsOf(request.Name, request.Kind, request.Address, request.Line, request.Notes, request.FolderId);
-        return ChangeHostsAsync(list => list.Add(details), cancellationToken, startAgain: true);
+        var details = DetailsOf(request.Name, request.Kind, request.Address, request.Line, request.Notes, request.FolderId, passwordId: null);
+        CheckNewPassword(request.NewPassword);
+        return SaveHostsAsync(() => _hostPasswords.AddAsync(details, request.NewPassword, cancellationToken));
     }
 
     [JsonRpcMethod("hosts/change", UseSingleObjectParameterDeserialization = true)]
     public Task<HostListInfo> ChangeHostAsync(ChangeHostRequest request, CancellationToken cancellationToken)
     {
-        var details = DetailsOf(request.Name, request.Kind, request.Address, request.Line, request.Notes, request.FolderId);
-        return ChangeHostsAsync(list => list.Change(request.Id, details), cancellationToken);
+        var details = DetailsOf(request.Name, request.Kind, request.Address, request.Line, request.Notes, request.FolderId, request.PasswordId);
+        CheckNewPassword(request.NewPassword);
+        return SaveHostsAsync(() => _hostPasswords.ChangeAsync(request.Id, details, request.NewPassword, cancellationToken));
     }
 
     [JsonRpcMethod("hosts/delete", UseSingleObjectParameterDeserialization = true)]
@@ -259,6 +273,26 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings, Hos
     public Task<HostListInfo> DeleteFolderAsync(DeleteFolderRequest request, CancellationToken cancellationToken)
     {
         return ChangeHostsAsync(list => Accept(list.DeleteFolder(request.Id, request.Hosts, request.Folders, out var changed), changed), cancellationToken);
+    }
+
+    [JsonRpcMethod("vault/read")]
+    public async Task<ReadVaultResponse> ReadVaultAsync(CancellationToken cancellationToken)
+    {
+        return new ReadVaultResponse(Messages.ToPhase(await vault.ReadStateAsync(cancellationToken)));
+    }
+
+    [JsonRpcMethod("vault/create", UseSingleObjectParameterDeserialization = true)]
+    public Task CreateVaultAsync(CreateVaultRequest request, CancellationToken cancellationToken)
+    {
+        CheckMasterPassword(request.MasterPassword);
+        return UseVaultAsync(() => vault.CreateAsync(request.MasterPassword, cancellationToken));
+    }
+
+    [JsonRpcMethod("vault/unlock", UseSingleObjectParameterDeserialization = true)]
+    public Task UnlockVaultAsync(UnlockVaultRequest request, CancellationToken cancellationToken)
+    {
+        CheckMasterPassword(request.MasterPassword);
+        return UseVaultAsync(() => vault.UnlockAsync(request.MasterPassword, cancellationToken));
     }
 
     [JsonRpcMethod("settings/read")]
@@ -297,11 +331,20 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings, Hos
         return sessions.TryGet(sessionId, out var session) ? session : throw UnknownSession();
     }
 
-    private async Task<HostListInfo> ChangeHostsAsync(Func<HostList, HostList> change, CancellationToken cancellationToken, bool startAgain = false)
+    private Task<HostListInfo> ChangeHostsAsync(Func<HostList, HostList> change, CancellationToken cancellationToken, bool startAgain = false)
+    {
+        return SaveHostsAsync(() => hosts.ChangeAsync(change, cancellationToken, startAgain));
+    }
+
+    private static async Task<HostListInfo> SaveHostsAsync(Func<Task<HostList>> save)
     {
         try
         {
-            return Messages.ToInfo(await hosts.ChangeAsync(change, cancellationToken, startAgain));
+            return Messages.ToInfo(await save());
+        }
+        catch (VaultException error)
+        {
+            throw RefuseVault(error);
         }
         catch (Exception error) when (error is KeyNotFoundException or FormatException)
         {
@@ -318,11 +361,44 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings, Hos
         }
     }
 
-    private static HostDetails DetailsOf(string name, SessionKind kind, string address, LineSettingsInfo? line, string notes, string? folderId)
+    private static async Task UseVaultAsync(Func<Task> use)
     {
         try
         {
-            var problem = Messages.ToDetails(name, kind, address, line, notes, folderId, out var details);
+            await use();
+        }
+        catch (VaultException error)
+        {
+            throw RefuseVault(error);
+        }
+    }
+
+    private static void CheckMasterPassword(string masterPassword)
+    {
+        if (masterPassword.Length > MaxMasterPassword)
+        {
+            throw RefuseValue("The master password is too long.");
+        }
+    }
+
+    private static void CheckNewPassword(string? password)
+    {
+        if (password is { Length: 0 or > MaxAnswer })
+        {
+            throw RefuseValue("The password is empty or too long.");
+        }
+    }
+
+    private static LocalRpcException RefuseVault(VaultException error)
+    {
+        return Refuse(Messages.ToCode(error.Problem), error.Message);
+    }
+
+    private static HostDetails DetailsOf(string name, SessionKind kind, string address, LineSettingsInfo? line, string notes, string? folderId, string? passwordId)
+    {
+        try
+        {
+            var problem = Messages.ToDetails(name, kind, address, line, notes, folderId, passwordId, out var details);
             return details ?? throw RefuseAddress(problem);
         }
         catch (ArgumentException error)

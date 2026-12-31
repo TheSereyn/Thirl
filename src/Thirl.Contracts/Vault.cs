@@ -1,0 +1,47 @@
+namespace Thirl.Contracts;
+
+/// <summary>Whether the user's saved passwords can be used now. No message ever holds one of them on its way to the interface.</summary>
+public sealed record ReadVaultResponse(VaultPhase State);
+
+public enum VaultPhase
+{
+    /// <summary>There is no vault yet.</summary>
+    None,
+
+    /// <summary>It needs the master password.</summary>
+    Closed,
+
+    Open,
+
+    /// <summary>The file cannot be right. Thirl leaves it as it is.</summary>
+    Damaged,
+
+    /// <summary>A newer Thirl made the file.</summary>
+    Newer,
+
+    /// <summary>The file cannot be read.</summary>
+    Unavailable,
+}
+
+/// <summary>Tells the interface that the vault was opened or closed. It then asks for the state.</summary>
+public sealed record VaultChanged;
+
+/// <summary>Makes a vault with a master password that nobody can recover, and opens it.</summary>
+public sealed record CreateVaultRequest(string MasterPassword)
+{
+    /// <summary>Leaves the password out, so that no log can hold it.</summary>
+    public override string ToString()
+    {
+        return nameof(CreateVaultRequest);
+    }
+}
+
+/// <summary>Opens the vault until Thirl closes.</summary>
+public sealed record UnlockVaultRequest(string MasterPassword)
+{
+    /// <summary>Leaves the password out, so that no log can hold it.</summary>
+    public override string ToString()
+    {
+        return nameof(UnlockVaultRequest);
+    }
+}

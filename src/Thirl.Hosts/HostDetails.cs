@@ -2,13 +2,15 @@ using Thirl.Sessions;
 
 namespace Thirl.Hosts;
 
-/// <summary>What the user says about a host to save it. It has no place for a password.</summary>
+/// <summary>What the user says about a host to save it. It has no place for a password, only for the id of a saved one.</summary>
 public sealed record HostDetails
 {
     public const int LongestName = 100;
     public const int LongestNotes = 10_000;
 
-    private HostDetails(string name, HostKind kind, string address, LineSettings? line, string notes, string? folderId)
+    private const int LongestPasswordId = 100;
+
+    private HostDetails(string name, HostKind kind, string address, LineSettings? line, string notes, string? folderId, string? passwordId)
     {
         Name = name;
         Kind = kind;
@@ -16,6 +18,7 @@ public sealed record HostDetails
         Line = line;
         Notes = notes;
         FolderId = folderId;
+        PasswordId = passwordId;
     }
 
     /// <summary>Can be empty, and need not be unique.</summary>
@@ -35,9 +38,15 @@ public sealed record HostDetails
     /// <summary>The folder that it is in, or null at the top. Only a <see cref="HostList"/> knows whether that is there.</summary>
     public string? FolderId { get; }
 
+    /// <summary>The saved password of an SSH host, or null when the user is asked. Only the vault knows whether that is there.</summary>
+    public string? PasswordId { get; }
+
+    /// <summary>The host and port of an SSH host. Null for the other kinds.</summary>
+    public HostPlace? Place => Kind == HostKind.Ssh ? HostPlace.Of(Address) : null;
+
     /// <returns>What is wrong with the address, or null when nothing is.</returns>
     /// <exception cref="ArgumentException">Something else is wrong.</exception>
-    public static AddressProblem? Create(string name, HostKind kind, string address, LineSettings? line, string notes, string? folderId, out HostDetails? details)
+    public static AddressProblem? Create(string name, HostKind kind, string address, LineSettings? line, string notes, string? folderId, string? passwordId, out HostDetails? details)
     {
         ArgumentNullException.ThrowIfNull(name);
         ArgumentNullException.ThrowIfNull(address);
@@ -58,6 +67,11 @@ public sealed record HostDetails
             throw new ArgumentException("A serial port needs line settings, and nothing else has them.", nameof(line));
         }
 
+        if (passwordId is not null && (kind != HostKind.Ssh || string.IsNullOrWhiteSpace(passwordId) || passwordId.Length > LongestPasswordId))
+        {
+            throw new ArgumentException("The id of the password is not valid.", nameof(passwordId));
+        }
+
         var problem = kind switch
         {
             HostKind.Ssh => ParseSsh(address),
@@ -70,8 +84,14 @@ public sealed record HostDetails
             problem = null;
         }
 
-        details = problem is null ? new HostDetails(name, kind, address.Trim(), line, notes, folderId) : null;
+        details = problem is null ? new HostDetails(name, kind, address.Trim(), line, notes, folderId, passwordId) : null;
         return problem;
+    }
+
+    /// <summary>The same with another saved password.</summary>
+    public HostDetails WithPassword(string id)
+    {
+        return new HostDetails(Name, Kind, Address, Line, Notes, FolderId, id);
     }
 
     /// <summary>What is left of an address with <see cref="AddressProblem.PasswordInAddress"/> when the colon and what follows it in the username go.</summary>

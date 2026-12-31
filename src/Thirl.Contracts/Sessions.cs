@@ -5,7 +5,8 @@ namespace Thirl.Contracts;
 /// <c>/dev/ttyUSB0</c> for a serial port.
 /// </summary>
 /// <param name="Line">How to use a serial port, and only for that.</param>
-public sealed record OpenSessionRequest(SessionKind Kind, string Address, int Columns, int Rows, LineSettingsInfo? Line = null);
+/// <param name="PasswordId">The saved password to sign in with over SSH, or null to ask the user.</param>
+public sealed record OpenSessionRequest(SessionKind Kind, string Address, int Columns, int Rows, LineSettingsInfo? Line = null, string? PasswordId = null);
 
 /// <param name="BaudRate">Any that the port can do.</param>
 /// <param name="DataBits">From 5 to 8.</param>
@@ -63,6 +64,9 @@ public sealed record AnswerPasswordRequest(string SessionId, string Password)
         return $"{nameof(AnswerPasswordRequest)} {{ {nameof(SessionId)} = {SessionId} }}";
     }
 }
+
+/// <summary>The user types the password of the host, in <see cref="SessionPhase.AwaitingUnlock"/>, instead of the master password.</summary>
+public sealed record SkipSavedPasswordRequest(string SessionId);
 
 /// <summary>The answers to the questions in <see cref="SessionPhase.AwaitingAnswers"/>, in their order.</summary>
 public sealed record AnswerQuestionsRequest(string SessionId, IReadOnlyList<string> Answers)
@@ -134,6 +138,7 @@ public sealed record StopRetryingRequest(string SessionId);
 /// <param name="SignInMethods">What the host wants, when it ended because Thirl supports none of it. Names from SSH, such as <c>publickey</c>.</param>
 /// <param name="PortGroup">Whose members may use the serial port, when it ended because the user may not and this is known.</param>
 /// <param name="Again">Whether the last answer was wrong, in <see cref="SessionPhase.AwaitingPassword"/> and <see cref="SessionPhase.AwaitingAnswers"/>.</param>
+/// <param name="SavedPassword">Why the saved password did not sign it in, likewise, when it has one. A code, such as <c>refused</c>.</param>
 /// <param name="Instruction">What the host says about its questions, in <see cref="SessionPhase.AwaitingAnswers"/>. Plain text that can be empty.</param>
 /// <param name="Questions">What the host asks, in <see cref="SessionPhase.AwaitingAnswers"/>.</param>
 /// <param name="Attempt">The number of the next attempt, from 1, in <see cref="SessionPhase.WaitingToReconnect"/>.</param>
@@ -150,6 +155,7 @@ public sealed record SessionChanged(
     IReadOnlyList<string>? SignInMethods = null,
     PortGroupInfo? PortGroup = null,
     bool? Again = null,
+    string? SavedPassword = null,
     string? Instruction = null,
     IReadOnlyList<HostQuestionInfo>? Questions = null,
     int? Attempt = null,
@@ -192,6 +198,10 @@ public enum SessionPhase
     Connecting,
     AwaitingHostKey,
     HostKeyChanged,
+
+    /// <summary>The user unlocks the vault, or types the password of the host instead.</summary>
+    AwaitingUnlock,
+
     AwaitingPassword,
     AwaitingAnswers,
     Connected,

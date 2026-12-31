@@ -8,7 +8,8 @@ namespace Thirl.Contracts;
 /// <param name="Notes">Can be empty.</param>
 /// <param name="Line">How to use a serial port, and only for that.</param>
 /// <param name="FolderId">The folder that it is in, or null at the top.</param>
-public sealed record SavedHostInfo(string Id, string Name, SessionKind Kind, string Address, string Notes, LineSettingsInfo? Line = null, string? FolderId = null);
+/// <param name="PasswordId">The saved password of an SSH host, by its id in the vault. Null when the user is asked each time.</param>
+public sealed record SavedHostInfo(string Id, string Name, SessionKind Kind, string Address, string Notes, LineSettingsInfo? Line = null, string? FolderId = null, string? PasswordId = null);
 
 /// <summary>A folder with saved hosts. The file has it in this form as well.</summary>
 /// <param name="Id">Tells it from the others.</param>
@@ -28,11 +29,28 @@ public sealed record HostListInfo(IReadOnlyList<SavedHostInfo> Hosts, IReadOnlyL
 /// <param name="ArePasswordsStillInFile">The file could not be saved without those passwords.</param>
 public sealed record ReadHostsResponse(IReadOnlyList<SavedHostInfo> Hosts, IReadOnlyList<FolderInfo> Folders, bool IsDamaged, IReadOnlyList<string> PasswordsRemovedFrom, bool ArePasswordsStillInFile);
 
-/// <summary>Saves a host. The answer is the list with it, as the last one. For the values see <see cref="SavedHostInfo"/>.</summary>
-public sealed record AddHostRequest(string Name, SessionKind Kind, string Address, string Notes, LineSettingsInfo? Line = null, string? FolderId = null);
+/// <summary>Saves a host. The answer is the list with it, as the last one. For the other values see <see cref="SavedHostInfo"/>.</summary>
+/// <param name="NewPassword">A password to save for it in the vault, which has to be open.</param>
+public sealed record AddHostRequest(string Name, SessionKind Kind, string Address, string Notes, LineSettingsInfo? Line = null, string? FolderId = null, string? NewPassword = null)
+{
+    /// <summary>Leaves the password out, so that no log can hold it.</summary>
+    public override string ToString()
+    {
+        return nameof(AddHostRequest);
+    }
+}
 
 /// <summary>Replaces every detail of a saved host. The answer is the new list. Sessions with it go on as they are.</summary>
-public sealed record ChangeHostRequest(string Id, string Name, SessionKind Kind, string Address, string Notes, LineSettingsInfo? Line = null, string? FolderId = null);
+/// <param name="PasswordId">The saved password that it has already, to keep it. With neither this nor a new one, the user is asked each time.</param>
+/// <param name="NewPassword">A password to save for it in the vault, which has to be open.</param>
+public sealed record ChangeHostRequest(string Id, string Name, SessionKind Kind, string Address, string Notes, LineSettingsInfo? Line = null, string? FolderId = null, string? PasswordId = null, string? NewPassword = null)
+{
+    /// <summary>Leaves the password out, so that no log can hold it.</summary>
+    public override string ToString()
+    {
+        return $"{nameof(ChangeHostRequest)} {{ {nameof(Id)} = {Id} }}";
+    }
+}
 
 /// <summary>Deletes a saved host. The answer is the list without it. Sessions with it go on.</summary>
 public sealed record DeleteHostRequest(string Id);

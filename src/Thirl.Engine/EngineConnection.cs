@@ -8,6 +8,7 @@ using Thirl.Serial;
 using Thirl.Sessions;
 using Thirl.Ssh;
 using Thirl.Telnet;
+using Thirl.Vault;
 
 namespace Thirl.Engine;
 
@@ -33,15 +34,20 @@ internal sealed class EngineConnection : IAsyncDisposable
     private readonly SessionList _sessions;
     private readonly SettingsFile _settings;
     private readonly HostListFile _hosts;
+    private readonly VaultFile _vaultFile;
+    private readonly PasswordVault _vault;
     private readonly JsonRpc _rpc;
     private readonly Task _sending;
 
-    private EngineConnection(Stream output, Stream input, string dataFolder, TimeSpan stepLimit, TimeSpan heartBeat)
+    private EngineConnection(Stream output, Stream input, string dataFolder, TimeSpan stepLimit, TimeSpan heartBeat, KeySettings vaultKeys)
     {
         var trustedHosts = new TrustedHosts(new TrustedHostsFile(dataFolder));
         _settings = new SettingsFile(dataFolder);
         _hosts = new HostListFile(dataFolder);
-        var passwords = new PasswordKeeping(new KeyGuard(), IsKeepingWantedAsync);
+        var guard = new KeyGuard();
+        var passwords = new PasswordKeeping(guard, IsKeepingWantedAsync);
+        _vaultFile = new VaultFile(dataFolder);
+        _vault = new PasswordVault(_vaultFile, guard, () => _changes.Writer.TryWrite(("vault/changed", new VaultChanged())), vaultKeys);
         var transports = new Transports(new SshTransport(stepLimit, heartBeat), new TelnetTransport(stepLimit, heartBeat), new SerialTransport());
         _sessions = new SessionList(
             transports,
@@ -49,8 +55,9 @@ internal sealed class EngineConnection : IAsyncDisposable
             (session, status) => _changes.Writer.TryWrite(("session/changed", Messages.ToChange(session.Id, status))),
             (session, progress) => _changes.Writer.TryWrite(("session/pasteChanged", Messages.ToChange(session.Id, progress))),
             TimeProvider.System,
-            passwords);
-        _rpc = Create(output, input, new EngineApi(_sessions, _settings, _hosts));
+            passwords,
+            _vault);
+        _rpc = Create(output, input, new EngineApi(_sessions, _settings, _hosts, _vault));
         _rpc.StartListening();
         _sending = SendChangesAsync();
     }
@@ -63,9 +70,10 @@ internal sealed class EngineConnection : IAsyncDisposable
     /// <param name="dataFolder">The folder for what Thirl remembers.</param>
     /// <param name="stepLimit">The time for each step of connecting.</param>
     /// <param name="heartBeat">How long a session is quiet before the host is asked if it is still there.</param>
-    public static EngineConnection Open(Stream output, Stream input, string dataFolder, TimeSpan? stepLimit = null, TimeSpan? heartBeat = null)
+    /// <param name="vaultKeys">How much work it is to try a master password for a new vault.</param>
+    public static EngineConnection Open(Stream output, Stream input, string dataFolder, TimeSpan? stepLimit = null, TimeSpan? heartBeat = null, KeySettings? vaultKeys = null)
     {
-        return new EngineConnection(output, input, dataFolder, stepLimit ?? _defaultStepLimit, heartBeat ?? _defaultHeartBeat);
+        return new EngineConnection(output, input, dataFolder, stepLimit ?? _defaultStepLimit, heartBeat ?? _defaultHeartBeat, vaultKeys ?? KeySettings.Usual);
     }
 
     public async ValueTask DisposeAsync()
@@ -75,6 +83,8 @@ internal sealed class EngineConnection : IAsyncDisposable
         await _sending;
         await _settings.DisposeAsync();
         await _hosts.DisposeAsync();
+        await _vaultFile.DisposeAsync();
+        _vault.Dispose();
         _rpc.Dispose();
     }
 

@@ -262,6 +262,9 @@ export function installFakeApi(): void {
       },
       moveFolder: async (id, parentId) => {
         fake.calls.push(['moveFolder', id, parentId])
+        if (parentId !== undefined && !fake.folders.some((folder) => folder.id === parentId)) {
+          return { ok: false, code: 1012 }
+        }
         return changeHosts(
           ({ hosts, folders }) => ({
             hosts,

@@ -10,18 +10,20 @@ interface PlaceFieldProps {
   /** Undefined at the top. */
   folderId: string | undefined
   onChange: (folderId: string | undefined) => void
-  /** The id of the element that says why the place cannot be used. */
+  /** The folder cannot be used. */
+  isWrong?: boolean
+  /** The id of the element that says why. */
   problemId?: string
 }
 
 /** Lets the user choose a folder, or the top of the list. */
 export function PlaceField(props: PlaceFieldProps): React.JSX.Element {
-  const { label, top, folders, folderId, onChange, problemId } = props
+  const { label, top, folders, folderId, onChange, isWrong, problemId } = props
   return (
     <SelectField
       label={label}
       value={folderId ?? ''}
-      aria-invalid={problemId !== undefined}
+      aria-invalid={isWrong}
       aria-describedby={problemId}
       onChange={(event) => onChange(event.target.value || undefined)}
     >

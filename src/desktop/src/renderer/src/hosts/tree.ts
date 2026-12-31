@@ -43,7 +43,10 @@ export function foldersIn({ folders }: Place): FolderPlace[] {
 }
 
 /** The id of a folder, or nothing when it has gone, because something else can have deleted it. */
-export function existing(folders: FolderPlace[], id: string | undefined): string | undefined {
+export function existingFolderId(
+  folders: FolderPlace[],
+  id: string | undefined
+): string | undefined {
   return folders.find(({ folder }) => folder.id === id)?.folder.id
 }
 

@@ -116,12 +116,12 @@ public sealed class HostList
         CheckFolder(id);
         CheckFolder(parentId);
         var moved = _folders[id] with { ParentId = parentId };
-        List<Folder> around = parentId is null ? [] : [.. PathOf(_folders[parentId])];
-        // Its own level, and those inside it.
-        var levels = Folders.Select(PathOf).Where(path => path.Any(folder => folder.Id == id)).Max(path => path.TakeWhile(folder => folder.Id != id).Count()) + 1;
-        FolderProblem? problem = around.Any(folder => folder.Id == id) ? FolderProblem.InsideItself
+        var levelsAround = parentId is null ? 0 : PathOf(_folders[parentId]).Count();
+        // Its own, and those of the folders inside it.
+        var levels = Folders.Where(folder => IsIn(folder, id)).Max(folder => PathOf(folder).Count()) - PathOf(_folders[id]).Count() + 1;
+        FolderProblem? problem = parentId is not null && IsIn(_folders[parentId], id) ? FolderProblem.InsideItself
             : IsNameTaken(moved) ? FolderProblem.NameTaken
-            : around.Count + levels > MostLevels ? FolderProblem.TooDeep
+            : levelsAround + levels > MostLevels ? FolderProblem.TooDeep
             : null;
         list = problem is null ? new HostList(Hosts, Folders.Select(folder => folder.Id == id ? moved : folder)) : null;
         return problem;
@@ -132,7 +132,7 @@ public sealed class HostList
     public FolderProblem? DeleteFolder(string id, int hosts, int folders, out HostList? list)
     {
         CheckFolder(id);
-        var deleted = Folders.Where(folder => PathOf(folder).Any(around => around.Id == id)).Select(folder => folder.Id).ToHashSet();
+        var deleted = Folders.Where(folder => IsIn(folder, id)).Select(folder => folder.Id).ToHashSet();
         List<SavedHost> left = [.. Hosts.Where(host => host.Details.FolderId is not { } folder || !deleted.Contains(folder))];
         FolderProblem? problem = Hosts.Count - left.Count == hosts && deleted.Count - 1 == folders ? null : FolderProblem.HoldsSomethingElse;
         list = problem is null ? new HostList(left, Folders.Where(folder => !deleted.Contains(folder.Id))) : null;
@@ -151,6 +151,12 @@ public sealed class HostList
         {
             yield return around;
         }
+    }
+
+    /// <summary>Whether a folder is the one with this id, or somewhere inside it.</summary>
+    private bool IsIn(Folder folder, string id)
+    {
+        return PathOf(folder).Any(around => around.Id == id);
     }
 
     private bool IsNameTaken(Folder wanted)

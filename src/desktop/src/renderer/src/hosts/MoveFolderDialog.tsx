@@ -3,9 +3,9 @@ import type { Folder } from '../../../shared/hosts'
 import { CloseDialog } from '../controls/closeDialog'
 import { Dialog } from '../controls/Dialog'
 import { PrimaryButton } from '../controls/PrimaryButton'
-import styles from './FolderDialog.module.css'
+import styles from './MoveFolderDialog.module.css'
 import { PlaceField } from './PlaceField'
-import { existing, type FolderPlace } from './tree'
+import { existingFolderId, type FolderPlace } from './tree'
 import type { Change } from './useHosts'
 import { useSave } from './useSave'
 
@@ -33,7 +33,8 @@ export function MoveFolderDialog(props: MoveFolderDialogProps): React.JSX.Elemen
 function MoveFolderForm({ folder, folders, onMove }: MoveFolderDialogProps): React.JSX.Element {
   const close = useContext(CloseDialog)
   const [wanted, setWanted] = useState(folder.parentId)
-  const parentId = existing(folders, wanted)
+  // Something else can have deleted it. Then the folder stays where it is until the user chooses again.
+  const parentId = wanted && (existingFolderId(folders, wanted) ?? folder.parentId)
   const { problem, isSaving, save } = useSave()
   const problemId = useId()
 
@@ -42,7 +43,8 @@ function MoveFolderForm({ folder, folders, onMove }: MoveFolderDialogProps): Rea
       className={`stack ${styles.form}`}
       onSubmit={(event) => {
         event.preventDefault()
-        if (!isSaving) save(() => onMove(parentId))
+        if (parentId === folder.parentId) close()
+        else if (!isSaving) save(() => onMove(parentId))
       }}
     >
       <PlaceField
@@ -51,9 +53,10 @@ function MoveFolderForm({ folder, folders, onMove }: MoveFolderDialogProps): Rea
         folders={folders}
         folderId={parentId}
         onChange={setWanted}
+        isWrong={problem?.field === 'place' || problem?.field === 'folderName'}
         problemId={problem ? problemId : undefined}
       />
-      <p className={styles.around}>Everything in the folder moves with it.</p>
+      <p className={styles.hint}>Everything in the folder moves with it.</p>
       {problem && (
         <p id={problemId} className={styles.problem} role="alert">
           {problem.text}

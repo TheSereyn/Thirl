@@ -16,7 +16,7 @@ import { useDestination } from '../session/useDestination'
 import { kindNames } from '../session/words'
 import styles from './HostDialog.module.css'
 import { PlaceField } from './PlaceField'
-import { existing, type FolderPlace } from './tree'
+import { existingFolderId, type FolderPlace } from './tree'
 import type { Change } from './useHosts'
 import { useSave } from './useSave'
 
@@ -57,7 +57,7 @@ function HostForm(props: HostDialogProps): React.JSX.Element {
   const [name, setName] = useState(host?.name ?? '')
   const [notes, setNotes] = useState(host?.notes ?? '')
   const [wanted, setWanted] = useState(host ? host.folderId : props.folderId)
-  const folderId = existing(folders, wanted)
+  const folderId = existingFolderId(folders, wanted)
   const input = useDestination(host ?? session ?? { kind: 'ssh', address: '' })
   const { kind, address, port, line, destination } = input
   const { problem, isSaving, save } = useSave()

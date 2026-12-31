@@ -90,30 +90,6 @@ export function isSameSession(one: Destination, other: Destination): boolean {
   return fixed(one) === fixed(other)
 }
 
-export function linkedTo({ id, name, ...host }: SavedHost): LinkedDestination {
-  const details = destinationOf(host)
-  return { ...details, host: { id, name, details } }
-}
-
-/** The host was changed since the session started, in a way that only a new session can use. */
-export function usesEarlierDetails(view: SessionView, saved: Destination | undefined): boolean {
-  if (!saved || !view.host) return false
-  return !isSameSession(view.host.details, saved) && !isSameSession(view, saved)
-}
-
-/** Whether a session with the one would be the same with the other. The wait in a paste can change in a session. */
-export function isSameSession(one: Destination, other: Destination): boolean {
-  const fixed = ({ kind, address, line }: Destination): string =>
-    JSON.stringify([
-      kind,
-      address.trim(),
-      Object.entries(line ?? {})
-        .filter(([name]) => name !== 'pasteWaitMilliseconds')
-        .toSorted(([name], [other]) => name.localeCompare(other))
-    ])
-  return fixed(one) === fixed(other)
-}
-
 /** A session that has not ended, or that waits for a username before it can start. */
 export function isOpen({ status, openFailure }: SessionView): boolean {
   return status ? status.state !== 'ended' : openFailure === 'missingUsername'

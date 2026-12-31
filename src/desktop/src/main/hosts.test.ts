@@ -20,7 +20,11 @@ test('passes on the hosts that the engine has, and nothing that it does not know
   const { hosts } = hostsThatAnswer(() => ({
     hosts: [
       { id: 'a', ...ssh, line: null, extra: 1 },
-      { id: 'b', ...serial }
+      { id: 'b', ...serial, folderId: 'inner' }
+    ],
+    folders: [
+      { id: 'outer', name: 'Site', parentId: null },
+      { id: 'inner', name: 'Rack', parentId: 'outer', extra: 1 }
     ],
     isDamaged: false
   }))
@@ -30,7 +34,11 @@ test('passes on the hosts that the engine has, and nothing that it does not know
     value: {
       hosts: [
         { id: 'a', ...ssh },
-        { id: 'b', ...serial }
+        { id: 'b', ...serial, folderId: 'inner' }
+      ],
+      folders: [
+        { id: 'outer', name: 'Site' },
+        { id: 'inner', name: 'Rack', parentId: 'outer' }
       ],
       isDamaged: false
     }
@@ -40,10 +48,16 @@ test('passes on the hosts that the engine has, and nothing that it does not know
 test.each([
   null,
   {},
-  { hosts: [{ id: 'a', ...ssh }] },
-  { hosts: [ssh], isDamaged: false },
-  { hosts: [{ id: 'a', ...ssh, kind: 'rlogin' }], isDamaged: false },
-  { hosts: [{ id: 'a', ...serial, line: { ...defaultLine, parity: 'mark' } }], isDamaged: false }
+  { hosts: [{ id: 'a', ...ssh }], folders: [] },
+  { hosts: [], isDamaged: false },
+  { hosts: [], folders: [{ id: 'a' }], isDamaged: false },
+  { hosts: [ssh], folders: [], isDamaged: false },
+  { hosts: [{ id: 'a', ...ssh, kind: 'rlogin' }], folders: [], isDamaged: false },
+  {
+    hosts: [{ id: 'a', ...serial, line: { ...defaultLine, parity: 'mark' } }],
+    folders: [],
+    isDamaged: false
+  }
 ])('takes no answer like %j', async (answer) => {
   const { hosts } = hostsThatAnswer(() => answer)
 
@@ -51,20 +65,23 @@ test.each([
 })
 
 test('sends the details of a new host, and nothing else', async () => {
-  const { hosts, sent } = hostsThatAnswer(() => ({ hosts: [{ id: 'a', ...ssh }] }))
+  const { hosts, sent } = hostsThatAnswer(() => ({ hosts: [{ id: 'a', ...ssh }], folders: [] }))
 
   expect(await hosts.add({ ...ssh, password: 'secret' })).toEqual({
     ok: true,
-    value: [{ id: 'a', ...ssh }]
+    value: { hosts: [{ id: 'a', ...ssh }], folders: [] }
   })
   expect(sent).toEqual([['hosts/add', ssh]])
 })
 
 test('sends which host to change or to delete', async () => {
-  const { hosts, sent } = hostsThatAnswer(() => ({ hosts: [] }))
+  const { hosts, sent } = hostsThatAnswer(() => ({ hosts: [], folders: [] }))
 
-  expect(await hosts.change('a', { ...serial, id: 'b' })).toEqual({ ok: true, value: [] })
-  expect(await hosts.delete('a')).toEqual({ ok: true, value: [] })
+  expect(await hosts.change('a', { ...serial, id: 'b' })).toEqual({
+    ok: true,
+    value: { hosts: [], folders: [] }
+  })
+  expect(await hosts.delete('a')).toEqual({ ok: true, value: { hosts: [], folders: [] } })
   expect(sent).toEqual([
     ['hosts/change', { id: 'a', ...serial }],
     ['hosts/delete', { id: 'a' }]
@@ -80,6 +97,32 @@ test('refuses a change or a deletion that names no host, and sends nothing', () 
   }
   expect(() => hosts.change('a', undefined)).toThrow('Invalid value from the page')
   expect(sent).toEqual([])
+})
+
+test('sends which folder to make, rename or delete, and where', async () => {
+  const { hosts, sent } = hostsThatAnswer(() => ({ hosts: [], folders: [] }))
+
+  await hosts.addFolder('Site')
+  await hosts.addFolder('Rack', 'a')
+  await hosts.renameFolder('a', 'Site B')
+  await hosts.deleteFolder('a')
+  await hosts.add({ ...ssh, folderId: 'a' })
+
+  expect(sent).toEqual([
+    ['hosts/addFolder', { name: 'Site' }],
+    ['hosts/addFolder', { name: 'Rack', parentId: 'a' }],
+    ['hosts/renameFolder', { id: 'a', name: 'Site B' }],
+    ['hosts/deleteFolder', { id: 'a' }],
+    ['hosts/add', { ...ssh, folderId: 'a' }]
+  ])
+  for (const name of [undefined, 1, 'a'.repeat(101)]) {
+    expect(() => hosts.addFolder(name)).toThrow('Invalid value from the page')
+    expect(() => hosts.renameFolder('a', name)).toThrow('Invalid value from the page')
+  }
+  expect(() => hosts.addFolder('Rack', 1)).toThrow('Invalid value from the page')
+  expect(() => hosts.deleteFolder(null)).toThrow('Invalid value from the page')
+  expect(() => hosts.add({ ...ssh, folderId: 1 })).toThrow('Invalid value from the page')
+  expect(sent).toHaveLength(5)
 })
 
 test('gives the page the code when a host is refused', async () => {

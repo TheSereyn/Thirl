@@ -1,4 +1,4 @@
-import type { SavedHost, StoredHosts } from '../shared/hosts'
+import type { Folder, HostList, SavedHost, StoredHosts } from '../shared/hosts'
 import {
   flowControls,
   isBaudRate,
@@ -43,22 +43,33 @@ export function parsePorts(value: unknown): string[] {
 }
 
 export function parseStoredHosts(value: unknown): StoredHosts {
-  return { hosts: parseHosts(value), isDamaged: asBoolean(asRecord(value).isDamaged) }
+  return { ...parseHostList(value), isDamaged: asBoolean(asRecord(value).isDamaged) }
 }
 
-export function parseHosts(value: unknown): SavedHost[] {
-  return asArray(asRecord(value).hosts).map(parseHost)
+export function parseHostList(value: unknown): HostList {
+  const { hosts, folders } = asRecord(value)
+  return { hosts: asArray(hosts).map(parseHost), folders: asArray(folders).map(parseFolder) }
+}
+
+function parseFolder(value: unknown): Folder {
+  const { id, name, parentId } = asRecord(value)
+  return {
+    id: asString(id),
+    name: asString(name),
+    ...(isThere(parentId) && { parentId: asString(parentId) })
+  }
 }
 
 function parseHost(value: unknown): SavedHost {
-  const { id, name, kind, address, notes, line } = asRecord(value)
+  const { id, name, kind, address, notes, line, folderId } = asRecord(value)
   return {
     id: asString(id),
     name: asString(name),
     kind: asOneOf(sessionKinds, kind),
     address: asString(address),
     notes: asString(notes),
-    ...(isThere(line) && { line: parseLine(line) })
+    ...(isThere(line) && { line: parseLine(line) }),
+    ...(isThere(folderId) && { folderId: asString(folderId) })
   }
 }
 

@@ -9,6 +9,8 @@ import { useSave } from './useSave'
 interface DeleteDialogProps {
   /** What the list calls the thing to delete. */
   name: string
+  /** What else goes with it. */
+  holding?: string
   onDelete: () => Change
   /** What the window has to say. It cannot do so behind the dialog. */
   children: React.ReactNode
@@ -17,16 +19,16 @@ interface DeleteDialogProps {
 
 /** Asks before something goes from the list, because there is no way back. */
 export function DeleteDialog(props: DeleteDialogProps): React.JSX.Element {
-  const { name, onDelete, children, onClose } = props
+  const { name, children, onClose } = props
   return (
     <Dialog title={`Delete ${name}?`} startAt="form button" onClose={onClose}>
       {children}
-      <DeleteForm onDelete={onDelete} />
+      <DeleteForm {...props} />
     </Dialog>
   )
 }
 
-function DeleteForm({ onDelete }: Pick<DeleteDialogProps, 'onDelete'>): React.JSX.Element {
+function DeleteForm({ holding, onDelete }: DeleteDialogProps): React.JSX.Element {
   const close = useContext(CloseDialog)
   const { problem, isSaving, save } = useSave()
 
@@ -38,6 +40,7 @@ function DeleteForm({ onDelete }: Pick<DeleteDialogProps, 'onDelete'>): React.JS
         close()
       }}
     >
+      {holding && <p>{holding}</p>}
       <p>You cannot undo this. Sessions that are open go on.</p>
       {problem && (
         <p className={styles.problem} role="alert">

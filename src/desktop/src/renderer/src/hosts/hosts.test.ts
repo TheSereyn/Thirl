@@ -311,7 +311,7 @@ test('every detail of a saved host can be changed, also its kind', async () => {
 
   await expect
     .poll(() => listed(page))
-    .toEqual(['gamma | SSH · admin@gamma.example.com', 'beta | Telnet · beta.example.com'])
+    .toEqual(['beta | Telnet · beta.example.com', 'gamma | SSH · admin@gamma.example.com'])
   expect(await calls(page, 'changeHost')).toEqual([
     [
       'changeHost',

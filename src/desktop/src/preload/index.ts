@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { freeMemoryOf } from '../shared/freeMemory'
 import type { EngineStatus } from '../shared/engineStatus'
-import type { HostDetails, SavedHost, StoredHosts } from '../shared/hosts'
+import type { HostDetails, HostList, StoredHosts } from '../shared/hosts'
 import type { Result } from '../shared/result'
 import type {
   ControlLine,
@@ -91,14 +91,23 @@ const api = {
   },
   hosts: {
     read: (): Promise<Result<StoredHosts>> => ipcRenderer.invoke('hosts:read'),
-    /** Saves a host. Returns every host, with the new one. */
-    add: (details: HostDetails): Promise<Result<SavedHost[]>> =>
+    /** Saves a host. Returns the list with the new one. */
+    add: (details: HostDetails): Promise<Result<HostList>> =>
       ipcRenderer.invoke('hosts:add', details),
-    /** Replaces every detail of a host. Returns every host. */
-    change: (id: string, details: HostDetails): Promise<Result<SavedHost[]>> =>
+    /** Replaces every detail of a host. Returns the new list. */
+    change: (id: string, details: HostDetails): Promise<Result<HostList>> =>
       ipcRenderer.invoke('hosts:change', id, details),
-    /** Returns the hosts that are left. */
-    delete: (id: string): Promise<Result<SavedHost[]>> => ipcRenderer.invoke('hosts:delete', id)
+    /** Returns what is left. */
+    delete: (id: string): Promise<Result<HostList>> => ipcRenderer.invoke('hosts:delete', id),
+    /** Makes a folder, at the top or in another one. Returns the list with it. */
+    addFolder: (name: string, parentId?: string): Promise<Result<HostList>> =>
+      ipcRenderer.invoke('hosts:addFolder', name, parentId),
+    /** Returns the new list. */
+    renameFolder: (id: string, name: string): Promise<Result<HostList>> =>
+      ipcRenderer.invoke('hosts:renameFolder', id, name),
+    /** Deletes a folder with all that is in it. Returns what is left. */
+    deleteFolder: (id: string): Promise<Result<HostList>> =>
+      ipcRenderer.invoke('hosts:deleteFolder', id)
   },
   settings: {
     read: (): Promise<Result<StoredSettings>> => ipcRenderer.invoke('settings:read'),

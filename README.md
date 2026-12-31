@@ -4,7 +4,7 @@ Thirl is an open-source, dark-themed terminal client for SSH, serial console and
 
 It is for people who look after many servers, network devices and serial consoles, and want them all in one window.
 
-> **Status:** early development. The app connects to hosts over SSH, with a password or a code, over Telnet, and to serial ports. Each session opens in a tab, and connects again when it drops, except on a serial port. It remembers the hosts you trust, and keeps a list of hosts to open, and to switch between, with one click. There is nothing to download yet.
+> **Status:** early development. The app connects to hosts over SSH, with a password or a code, over Telnet, and to serial ports. Each session opens in a tab, and connects again when it drops, except on a serial port. It remembers the hosts you trust, and keeps a list of hosts, in folders, to open, and to switch between, with one click. There is nothing to download yet.
 
 ## Getting started
 
@@ -91,7 +91,7 @@ The keys of the hosts you trust are in `known_hosts`, in OpenSSH's format, in `~
 
 Its settings, such as the colours, font and line spacing of the terminal, are in `settings.json` in the same folder. If that file is damaged, Thirl says so and starts with the defaults. The next setting you change starts a new file, and a copy of the damaged one stays beside it as `settings.json.damaged` (then `.damaged-2`, and so on).
 
-The hosts you save are in `hosts.json` in the same folder, as plain text that only you can read. It has no place for passwords, so keep them out of the notes too. If any part of the file is damaged, Thirl says so and shows an empty list. The next host you add then starts a new file, and a copy of the damaged one stays beside it, as for the settings.
+The hosts you save, and their folders, are in `hosts.json` in the same folder, as plain text that only you can read. It has no place for passwords, so keep them out of the notes too. If any part of the file is damaged, Thirl says so and shows an empty list. The next host or folder you add then starts a new file, and a copy of the damaged one stays beside it, as for the settings.
 
 ## Architecture
 

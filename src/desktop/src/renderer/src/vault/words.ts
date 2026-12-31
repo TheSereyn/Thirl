@@ -38,7 +38,8 @@ export function describeVaultProblem(code: number): string | undefined {
 
 /** Why a password that the user typed was not saved, when that was not their choice. */
 export function describeTypedProblem(code: number): string {
-  if (code === errorCodes.hostChanged) return 'The saved host was changed in the meantime.'
+  if (code === errorCodes.hostChanged)
+    return 'The saved host or its password was changed in the meantime.'
   if (code === errorCodes.unknownHost) return 'The host is no longer in the list.'
   return describeVaultProblem(code) ?? 'Thirl could not save it. Try again the next time.'
 }

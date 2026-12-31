@@ -75,12 +75,15 @@ internal sealed class SshLink(Session session, ISshTransport transport, TrustedH
     }
 
     /// <summary>The saved password that the host refused.</summary>
-    public RefusedPassword? RefusedPassword => saved.Refused;
+    public SavedPasswordVersion? RefusedPassword => saved.Refused;
 
-    public void TakeSavedPassword(string id)
+    public void AdoptSavedPassword(string id)
     {
         _toSave.Forget();
-        saved.Renew(id);
+        saved.Adopt(id);
+
+        // The user would rather type than use the one before, not this one.
+        _isSkipped = false;
     }
 
     public void AnswerPassword(string password, bool save)
@@ -317,7 +320,7 @@ internal sealed class SshLink(Session session, ISshTransport transport, TrustedH
                 _isSkipped = !await AskAboutSavedAsync(new SessionStatus.AwaitingSavedPassword(question), canUse: true, cancellationToken);
                 if (_isSkipped)
                 {
-                    saved.Decline(question);
+                    saved.Decline(answer);
                 }
 
                 var problem = _isSkipped ? null : await saved.AllowAsync(question, cancellationToken);
@@ -362,7 +365,7 @@ internal sealed class SshLink(Session session, ISshTransport transport, TrustedH
 
     private async Task<Secret> AskUserPasswordAsync(bool again, SavedPasswordProblem? problem, CancellationToken cancellationToken)
     {
-        var (text, save) = await AskAsync(ref _passwordAnswer, new SessionStatus.AwaitingPassword(again, problem, saved.Refused?.Name), cancellationToken);
+        var (text, save) = await AskAsync(ref _passwordAnswer, new SessionStatus.AwaitingPassword(again, problem, saved.ToUpdate), cancellationToken);
         var password = Secret.Of(text);
         _hasTyped = true;
         try
@@ -424,7 +427,7 @@ internal sealed class SshLink(Session session, ISshTransport transport, TrustedH
             _canSaveAnswer = canSave;
         }
 
-        var (answers, save) = await AskAsync(ref _answers, new SessionStatus.AwaitingAnswers(questions, canSave, problem, canSave ? saved.Refused?.Name : null), cancellationToken);
+        var (answers, save) = await AskAsync(ref _answers, new SessionStatus.AwaitingAnswers(questions, canSave, problem, canSave ? saved.ToUpdate : null), cancellationToken);
         _hasTyped = true;
         if (canSave)
         {

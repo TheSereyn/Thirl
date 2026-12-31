@@ -74,40 +74,39 @@ internal sealed class HostPasswords(HostListFile hosts, PasswordVault vault)
     /// <param name="id">The host.</param>
     /// <param name="address">Where the new one was accepted.</param>
     /// <param name="password">The new one.</param>
-    /// <param name="refusedId">The saved one that the host refused.</param>
+    /// <param name="refused">The saved one that the host refused.</param>
     /// <param name="cancellationToken">Stops the wait for the files.</param>
     /// <returns>The hosts, and the saved password that has it now.</returns>
     /// <exception cref="VaultException">Nothing was saved.</exception>
-    /// <exception cref="HostChangedException">Likewise, because the host is not what the user saw when they typed it.</exception>
+    /// <exception cref="HostChangedException">Likewise, because the host or its password is not what the user saw when they typed it.</exception>
     /// <exception cref="KeyNotFoundException">There is no such host.</exception>
-    public async Task<(HostList Hosts, string PasswordId)> UpdateAsync(string id, HostAddress address, Secret password, string? refusedId, CancellationToken cancellationToken)
+    public async Task<(HostList Hosts, string PasswordId)> UpdateAsync(string id, HostAddress address, Secret password, SavedPasswordVersion? refused, CancellationToken cancellationToken)
     {
         var list = (await hosts.ReadAsync(cancellationToken)).List;
         var details = Find(list, id);
-        if (refusedId is null || details.PasswordId != refusedId || !IsAt(details, address))
+        if (refused is null || details.PasswordId != refused.Id || !IsAt(details, address))
         {
             throw new HostChangedException();
         }
 
-        await vault.UpdateAsync(refusedId, password, cancellationToken);
-        return (list, refusedId);
+        return await vault.UpdateAsync(refused, password, cancellationToken) ? (list, refused.Id) : throw new HostChangedException();
     }
 
     /// <summary>Saves the password that a user typed for a saved host, which gets it. Until then it has none, or one that is not in the vault or that the host refused.</summary>
     /// <param name="id">The host.</param>
     /// <param name="address">Where the password was accepted.</param>
     /// <param name="password">The password.</param>
-    /// <param name="refusedId">The saved one that the host refused, if there is one.</param>
+    /// <param name="refused">The saved one that the host refused, if there is one.</param>
     /// <param name="cancellationToken">Stops the wait for the files.</param>
     /// <returns>The hosts, and the saved password that has it now.</returns>
     /// <exception cref="VaultException">Nothing was saved.</exception>
     /// <exception cref="HostChangedException">Likewise, because the host is not what the user saw when they typed it.</exception>
     /// <exception cref="KeyNotFoundException">There is no such host.</exception>
-    public async Task<(HostList Hosts, string PasswordId)> SaveTypedAsync(string id, HostAddress address, Secret password, string? refusedId, CancellationToken cancellationToken)
+    public async Task<(HostList Hosts, string PasswordId)> SaveTypedAsync(string id, HostAddress address, Secret password, SavedPasswordVersion? refused, CancellationToken cancellationToken)
     {
         var details = Find((await hosts.ReadAsync(cancellationToken)).List, id);
         var known = await vault.ListAsync(cancellationToken);
-        if (!IsAt(details, address) || (details.PasswordId != refusedId && known.Any(saved => saved.Id == details.PasswordId)))
+        if (!IsAt(details, address) || (details.PasswordId != refused?.Id && known.Any(saved => saved.Id == details.PasswordId)))
         {
             throw new HostChangedException();
         }

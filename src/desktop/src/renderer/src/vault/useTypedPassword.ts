@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { SavedHost } from '../../../shared/hosts'
 import { errorCodes } from '../../../shared/result'
-import type { SavedPasswordProblem } from '../../../shared/session'
+import type { RefusedPassword, SavedPasswordProblem } from '../../../shared/session'
 import type { VaultState } from '../../../shared/vault'
 import type { Change } from '../hosts/useHosts'
 import { usesEarlierDetails, type SessionView } from '../session/sessionView'
@@ -29,7 +29,7 @@ interface TypedPassword {
 interface Question {
   again: boolean
   savedPassword?: SavedPasswordProblem
-  refusedPassword?: string
+  refusedPassword?: RefusedPassword
 }
 
 /** What the user wants with the password that they typed. Each time has an object of its own. */
@@ -123,8 +123,8 @@ export function useTypedPassword(options: TypedPasswordOptions): TypedPassword {
     const { again, savedPassword, refusedPassword } = question
     if (!saved || usesEarlierDetails(view, saved)) return undefined
     const start = again && wish ? (wish.forAll ? 'all' : 'host') : 'none'
-    if (refusedPassword !== undefined && saved.passwordId === view.passwordId) {
-      return { start, refused: { name: refusedPassword, hosts: sharing } }
+    if (refusedPassword && saved.passwordId === refusedPassword.id) {
+      return { start, refused: { name: refusedPassword.name, hosts: sharing } }
     }
     const canSave = !saved.passwordId || savedPassword === 'missing' || (again && wasOffered)
     return canSave ? { start: start === 'all' ? 'none' : start } : undefined

@@ -14,6 +14,7 @@ import {
   type LineSettings,
   type OutputBatch,
   type PasswordQuestion,
+  type RefusedPassword,
   type PasteChange,
   type PortGroup,
   type Protection,
@@ -232,18 +233,23 @@ function parseStatus(message: Record<string, unknown>): SessionStatus {
 
 function parseSavedPassword({ savedPassword, refusedPassword }: Record<string, unknown>): {
   savedPassword?: SavedPasswordProblem
-  refusedPassword?: string
+  refusedPassword?: RefusedPassword
 } {
   return {
     ...(isThere(savedPassword) && {
       savedPassword: asOneOf(savedPasswordProblems, savedPassword)
     }),
-    ...(isThere(refusedPassword) && { refusedPassword: asString(refusedPassword) })
+    ...(isThere(refusedPassword) && { refusedPassword: parseRefusedPassword(refusedPassword) })
   }
 }
 
 function parseCanSave(value: unknown): { canSavePassword?: true } {
   return isThere(value) && asBoolean(value) ? { canSavePassword: true } : {}
+}
+
+function parseRefusedPassword(value: unknown): RefusedPassword {
+  const { id, name } = asRecord(value)
+  return { id: asString(id), name: asString(name) }
 }
 
 function parsePasswordQuestion(value: unknown): PasswordQuestion {

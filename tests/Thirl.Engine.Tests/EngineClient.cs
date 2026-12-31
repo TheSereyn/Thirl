@@ -222,7 +222,7 @@ internal sealed class EngineClient : IAsyncDisposable
         }
     }
 
-    private void OnSessionChanged(string sessionId, string state, JsonElement? hostKey, JsonElement? trustedKeys, JsonElement? protection, bool? canBreak, JsonElement? controlLines, string? reason, JsonElement? signInMethods, JsonElement? portGroup, bool? again, string? savedPassword, string? refusedPassword, bool? canSavePassword, JsonElement? passwordQuestion, string? instruction, JsonElement? questions, int? attempt, int? delayMilliseconds)
+    private void OnSessionChanged(string sessionId, string state, JsonElement? hostKey, JsonElement? trustedKeys, JsonElement? protection, bool? canBreak, JsonElement? controlLines, string? reason, JsonElement? signInMethods, JsonElement? portGroup, bool? again, string? savedPassword, JsonElement? refusedPassword, bool? canSavePassword, JsonElement? passwordQuestion, string? instruction, JsonElement? questions, int? attempt, int? delayMilliseconds)
     {
         lock (_changes)
         {

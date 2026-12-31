@@ -57,6 +57,7 @@ test.each<[string, (sessions: Sessions) => unknown]>([
   ['a very long password', (s) => s.answerPassword('id', 'a'.repeat(4097), false)],
   ['a password without the wish to save it or not', (s) => s.answerPassword('id', 'a', 'yes')],
   ['a password for a host that is not text', (s) => s.saveTypedPassword('id', 7, false)],
+  ['a password for all hosts or not', (s) => s.saveTypedPassword('id', 'a', 'yes')],
   ['answers that are not a list', (s) => s.answerQuestions('id', 'yes', false)],
   ['an answer that is not text', (s) => s.answerQuestions('id', ['yes', 1], false)],
   ['too many answers', (s) => s.answerQuestions('id', Array(33).fill(''), false)],

@@ -240,7 +240,7 @@ const refused = {
   state: 'awaitingPassword',
   again: true,
   savedPassword: 'refused',
-  refusedPassword: 'Lab'
+  refusedPassword: { id: 'p1', name: 'Lab' }
 } as const
 
 /** Connects to Core, which refuses the saved password Lab. */
@@ -270,7 +270,11 @@ test('a refused password that one host uses is updated once the host accepted th
   await page.keyboard.press('Enter')
 
   // Still named, and still wanted, after a typing mistake.
-  await change(page, { state: 'awaitingPassword', again: true, refusedPassword: 'Lab' })
+  await change(page, {
+    state: 'awaitingPassword',
+    again: true,
+    refusedPassword: { id: 'p1', name: 'Lab' }
+  })
   await page.getByRole('alert').filter({ hasText: 'did not accept that password' }).waitFor()
   expect(await update.isChecked()).toBe(true)
   expect(await calls(page, 'saveTypedPassword')).toEqual([])
@@ -308,4 +312,16 @@ test.each([
   await expect
     .poll(() => calls(page, 'saveTypedPassword'))
     .toEqual([['saveTypedPassword', 'session-1', 'a', ...sent]])
+})
+
+test('a refused password that the host no longer uses is not updated, but the typed one can be saved', async () => {
+  const page = await openReady((fake) => {
+    fake.vault = 'open'
+    fake.hosts = [{ id: 'a', name: 'Core', kind: 'ssh', address: 'admin@switch-1', notes: '' }]
+  })
+  await connectAndRefuse(page)
+
+  await page.getByRole('checkbox', { name: 'Save password' }).check()
+
+  expect(await page.getByRole('checkbox', { name: /^Update/ }).count()).toBe(0)
 })

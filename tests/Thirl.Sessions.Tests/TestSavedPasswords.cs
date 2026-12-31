@@ -17,6 +17,13 @@ internal sealed class TestSavedPasswords : ISavedPasswords
         _passwords[id] = new Saved(password, [host]);
     }
 
+    /// <summary>The user puts another one in its place.</summary>
+    public void Replace(string id, string password)
+    {
+        var old = _passwords[id];
+        _passwords[id] = new Saved(password, old.Hosts) { Number = old.Number + 1 };
+    }
+
     public void Unlock()
     {
         _opened.TrySetResult();
@@ -48,9 +55,14 @@ internal sealed class TestSavedPasswords : ISavedPasswords
         return Task.FromResult(AllowProblem);
     }
 
-    public Task RefuseAsync(string id)
+    public bool IsCurrent(SavedPasswordVersion version)
     {
-        _passwords[id].IsRefused = true;
+        return _passwords[version.Id].Number == version.Number;
+    }
+
+    public Task RefuseAsync(SavedPasswordVersion refused)
+    {
+        _passwords[refused.Id].IsRefused |= IsCurrent(refused);
         return Task.CompletedTask;
     }
 
@@ -71,18 +83,21 @@ internal sealed class TestSavedPasswords : ISavedPasswords
             return new SavedPasswordAnswer(null, SavedPasswordProblem.Missing);
         }
 
+        var version = new SavedPasswordVersion(id, id, saved.Number);
         var isOther = !saved.Hosts.Contains(host);
         if (isOther || saved.IsRefused)
         {
-            return new SavedPasswordAnswer(null, Question: new SavedPasswordQuestion(id, isOther, saved.IsRefused));
+            return new SavedPasswordAnswer(null, Question: new SavedPasswordQuestion(id, isOther, saved.IsRefused), Version: version);
         }
 
         Taken++;
-        return new SavedPasswordAnswer(Secret.Of(saved.Password), Name: id);
+        return new SavedPasswordAnswer(Secret.Of(saved.Password), Version: version);
     }
 
     private sealed record Saved(string Password, HashSet<HostPlace> Hosts)
     {
         public bool IsRefused { get; set; }
+
+        public int Number { get; init; }
     }
 }

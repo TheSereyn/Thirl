@@ -95,7 +95,7 @@ public sealed class SaveTypedPasswordTests(OpenSshServer server) : VaultScenario
         var hostId = IdOf(list.GetProperty("hosts").EnumerateArray().Single(host => host.GetProperty("address").GetString() == own.Address));
         var sessionId = await OpenAsync(engine, own.Address, oldId, cancellationToken);
         var asked = await engine.WaitForAsync(sessionId, "awaitingPassword", cancellationToken);
-        await Assert.That(asked.GetProperty("refusedPassword").GetString()).IsEqualTo(own.Address);
+        await Assert.That(asked.GetProperty("refusedPassword").GetProperty("name").GetString()).IsEqualTo(own.Address);
         await engine.CallAsync("session/answerPassword", new { sessionId, password = own.Password, save = true }, cancellationToken);
         await engine.WaitForAsync(sessionId, "connected", cancellationToken);
 

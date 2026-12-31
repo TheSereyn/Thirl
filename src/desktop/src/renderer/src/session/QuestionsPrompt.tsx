@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import type { HostQuestion, SavedPasswordProblem } from '../../../shared/session'
+import type { HostQuestion, RefusedPassword, SavedPasswordProblem } from '../../../shared/session'
 import { PrimaryButton } from '../controls/PrimaryButton'
 import { SaveBox, type SaveChoice, type SaveOffer } from '../vault/SaveBox'
 import { describeSavedPassword } from '../vault/words'
@@ -18,7 +18,7 @@ interface QuestionsPromptProps {
   /** The session had a shell, and dropped. See Prompt. */
   afterDrop: boolean
   /** The saved password that the host refused. */
-  refusedPassword?: string
+  refusedPassword?: RefusedPassword
   /** Set to offer to save the password. */
   save?: SaveOffer
   onAnswer: (answers: string[], save: SaveChoice) => void
@@ -46,7 +46,7 @@ export function QuestionsPrompt(props: QuestionsPromptProps): React.JSX.Element 
   const firstField = useRef<HTMLInputElement>(null)
   const [choice, setChoice] = useState<SaveChoice>(save?.start ?? 'none')
 
-  const about = savedPassword && describeSavedPassword(savedPassword, refusedPassword)
+  const about = savedPassword && describeSavedPassword(savedPassword, refusedPassword?.name)
   const notice = about ?? (again ? 'The host did not accept that. Try again.' : undefined)
 
   const submit = (): void => {

@@ -59,7 +59,7 @@ test('parseChange keeps only what belongs to the state', () => {
     again: true,
     instruction: 'Two steps',
     questions,
-    refusedPassword: 'Lab'
+    refusedPassword: { id: 'p1', name: 'Lab' }
   }
   expect(parseChange({ ...change, ...asked })).toEqual({ sessionId: 's', status: asked })
 })

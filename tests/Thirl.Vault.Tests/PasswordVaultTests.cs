@@ -296,7 +296,7 @@ public sealed class PasswordVaultTests : IDisposable
     public async Task Refused_IsRememberedAfterARestart_UntilTheUserSaysThatItIsRight(CancellationToken cancellationToken)
     {
         var (first, id) = await CreateWithPasswordAsync(cancellationToken);
-        await first.RefuseAsync(id);
+        await first.RefuseAsync(Version(id));
         await Assert.That(await TakeAsync(first, id, _switch, cancellationToken)).IsEqualTo("refused");
         await Assert.That(await TakeAsync(first, id, _other, cancellationToken)).IsEqualTo("other host, refused");
 
@@ -319,12 +319,12 @@ public sealed class PasswordVaultTests : IDisposable
     public async Task Refused_WhileTheUserSaysThatItIsRight_StaysRefused(CancellationToken cancellationToken)
     {
         var (vault, id) = await CreateWithPasswordAsync(cancellationToken);
-        await vault.RefuseAsync(id);
+        await vault.RefuseAsync(Version(id));
         var second = Task.CompletedTask;
         _file.WhileWriting = () =>
         {
             _file.WhileWriting = null;
-            second = vault.RefuseAsync(id);
+            second = vault.RefuseAsync(Version(id));
         };
 
         await vault.AllowAsync(id, _switch, knowsOfRefusal: true, cancellationToken);
@@ -339,7 +339,7 @@ public sealed class PasswordVaultTests : IDisposable
         var (vault, id) = await CreateWithPasswordAsync(cancellationToken);
         _file.WriteFailure = new IOException("No space left on device");
 
-        await vault.RefuseAsync(id);
+        await vault.RefuseAsync(Version(id));
 
         await Assert.That(await TakeAsync(vault, id, _switch, cancellationToken)).IsEqualTo("refused");
         await Assert.That(await vault.AllowAsync(id, _switch, knowsOfRefusal: true, cancellationToken)).IsEqualTo(SavedPasswordProblem.Unavailable);
@@ -351,26 +351,42 @@ public sealed class PasswordVaultTests : IDisposable
     {
         var (vault, id) = await CreateWithPasswordAsync(cancellationToken);
         await vault.AllowHostAsync(id, _other, cancellationToken);
-        await vault.RefuseAsync(id);
+        await vault.RefuseAsync(Version(id));
         using var password = Secret.Of("new one");
 
-        await vault.UpdateAsync(id, password, cancellationToken);
+        await vault.UpdateAsync(Version(id), password, cancellationToken);
 
         await Assert.That(await TakeAsync(vault, id, _switch, cancellationToken)).IsEqualTo("new one");
         await Assert.That(await TakeAsync(vault, id, _other, cancellationToken)).IsEqualTo("new one");
         await Assert.That((await vault.ListAsync(cancellationToken)).Single()).IsEqualTo(new SavedPassword(id, "admin@switch-1.example.com", WasRefused: false));
-        await Assert.That(await ProblemAsync(() => vault.UpdateAsync("nothing", password, cancellationToken))).IsEqualTo(VaultProblem.UnknownPassword);
+        await Assert.That(await ProblemAsync(() => vault.UpdateAsync(Version("nothing"), password, cancellationToken))).IsEqualTo(VaultProblem.UnknownPassword);
+    }
+
+    [Test]
+    public async Task Update_CountsOnlyForTheVersionThatTheUserSaw_AndSoDoesARefusal(CancellationToken cancellationToken)
+    {
+        var (vault, id) = await CreateWithPasswordAsync(cancellationToken);
+        using var first = Secret.Of("first");
+        using var second = Secret.Of("second");
+        await Assert.That(await vault.UpdateAsync(Version(id), first, cancellationToken)).IsTrue();
+
+        await Assert.That(await vault.UpdateAsync(Version(id), second, cancellationToken)).IsFalse();
+        await vault.RefuseAsync(Version(id));
+
+        await Assert.That(await TakeAsync(vault, id, _switch, cancellationToken)).IsEqualTo("first");
+        await vault.RefuseAsync(Version(id) with { Number = 1 });
+        await Assert.That(await TakeAsync(vault, id, _switch, cancellationToken)).IsEqualTo("refused");
     }
 
     [Test]
     public async Task Update_ThatCannotBeSaved_KeepsTheOldOne(CancellationToken cancellationToken)
     {
         var (vault, id) = await CreateWithPasswordAsync(cancellationToken);
-        await vault.RefuseAsync(id);
+        await vault.RefuseAsync(Version(id));
         _file.WriteFailure = new IOException("No space left on device");
         using var password = Secret.Of("new one");
 
-        await Assert.That(await ProblemAsync(() => vault.UpdateAsync(id, password, cancellationToken))).IsEqualTo(VaultProblem.Unavailable);
+        await Assert.That(await ProblemAsync(() => vault.UpdateAsync(Version(id), password, cancellationToken))).IsEqualTo(VaultProblem.Unavailable);
 
         await Assert.That(await TakeAsync(vault, id, _switch, cancellationToken)).IsEqualTo("refused");
         await vault.AllowAsync(id, _switch, knowsOfRefusal: true, cancellationToken);
@@ -481,6 +497,12 @@ public sealed class PasswordVaultTests : IDisposable
     {
         using var secret = Secret.Of(password);
         return await vault.AddAsync("admin@switch-1.example.com", secret, _switch, cancellationToken);
+    }
+
+    /// <summary>The saved password before anybody replaced it.</summary>
+    private static SavedPasswordVersion Version(string id)
+    {
+        return new SavedPasswordVersion(id, "", 0);
     }
 
     /// <summary>The password, or what is in the way.</summary>

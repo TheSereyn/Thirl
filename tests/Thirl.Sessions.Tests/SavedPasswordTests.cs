@@ -12,6 +12,8 @@ public sealed class SavedPasswordTests : SessionScenario
     /// <summary>A host that the password was not chosen for.</summary>
     private const string Other = "deploy@web-02";
 
+    private static readonly SavedPasswordVersion _refused = new(Id, Id, 0);
+
     public SavedPasswordTests()
     {
         SavedPasswords.Add(Id, Password, Address().Place);
@@ -45,7 +47,7 @@ public sealed class SavedPasswordTests : SessionScenario
         attempt.Refuse();
         var asked = attempt.AskPasswordAsync(again: true);
 
-        await Assert.That(await NextAsync<SessionStatus.AwaitingPassword>(cancellationToken)).IsEqualTo(new SessionStatus.AwaitingPassword(Again: true, SavedPasswordProblem.Refused, Refused: Id));
+        await Assert.That(await NextAsync<SessionStatus.AwaitingPassword>(cancellationToken)).IsEqualTo(new SessionStatus.AwaitingPassword(Again: true, SavedPasswordProblem.Refused, Refused: _refused));
         session.AnswerPassword("typed");
         await Assert.That(await TextOfAsync(asked)).IsEqualTo("typed");
         await NextAsync<SessionStatus.Connecting>(cancellationToken);
@@ -333,7 +335,7 @@ public sealed class SavedPasswordTests : SessionScenario
             await SavedPasswords.AllowAsync(Id, Address(Other).Place, knowsOfRefusal: false, cancellationToken);
         }
 
-        await SavedPasswords.RefuseAsync(Id);
+        await SavedPasswords.RefuseAsync(_refused);
         var (session, attempt) = await ConnectToSignInAsync(cancellationToken, savedPasswordId: Id, address: Other);
         _ = attempt.AskPasswordAsync();
         await NextAsync<SessionStatus.AwaitingSavedPassword>(cancellationToken);
@@ -341,7 +343,7 @@ public sealed class SavedPasswordTests : SessionScenario
         session.SkipSavedPassword();
         await NextAsync<SessionStatus.Connecting>(cancellationToken);
 
-        await Assert.That((await NextAsync<SessionStatus.AwaitingPassword>(cancellationToken)).Refused).IsEqualTo(isKnownHost ? Id : null);
+        await Assert.That((await NextAsync<SessionStatus.AwaitingPassword>(cancellationToken)).Refused).IsEqualTo(isKnownHost ? _refused : null);
     }
 
     [Test]
@@ -561,7 +563,7 @@ public sealed class SavedPasswordTests : SessionScenario
             attempt.Refuse();
             _ = attempt.AskPasswordAsync(again: true);
 
-            await Assert.That(await NextAsync<SessionStatus.AwaitingPassword>(cancellationToken)).IsEqualTo(new SessionStatus.AwaitingPassword(Again: true, Refused: Id));
+            await Assert.That(await NextAsync<SessionStatus.AwaitingPassword>(cancellationToken)).IsEqualTo(new SessionStatus.AwaitingPassword(Again: true, Refused: _refused));
         }
 
         await Assert.That(SavedPasswords.Taken).IsEqualTo(1);
@@ -577,13 +579,58 @@ public sealed class SavedPasswordTests : SessionScenario
         await TypeAsync(session, attempt, "new", cancellationToken, again: true);
         var shell = attempt.Accept(Key);
         await NextAsync<SessionStatus.Connected>(cancellationToken);
-        await Assert.That(session.RefusedPassword).IsEqualTo(new RefusedPassword(Id, Id));
-        SavedPasswords.Add(Id, "new", Address().Place);
+        await Assert.That(session.RefusedPassword).IsEqualTo(_refused);
+        SavedPasswords.Replace(Id, "new");
 
-        session.TakeSavedPassword(Id);
+        session.AdoptSavedPassword(Id);
 
         await Assert.That(session.RefusedPassword).IsNull();
         shell.End(EndReason.ConnectionLost);
+        await Assert.That(await TextOfAsync((await NextAttemptAsync(cancellationToken)).AskPasswordAsync())).IsEqualTo("new");
+    }
+
+    [Test]
+    public async Task Declined_AndPutRight_IsOfferedAfterADrop(CancellationToken cancellationToken)
+    {
+        KeepsPasswords = false;
+        await SavedPasswords.RefuseAsync(_refused);
+        var (session, attempt) = await ConnectToSignInAsync(cancellationToken, savedPasswordId: Id);
+        var asked = attempt.AskPasswordAsync();
+        await NextAsync<SessionStatus.AwaitingSavedPassword>(cancellationToken);
+        session.SkipSavedPassword();
+        await NextAsync<SessionStatus.Connecting>(cancellationToken);
+        await NextAsync<SessionStatus.AwaitingPassword>(cancellationToken);
+        session.AnswerPassword("new");
+        await TextOfAsync(asked);
+        await NextAsync<SessionStatus.Connecting>(cancellationToken);
+        var shell = attempt.Accept(Key);
+        await NextAsync<SessionStatus.Connected>(cancellationToken);
+        SavedPasswords.Replace(Id, "new");
+
+        session.AdoptSavedPassword(Id);
+
+        shell.End(EndReason.ConnectionLost);
+        await Assert.That(await TextOfAsync((await NextAttemptAsync(cancellationToken)).AskPasswordAsync())).IsEqualTo("new");
+    }
+
+    [Test]
+    public async Task Refused_ThatWasReplacedInTheMeantime_IsNoLongerNamed_AndLeavesTheNewOneAlone(CancellationToken cancellationToken)
+    {
+        KeepsPasswords = false;
+        var (session, attempt) = await ConnectToSignInAsync(cancellationToken, savedPasswordId: Id);
+        await TextOfAsync(attempt.AskPasswordAsync());
+        SavedPasswords.Replace(Id, "new");
+
+        attempt.Refuse();
+
+        await Assert.That(SavedPasswords.IsRefused(Id)).IsFalse();
+        var asked = attempt.AskPasswordAsync(again: true);
+        await Assert.That(await NextAsync<SessionStatus.AwaitingPassword>(cancellationToken)).IsEqualTo(new SessionStatus.AwaitingPassword(Again: true));
+        session.AnswerPassword("typed");
+        await TextOfAsync(asked);
+        await NextAsync<SessionStatus.Connecting>(cancellationToken);
+        attempt.Accept(Key).End(EndReason.ConnectionLost);
+        await NextAsync<SessionStatus.Connected>(cancellationToken);
         await Assert.That(await TextOfAsync((await NextAttemptAsync(cancellationToken)).AskPasswordAsync())).IsEqualTo("new");
     }
 
@@ -603,7 +650,7 @@ public sealed class SavedPasswordTests : SessionScenario
 
         var asked = await NextAsync<SessionStatus.AwaitingAnswers>(cancellationToken);
         await Assert.That(asked.Saved).IsNull();
-        await Assert.That(asked.Refused).IsEqualTo(Id);
+        await Assert.That(asked.Refused).IsEqualTo(_refused);
         await Assert.That(asked.CanSave).IsTrue();
     }
 

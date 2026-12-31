@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import type { SavedPasswordProblem } from '../../../shared/session'
+import type { RefusedPassword, SavedPasswordProblem } from '../../../shared/session'
 import { PrimaryButton } from '../controls/PrimaryButton'
 import { SaveBox, type SaveChoice, type SaveOffer } from '../vault/SaveBox'
 import { describeSavedPassword } from '../vault/words'
@@ -14,7 +14,7 @@ interface PasswordPromptProps {
   /** The session had a shell, and dropped. See Prompt. */
   afterDrop: boolean
   /** The saved password that the host refused. */
-  refusedPassword?: string
+  refusedPassword?: RefusedPassword
   /** Set to offer to save the password. */
   save?: SaveOffer
   onAnswer: (password: string, save: SaveChoice) => void
@@ -27,7 +27,7 @@ export function PasswordPrompt(props: PasswordPromptProps): React.JSX.Element {
   const field = useRef<HTMLInputElement>(null)
   const [choice, setChoice] = useState<SaveChoice>(save?.start ?? 'none')
 
-  const about = savedPassword && describeSavedPassword(savedPassword, refusedPassword)
+  const about = savedPassword && describeSavedPassword(savedPassword, refusedPassword?.name)
   const notice = about ?? (again ? 'The host did not accept that password. Try again.' : undefined)
 
   const submit = (): void => {

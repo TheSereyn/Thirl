@@ -7,9 +7,11 @@
     <Project Path="src/Thirl.Sessions/Thirl.Sessions.csproj" />
     <Project Path="src/Thirl.Ssh/Thirl.Ssh.csproj" />
     <Project Path="src/Thirl.Telnet/Thirl.Telnet.csproj" />
+    <Project Path="src/Thirl.Vault/Thirl.Vault.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Thirl.Engine.Tests/Thirl.Engine.Tests.csproj" />
     <Project Path="tests/Thirl.Sessions.Tests/Thirl.Sessions.Tests.csproj" />
+    <Project Path="tests/Thirl.Vault.Tests/Thirl.Vault.Tests.csproj" />
   </Folder>
 </Solution>

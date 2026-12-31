@@ -203,11 +203,12 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings, Hos
     {
         try
         {
-            return new ReadHostsResponse(Messages.ToInfo(await hosts.ReadAsync(cancellationToken)).Hosts, IsDamaged: false);
+            var list = Messages.ToInfo(await hosts.ReadAsync(cancellationToken));
+            return new ReadHostsResponse(list.Hosts, list.Folders ?? [], IsDamaged: false);
         }
         catch (FormatException)
         {
-            return new ReadHostsResponse([], IsDamaged: true);
+            return new ReadHostsResponse([], [], IsDamaged: true);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
@@ -218,14 +219,14 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings, Hos
     [JsonRpcMethod("hosts/add", UseSingleObjectParameterDeserialization = true)]
     public Task<HostListInfo> AddHostAsync(AddHostRequest request, CancellationToken cancellationToken)
     {
-        var details = DetailsOf(request.Name, request.Kind, request.Address, request.Line, request.Notes);
+        var details = DetailsOf(request.Name, request.Kind, request.Address, request.Line, request.Notes, request.FolderId);
         return ChangeHostsAsync(list => list.Add(details), cancellationToken, startAgain: true);
     }
 
     [JsonRpcMethod("hosts/change", UseSingleObjectParameterDeserialization = true)]
     public Task<HostListInfo> ChangeHostAsync(ChangeHostRequest request, CancellationToken cancellationToken)
     {
-        var details = DetailsOf(request.Name, request.Kind, request.Address, request.Line, request.Notes);
+        var details = DetailsOf(request.Name, request.Kind, request.Address, request.Line, request.Notes, request.FolderId);
         return ChangeHostsAsync(list => list.Change(request.Id, details), cancellationToken);
     }
 
@@ -233,6 +234,24 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings, Hos
     public Task<HostListInfo> DeleteHostAsync(DeleteHostRequest request, CancellationToken cancellationToken)
     {
         return ChangeHostsAsync(list => list.Delete(request.Id), cancellationToken);
+    }
+
+    [JsonRpcMethod("hosts/addFolder", UseSingleObjectParameterDeserialization = true)]
+    public Task<HostListInfo> AddFolderAsync(AddFolderRequest request, CancellationToken cancellationToken)
+    {
+        return ChangeHostsAsync(list => list.AddFolder(request.Name, request.ParentId, out var changed) is { } problem ? throw RefuseFolder(problem) : changed!, cancellationToken, startAgain: true);
+    }
+
+    [JsonRpcMethod("hosts/renameFolder", UseSingleObjectParameterDeserialization = true)]
+    public Task<HostListInfo> RenameFolderAsync(RenameFolderRequest request, CancellationToken cancellationToken)
+    {
+        return ChangeHostsAsync(list => list.RenameFolder(request.Id, request.Name, out var changed) is { } problem ? throw RefuseFolder(problem) : changed!, cancellationToken);
+    }
+
+    [JsonRpcMethod("hosts/deleteFolder", UseSingleObjectParameterDeserialization = true)]
+    public Task<HostListInfo> DeleteFolderAsync(DeleteFolderRequest request, CancellationToken cancellationToken)
+    {
+        return ChangeHostsAsync(list => list.DeleteFolder(request.Id), cancellationToken);
     }
 
     [JsonRpcMethod("settings/read")]
@@ -280,7 +299,11 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings, Hos
         catch (Exception error) when (error is KeyNotFoundException or FormatException)
         {
             // A damaged list counts as an empty one.
-            throw Refuse(ErrorCodes.UnknownHost, "There is no such host.");
+            throw Refuse(ErrorCodes.UnknownHost, "There is no such host or folder.");
+        }
+        catch (ArgumentException error)
+        {
+            throw RefuseValue(error.Message);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
@@ -288,11 +311,11 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings, Hos
         }
     }
 
-    private static HostDetails DetailsOf(string name, SessionKind kind, string address, LineSettingsInfo? line, string notes)
+    private static HostDetails DetailsOf(string name, SessionKind kind, string address, LineSettingsInfo? line, string notes, string? folderId)
     {
         try
         {
-            var problem = Messages.ToDetails(name, kind, address, line, notes, out var details);
+            var problem = Messages.ToDetails(name, kind, address, line, notes, folderId, out var details);
             return details ?? throw RefuseAddress(problem);
         }
         catch (ArgumentException error)
@@ -304,6 +327,11 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings, Hos
     private static LocalRpcException RefuseAddress(AddressProblem? problem)
     {
         return Refuse(Messages.ToCode(problem ?? AddressProblem.InvalidHost), "The address is not valid.");
+    }
+
+    private static LocalRpcException RefuseFolder(FolderProblem problem)
+    {
+        return Refuse(Messages.ToCode(problem), "The folder cannot be there.");
     }
 
     private static LineSettings SettingsOf(LineSettingsInfo? line)

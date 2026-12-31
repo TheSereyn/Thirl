@@ -107,7 +107,7 @@ internal static class Messages
 
     /// <returns>What is wrong with the address, or null when nothing is.</returns>
     /// <exception cref="ArgumentException">Something else is wrong.</exception>
-    public static AddressProblem? ToDetails(string name, SessionKind kind, string address, LineSettingsInfo? line, string notes, out HostDetails? details)
+    public static AddressProblem? ToDetails(string name, SessionKind kind, string address, LineSettingsInfo? line, string notes, string? folderId, out HostDetails? details)
     {
         var hostKind = kind switch
         {
@@ -116,12 +116,22 @@ internal static class Messages
             SessionKind.Serial => HostKind.Serial,
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown kind."),
         };
-        return HostDetails.Create(name, hostKind, address, line is null ? null : ToSettings(line), notes, out details);
+        return HostDetails.Create(name, hostKind, address, line is null ? null : ToSettings(line), notes, folderId, out details);
     }
 
     public static HostListInfo ToInfo(HostList list)
     {
-        return new HostListInfo([.. list.Hosts.Select(ToInfo)]);
+        return new HostListInfo([.. list.Hosts.Select(ToInfo)], [.. list.Folders.Select(folder => new FolderInfo(folder.Id, folder.Name, folder.ParentId))]);
+    }
+
+    public static int ToCode(FolderProblem problem)
+    {
+        return problem switch
+        {
+            FolderProblem.NameTaken => ErrorCodes.FolderNameTaken,
+            FolderProblem.TooDeep => ErrorCodes.FolderTooDeep,
+            _ => throw new ArgumentOutOfRangeException(nameof(problem), problem, "Unknown problem."),
+        };
     }
 
     private static SavedHostInfo ToInfo(SavedHost host)
@@ -134,7 +144,7 @@ internal static class Messages
             HostKind.Serial => SessionKind.Serial,
             _ => throw new ArgumentOutOfRangeException(nameof(host), details.Kind, "Unknown kind."),
         };
-        return new SavedHostInfo(host.Id, details.Name, kind, details.Address, details.Notes, details.Line is null ? null : ToInfo(details.Line));
+        return new SavedHostInfo(host.Id, details.Name, kind, details.Address, details.Notes, details.Line is null ? null : ToInfo(details.Line), details.FolderId);
     }
 
     private static LineSettingsInfo ToInfo(LineSettings line)

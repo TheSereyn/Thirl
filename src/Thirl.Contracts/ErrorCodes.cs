@@ -36,6 +36,12 @@ public static class ErrorCodes
     /// <summary>The file with the saved hosts cannot be read or written.</summary>
     public const int HostsUnavailable = 1011;
 
-    /// <summary>There is no saved host with this id. Something else can have deleted it, or damaged the list.</summary>
+    /// <summary>There is no saved host or folder with this id. Something else can have deleted it, or damaged the list.</summary>
     public const int UnknownHost = 1012;
+
+    /// <summary>Another folder in the same place has this name.</summary>
+    public const int FolderNameTaken = 1013;
+
+    /// <summary>Folders cannot be this deep inside each other.</summary>
+    public const int FolderTooDeep = 1014;
 }

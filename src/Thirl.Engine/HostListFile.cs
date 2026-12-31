@@ -69,7 +69,7 @@ internal sealed class HostListFile(string dataFolder) : IAsyncDisposable
         try
         {
             var list = JsonSerializer.Deserialize<HostListInfo>(text, _format) ?? throw new FormatException("There is no list.");
-            return new HostList(list.Hosts.Select(ToHost));
+            return new HostList(list.Hosts.Select(ToHost), (list.Folders ?? []).Select(ToFolder));
         }
         catch (Exception error) when (error is JsonException or ArgumentException)
         {
@@ -77,10 +77,15 @@ internal sealed class HostListFile(string dataFolder) : IAsyncDisposable
         }
     }
 
+    private static Folder ToFolder(FolderInfo? folder)
+    {
+        return folder is null ? throw new FormatException("A folder is missing.") : new Folder(folder.Id, folder.Name, folder.ParentId);
+    }
+
     private static SavedHost ToHost(SavedHostInfo? host)
     {
         // JSON can hold null where the contract does not.
-        return host is not null && Messages.ToDetails(host.Name, host.Kind, host.Address, host.Line, host.Notes, out var details) is null && details is not null
+        return host is not null && Messages.ToDetails(host.Name, host.Kind, host.Address, host.Line, host.Notes, host.FolderId, out var details) is null && details is not null
             ? new SavedHost(host.Id, details)
             : throw new FormatException("A host is not valid.");
     }

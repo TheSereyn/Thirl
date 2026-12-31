@@ -12,7 +12,7 @@ import {
   tabs,
   TERMINAL
 } from '../../../../test/session'
-import { defaultLine } from '../../../shared/session'
+import { defaultLine, type SessionStatus } from '../../../shared/session'
 
 function panel(page: Page): ReturnType<Page['locator']> {
   return page.getByRole('navigation', { name: 'Hosts' })
@@ -154,6 +154,12 @@ function savedHost(page: Page, name: string): ReturnType<Page['locator']> {
   return page.getByRole('list', { name: 'Saved hosts' }).getByRole('button', { name }).first()
 }
 
+/** Changes the session that was opened last, once there are this many. Before that, the change would go nowhere. */
+async function changeNth(page: Page, count: number, status: SessionStatus): Promise<void> {
+  await expect.poll(async () => (await calls(page, 'open')).length).toBe(count)
+  await change(page, status)
+}
+
 test('the open sessions show with their state, also those that are not saved', async () => {
   const page = await openConnected()
   expect(await listed(page, 'Open sessions')).toEqual(['deploy@web-01 | connected'])
@@ -189,7 +195,7 @@ test('a click on a saved host that is open goes to its session, and a double-cli
 test('a saved host whose session has ended opens a new one', async () => {
   const page = await openWithHosts()
   await savedHost(page, 'alpha').click()
-  await change(page, connectedByTelnet)
+  await changeNth(page, 1, connectedByTelnet)
   await change(page, { state: 'ended', reason: 'closedByHost', signInMethods: [] })
   await page.getByRole('button', { name: 'Reconnect' }).waitFor()
 
@@ -202,7 +208,7 @@ test('a saved host whose session has ended opens a new one', async () => {
 test('a host that could not be reached is tried again in the same tab', async () => {
   const page = await openWithHosts()
   await savedHost(page, 'alpha').click()
-  await change(page, { state: 'ended', reason: 'nameNotFound', signInMethods: [] })
+  await changeNth(page, 1, { state: 'ended', reason: 'nameNotFound', signInMethods: [] })
   await expect.poll(() => tabs(page)).toEqual(['alpha, ended, not encrypted'])
 
   // From the list, and from the address that is still there.
@@ -218,7 +224,7 @@ test('a host that could not be reached is tried again in the same tab', async ()
 test('the menu of a saved host opens another session, with the mouse', async () => {
   const page = await openWithHosts()
   await savedHost(page, 'alpha').click()
-  await change(page, connectedByTelnet)
+  await changeNth(page, 1, connectedByTelnet)
 
   await savedHost(page, 'alpha').click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Open another session' }).click()

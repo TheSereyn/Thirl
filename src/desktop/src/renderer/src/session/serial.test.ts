@@ -112,7 +112,7 @@ test('refreshing finds an adapter that was just plugged in, and says so', async 
   await page.getByRole('button', { name: 'Refresh' }).click()
 
   await status(page, '1 port found').waitFor()
-  expect(await choice(page, 'Port').inputValue()).toBe('/dev/ttyUSB0')
+  await expect.poll(() => choice(page, 'Port').inputValue()).toBe('/dev/ttyUSB0')
 })
 
 test('refreshing keeps the port that the user chose', async () => {

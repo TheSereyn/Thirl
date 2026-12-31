@@ -48,6 +48,11 @@ public abstract class VaultScenario
         return PasswordIdOf(list.GetProperty("hosts")[0]);
     }
 
+    private protected static async Task<JsonElement> PasswordsAsync(EngineClient engine, CancellationToken cancellationToken)
+    {
+        return (await engine.CallAsync("vault/listPasswords", null, cancellationToken)).GetProperty("passwords");
+    }
+
     private protected async Task<EngineClient> UnlockedAsync(CancellationToken cancellationToken)
     {
         var engine = new EngineClient(DataFolder);

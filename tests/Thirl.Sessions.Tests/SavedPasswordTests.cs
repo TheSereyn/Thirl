@@ -9,6 +9,9 @@ public sealed class SavedPasswordTests : SessionScenario
     private const string Id = "one";
     private const string Password = "saved \u00e9";
 
+    /// <summary>A host that the password was not chosen for.</summary>
+    private const string Other = "deploy@web-02";
+
     public SavedPasswordTests()
     {
         SavedPasswords.Add(Id, Password, Address().Place);
@@ -124,16 +127,176 @@ public sealed class SavedPasswordTests : SessionScenario
     }
 
     [Test]
-    [Arguments("missing", SavedPasswordProblem.Missing)]
-    [Arguments("other", SavedPasswordProblem.OtherHost)]
-    public async Task ThatCannotBeUsed_AsksTheUser_AndSaysWhy(string id, SavedPasswordProblem expected, CancellationToken cancellationToken)
+    public async Task ThatIsMissing_AsksTheUser_AndSaysWhy(CancellationToken cancellationToken)
     {
-        SavedPasswords.Add("other", Password, new HostPlace("web-02", 22));
-        var (_, attempt) = await ConnectToSignInAsync(cancellationToken, savedPasswordId: id);
+        var (_, attempt) = await ConnectToSignInAsync(cancellationToken, savedPasswordId: "missing");
 
         _ = attempt.AskPasswordAsync();
 
-        await Assert.That((await NextAsync<SessionStatus.AwaitingPassword>(cancellationToken)).Saved).IsEqualTo(expected);
+        await Assert.That((await NextAsync<SessionStatus.AwaitingPassword>(cancellationToken)).Saved).IsEqualTo(SavedPasswordProblem.Missing);
+    }
+
+    [Test]
+    public async Task ForAnotherHost_IsSentOnceTheUserAgrees_AndTheNextTimeAtOnce(CancellationToken cancellationToken)
+    {
+        var (session, attempt) = await ConnectToSignInAsync(cancellationToken, savedPasswordId: Id, address: Other);
+        await Assert.That(session.UseSavedPassword).Throws<WrongStateException>();
+        var asked = attempt.AskPasswordAsync();
+        await Assert.That((await NextAsync<SessionStatus.AwaitingSavedPassword>(cancellationToken)).Question).IsEqualTo(new SavedPasswordQuestion(Id, IsOtherHost: true, WasRefused: false));
+        await Assert.That(SavedPasswords.Taken).IsEqualTo(0);
+
+        session.UseSavedPassword();
+
+        await NextAsync<SessionStatus.Connecting>(cancellationToken);
+        await Assert.That(await TextOfAsync(asked)).IsEqualTo(Password);
+        attempt.Accept(Key);
+        await NextAsync<SessionStatus.Connected>(cancellationToken);
+        var (_, second) = await ConnectToSignInAsync(cancellationToken, savedPasswordId: Id, address: Other);
+        await Assert.That(await TextOfAsync(second.AskPasswordAsync())).IsEqualTo(Password);
+    }
+
+    [Test]
+    public async Task ForAnotherHost_TheUserCanTypeInstead_AndIsNotAskedAgain(CancellationToken cancellationToken)
+    {
+        KeepsPasswords = false;
+        var (session, attempt) = await ConnectToSignInAsync(cancellationToken, savedPasswordId: Id, address: Other);
+        var asked = attempt.AskPasswordAsync();
+        await NextAsync<SessionStatus.AwaitingSavedPassword>(cancellationToken);
+
+        session.SkipSavedPassword();
+
+        await NextAsync<SessionStatus.Connecting>(cancellationToken);
+        await Assert.That(await NextAsync<SessionStatus.AwaitingPassword>(cancellationToken)).IsEqualTo(new SessionStatus.AwaitingPassword(Again: false));
+        session.AnswerPassword("typed");
+        await Assert.That(await TextOfAsync(asked)).IsEqualTo("typed");
+        await NextAsync<SessionStatus.Connecting>(cancellationToken);
+        attempt.Accept(Key).End(EndReason.ConnectionLost);
+        await NextAsync<SessionStatus.Connected>(cancellationToken);
+        _ = (await NextAttemptAsync(cancellationToken)).AskPasswordAsync();
+        await NextAsync<SessionStatus.AwaitingPassword>(cancellationToken);
+        await Assert.That(SavedPasswords.Taken).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task ForAnotherHost_IsNotSent_WhenThatCannotBeSaved(CancellationToken cancellationToken)
+    {
+        SavedPasswords.AllowProblem = SavedPasswordProblem.Unavailable;
+        var (session, attempt) = await ConnectToSignInAsync(cancellationToken, savedPasswordId: Id, address: Other);
+        _ = attempt.AskPasswordAsync();
+        await NextAsync<SessionStatus.AwaitingSavedPassword>(cancellationToken);
+
+        session.UseSavedPassword();
+
+        await NextAsync<SessionStatus.Connecting>(cancellationToken);
+        await Assert.That((await NextAsync<SessionStatus.AwaitingPassword>(cancellationToken)).Saved).IsEqualTo(SavedPasswordProblem.Unavailable);
+    }
+
+    [Test]
+    public async Task Closed_CannotBeUsedWithoutTheMasterPassword(CancellationToken cancellationToken)
+    {
+        SavedPasswords.Lock();
+        var (session, attempt) = await ConnectToSignInAsync(cancellationToken, savedPasswordId: Id);
+        _ = attempt.AskPasswordAsync();
+        await NextAsync<SessionStatus.AwaitingUnlock>(cancellationToken);
+
+        await Assert.That(session.UseSavedPassword).Throws<WrongStateException>();
+    }
+
+    [Test]
+    public async Task RefusedByOneHost_IsSentToNoOther_UntilTheUserSaysSo(CancellationToken cancellationToken)
+    {
+        SavedPasswords.Add(Id, Password, Address(Other).Place);
+        await SavedPasswords.AllowAsync(Id, Address().Place, knowsOfRefusal: false, cancellationToken);
+        var (_, first) = await ConnectToSignInAsync(cancellationToken, savedPasswordId: Id);
+        await TextOfAsync(first.AskPasswordAsync());
+        first.Refuse();
+
+        var (session, second) = await ConnectToSignInAsync(cancellationToken, savedPasswordId: Id, address: Other);
+        var asked = second.AskPasswordAsync();
+
+        await Assert.That((await NextAsync<SessionStatus.AwaitingSavedPassword>(cancellationToken)).Question).IsEqualTo(new SavedPasswordQuestion(Id, IsOtherHost: false, WasRefused: true));
+        await Assert.That(SavedPasswords.Taken).IsEqualTo(1);
+        session.UseSavedPassword();
+        await NextAsync<SessionStatus.Connecting>(cancellationToken);
+        await Assert.That(await TextOfAsync(asked)).IsEqualTo(Password);
+        await Assert.That(SavedPasswords.IsRefused(Id)).IsFalse();
+    }
+
+    [Test]
+    public async Task TwoHosts_GetItOneAfterTheOther_SoThatAWrongOneIsTriedOnce(CancellationToken cancellationToken)
+    {
+        await SavedPasswords.AllowAsync(Id, Address(Other).Place, knowsOfRefusal: false, cancellationToken);
+        var (_, first) = await ConnectToSignInAsync(cancellationToken, savedPasswordId: Id);
+        var (_, second) = await ConnectToSignInAsync(cancellationToken, savedPasswordId: Id, address: Other);
+        await TextOfAsync(first.AskPasswordAsync());
+        var waiting = second.AskPasswordAsync();
+        await Task.Delay(50, cancellationToken);
+        await Assert.That(waiting.IsCompleted).IsFalse();
+        await Assert.That(SavedPasswords.Taken).IsEqualTo(1);
+
+        first.Refuse();
+
+        await NextAsync<SessionStatus.AwaitingSavedPassword>(cancellationToken);
+        await Assert.That(SavedPasswords.Taken).IsEqualTo(1);
+    }
+
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task TwoHosts_TheSecondGetsIt_OnceTheFirstIsDone(bool isAccepted, CancellationToken cancellationToken)
+    {
+        await SavedPasswords.AllowAsync(Id, Address(Other).Place, knowsOfRefusal: false, cancellationToken);
+        var (_, first) = await ConnectToSignInAsync(cancellationToken, savedPasswordId: Id);
+        var (_, second) = await ConnectToSignInAsync(cancellationToken, savedPasswordId: Id, address: Other);
+        await TextOfAsync(first.AskPasswordAsync());
+        var waiting = second.AskPasswordAsync();
+
+        if (isAccepted)
+        {
+            first.Accept(Key);
+        }
+        else
+        {
+            // Nobody knows whether it was right.
+            first.Fail(EndReason.ConnectionLost);
+        }
+
+        await Assert.That(await TextOfAsync(waiting)).IsEqualTo(Password);
+    }
+
+    [Test]
+    [Arguments(0, false)]
+    [Arguments(61, true)]
+    public async Task ManyHosts_GetItAtOnce_WhileItWasAcceptedJustNow(int seconds, bool hasToWait, CancellationToken cancellationToken)
+    {
+        await SavedPasswords.AllowAsync(Id, Address(Other).Place, knowsOfRefusal: false, cancellationToken);
+        var (_, first) = await ConnectToSignInAsync(cancellationToken, savedPasswordId: Id);
+        await TextOfAsync(first.AskPasswordAsync());
+        first.Accept(Key);
+        await NextAsync<SessionStatus.Connected>(cancellationToken);
+        Time.Pass(TimeSpan.FromSeconds(seconds));
+        var (_, second) = await ConnectToSignInAsync(cancellationToken, savedPasswordId: Id, address: Other);
+        var (_, third) = await ConnectToSignInAsync(cancellationToken, savedPasswordId: Id);
+        await TextOfAsync(second.AskPasswordAsync());
+
+        var last = third.AskPasswordAsync();
+
+        await Task.WhenAny(last, Task.Delay(100, cancellationToken));
+        await Assert.That(last.IsCompleted).IsEqualTo(!hasToWait);
+    }
+
+    [Test]
+    public async Task ASessionThatIsClosed_LetsTheNextOneTry(CancellationToken cancellationToken)
+    {
+        await SavedPasswords.AllowAsync(Id, Address(Other).Place, knowsOfRefusal: false, cancellationToken);
+        var (closing, first) = await ConnectToSignInAsync(cancellationToken, savedPasswordId: Id);
+        var (_, second) = await ConnectToSignInAsync(cancellationToken, savedPasswordId: Id, address: Other);
+        await TextOfAsync(first.AskPasswordAsync());
+        var waiting = second.AskPasswordAsync();
+
+        await Sessions.CloseAsync(closing.Id);
+
+        await Assert.That(await TextOfAsync(waiting)).IsEqualTo(Password);
     }
 
     [Test]

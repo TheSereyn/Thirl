@@ -15,6 +15,10 @@ public sealed class PasswordVault : ISavedPasswords, IDisposable
     private readonly Action _changed;
     private readonly KeySettings _settings;
     private readonly Lock _lock = new();
+
+    /// <summary>The passwords that a host refused, by their ids. The file has them too, but it can be too late or fail.</summary>
+    private readonly HashSet<string> _refused = [];
+
     private OpenVault? _open;
     private TaskCompletionSource _opened = NewSignal();
     private int _isDeriving;
@@ -117,14 +121,53 @@ public sealed class PasswordVault : ISavedPasswords, IDisposable
         });
     }
 
-    /// <summary>Saves a password for a host, and returns its id. It can get another name, when there is one with this name.</summary>
+    /// <summary>Whether a password can have this name.</summary>
+    public static bool IsName(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        return VaultContents.IsName(name);
+    }
+
+    /// <summary>Saves a password for a host, and returns its id.</summary>
+    /// <param name="name">What to call it.</param>
+    /// <param name="password">The password.</param>
+    /// <param name="host">Where it may be sent.</param>
+    /// <param name="cancellationToken">Stops the wait for the file.</param>
+    /// <param name="keepsName">Whether to refuse a name that another one has. Otherwise this one gets a number after it.</param>
     /// <exception cref="VaultException">Nothing was saved.</exception>
-    public async Task<string> AddAsync(string name, Secret password, HostPlace host, CancellationToken cancellationToken)
+    public async Task<string> AddAsync(string name, Secret password, HostPlace host, CancellationToken cancellationToken, bool keepsName = false)
     {
         ArgumentNullException.ThrowIfNull(password);
         var id = "";
-        await ChangeAsync(contents => id = contents.Add(name, password.Copy(), host), cancellationToken);
+        await ChangeAsync(
+            contents =>
+            {
+                if (keepsName && contents.HasName(name))
+                {
+                    throw new VaultException(VaultProblem.NameTaken);
+                }
+
+                id = contents.Add(name, password.Copy(), host);
+            },
+            cancellationToken);
         return id;
+    }
+
+    /// <summary>What there is, without the passwords themselves.</summary>
+    /// <exception cref="VaultException">It cannot be read.</exception>
+    public async Task<IReadOnlyList<SavedPassword>> ListAsync(CancellationToken cancellationToken)
+    {
+        var stored = Parse(await ReadAsync(cancellationToken));
+        using var cipher = CipherFor(stored);
+        using var contents = stored.OpenContents(cipher);
+        return [.. contents.Entries.Select(entry => new SavedPassword(entry.Id, entry.Name, WasRefused(entry)))];
+    }
+
+    /// <summary>Lets a password go to one more host, because the user chose it for that.</summary>
+    /// <exception cref="VaultException">Nothing was saved.</exception>
+    public Task AllowHostAsync(string id, HostPlace host, CancellationToken cancellationToken)
+    {
+        return AllowHostAsync(id, host, isRight: false, cancellationToken);
     }
 
     /// <summary>Lets a password go to the new address of a saved host, but only when it could go to the old one.</summary>
@@ -158,19 +201,63 @@ public sealed class PasswordVault : ISavedPasswords, IDisposable
             var stored = Parse(await ReadAsync(cancellationToken));
             using var cipher = CipherFor(stored);
             using var contents = stored.OpenContents(cipher);
-            return contents.Find(id) is not { } entry ? new SavedPasswordAnswer(null, SavedPasswordProblem.Missing)
-                : !entry.Hosts.Contains(host) ? new SavedPasswordAnswer(null, SavedPasswordProblem.OtherHost)
+            if (contents.Find(id) is not { } entry)
+            {
+                return new SavedPasswordAnswer(null, SavedPasswordProblem.Missing);
+            }
+
+            var isOtherHost = !entry.Hosts.Contains(host);
+            var wasRefused = WasRefused(entry);
+            return isOtherHost || wasRefused
+                ? new SavedPasswordAnswer(null, Question: new SavedPasswordQuestion(entry.Name, isOtherHost, wasRefused))
                 : new SavedPasswordAnswer(entry.Password.Copy());
         }
         catch (VaultException error)
         {
-            return new SavedPasswordAnswer(null, error.Problem switch
-            {
-                VaultProblem.Closed => SavedPasswordProblem.Closed,
-                VaultProblem.Missing => SavedPasswordProblem.Missing,
-                _ => SavedPasswordProblem.Unavailable,
-            });
+            return new SavedPasswordAnswer(null, ProblemOf(error));
         }
+    }
+
+    public async Task<SavedPasswordProblem?> AllowAsync(string id, HostPlace host, bool knowsOfRefusal, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await AllowHostAsync(id, host, isRight: knowsOfRefusal, cancellationToken);
+            return null;
+        }
+        catch (VaultException error)
+        {
+            return ProblemOf(error);
+        }
+    }
+
+    public async Task RefuseAsync(string id)
+    {
+        lock (_lock)
+        {
+            _refused.Add(id);
+        }
+
+        try
+        {
+            await ChangeAsync(
+                contents =>
+                {
+                    // Not once the user has said again that it is right.
+                    if (contents.Find(id) is { WasRefused: false } entry && WasRefused(entry))
+                    {
+                        contents.Replace(entry with { WasRefused = true });
+                    }
+                },
+                CancellationToken.None);
+        }
+        catch (VaultException error)
+        {
+            // Until Thirl closes, it is known here.
+            await Console.Error.WriteLineAsync($"A refused password was not marked in the vault: {error.Message}");
+        }
+
+        _changed();
     }
 
     public Task WaitUntilOpenAsync(CancellationToken cancellationToken)
@@ -188,6 +275,52 @@ public sealed class PasswordVault : ISavedPasswords, IDisposable
             _isDisposed = true;
             _open?.Key.Dispose();
             _open = null;
+        }
+    }
+
+    private static SavedPasswordProblem ProblemOf(VaultException error)
+    {
+        return error.Problem switch
+        {
+            VaultProblem.Closed => SavedPasswordProblem.Closed,
+            VaultProblem.Missing or VaultProblem.UnknownPassword => SavedPasswordProblem.Missing,
+            _ => SavedPasswordProblem.Unavailable,
+        };
+    }
+
+    private bool WasRefused(VaultEntry entry)
+    {
+        lock (_lock)
+        {
+            return entry.WasRefused || _refused.Contains(entry.Id);
+        }
+    }
+
+    /// <param name="id">Which password.</param>
+    /// <param name="host">Where it may be sent from now on.</param>
+    /// <param name="isRight">Whether the user says so, although a host refused it.</param>
+    /// <param name="cancellationToken">Stops the wait for the file.</param>
+    private async Task AllowHostAsync(string id, HostPlace host, bool isRight, CancellationToken cancellationToken)
+    {
+        await ChangeAsync(
+            contents =>
+            {
+                var entry = contents.Find(id) ?? throw new VaultException(VaultProblem.UnknownPassword);
+                contents.Replace(entry with
+                {
+                    Hosts = entry.Hosts.Contains(host) ? entry.Hosts : [.. entry.Hosts, host],
+                    WasRefused = entry.WasRefused && !isRight,
+                });
+            },
+            cancellationToken);
+        if (isRight)
+        {
+            lock (_lock)
+            {
+                _refused.Remove(id);
+            }
+
+            _changed();
         }
     }
 
@@ -376,3 +509,9 @@ public sealed class PasswordVault : ISavedPasswords, IDisposable
     /// <param name="Header">The start of the file that it belongs to.</param>
     private sealed record OpenVault(IGuardedKey Key, byte[] Header);
 }
+
+/// <summary>What the user may see of a password in the vault.</summary>
+/// <param name="Id">What the list of hosts knows it by.</param>
+/// <param name="Name">What the user knows it by.</param>
+/// <param name="WasRefused">A host refused it, so Thirl asks before it sends it again.</param>
+public sealed record SavedPassword(string Id, string Name, bool WasRefused);

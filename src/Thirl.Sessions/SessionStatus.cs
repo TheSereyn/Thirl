@@ -21,6 +21,9 @@ public abstract record SessionStatus
     /// <summary>The saved password of the host is needed, and the user has to unlock it or to type the password.</summary>
     public sealed record AwaitingUnlock : SessionStatus;
 
+    /// <summary>The user decides whether the saved password goes to this host, or types the password.</summary>
+    public sealed record AwaitingSavedPassword(SavedPasswordQuestion Question) : SessionStatus;
+
     /// <param name="Again">The host refused the last password.</param>
     /// <param name="Saved">Why the saved password did not sign the session in, if there is one.</param>
     public sealed record AwaitingPassword(bool Again, SavedPasswordProblem? Saved = null) : SessionStatus;

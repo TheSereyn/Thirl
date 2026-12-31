@@ -2,20 +2,24 @@ namespace Thirl.Sessions;
 
 /// <summary>When one session may offer the saved password of its host. It keeps no copy of it.</summary>
 /// <param name="passwords">Has the password.</param>
+/// <param name="tries">Whether another session is trying it now.</param>
 /// <param name="id">Which one, or null when the user is always asked.</param>
 /// <param name="host">The host of the session.</param>
-internal sealed class SessionSavedPassword(ISavedPasswords passwords, string? id, HostPlace host)
+internal sealed class SessionSavedPassword(ISavedPasswords passwords, SavedPasswordTries tries, string? id, HostPlace host)
 {
     private readonly Lock _lock = new();
 
-    /// <summary>It is what the host judges next.</summary>
-    private bool _wasGiven;
+    /// <summary>Set while it is what the host judges next.</summary>
+    private SavedPasswordTries.Turn? _turn;
 
     /// <summary>Only once for each time that the session connects, because many tries can lock the user out.</summary>
     private bool _wasOffered;
 
     /// <summary>The host said no. Then only the user can say what is right.</summary>
     private bool _wasRefused;
+
+    /// <summary>Completes when the refusal is saved.</summary>
+    private Task _refusing = Task.CompletedTask;
 
     /// <summary>Whether the host refused it, so that this session does not offer it again.</summary>
     public bool IsRefused
@@ -32,10 +36,7 @@ internal sealed class SessionSavedPassword(ISavedPasswords passwords, string? id
     /// <summary>What the host judges next is something else, as on a new connection or once it asks for more.</summary>
     public void GiveOther()
     {
-        lock (_lock)
-        {
-            _wasGiven = false;
-        }
+        End(isAccepted: null);
     }
 
     /// <summary>The session had a shell and dropped, so the password may be offered again, unless it was refused.</summary>
@@ -52,12 +53,36 @@ internal sealed class SessionSavedPassword(ISavedPasswords passwords, string? id
     {
         lock (_lock)
         {
-            _wasRefused |= _wasGiven;
-            _wasGiven = false;
+            if (_turn is null || id is null)
+            {
+                return;
+            }
+
+            _wasRefused = true;
+
+            // Before the next session gets its turn.
+            _refusing = passwords.RefuseAsync(id);
+            End(isAccepted: false);
         }
     }
 
-    /// <summary>The password to offer to the host now, or what is wrong with it. Neither when there is nothing to offer or to say.</summary>
+    /// <summary>The host let the user in.</summary>
+    public void Accept()
+    {
+        End(isAccepted: true);
+    }
+
+    /// <summary>The attempt to connect is over, whatever came of it.</summary>
+    public Task FinishAsync()
+    {
+        lock (_lock)
+        {
+            End(isAccepted: null);
+            return _refusing;
+        }
+    }
+
+    /// <summary>The password to offer to the host now, or what is in the way. Nothing at all when there is nothing to offer or to say.</summary>
     public async Task<SavedPasswordAnswer> TakeAsync(CancellationToken cancellationToken)
     {
         lock (_lock)
@@ -68,20 +93,57 @@ internal sealed class SessionSavedPassword(ISavedPasswords passwords, string? id
             }
         }
 
-        var answer = await passwords.TakeAsync(id, host, cancellationToken);
-        if (answer.Password is not null)
+        var turn = await tries.BeginAsync(id, cancellationToken);
+        SavedPasswordAnswer? answer = null;
+        var isGiven = false;
+        try
         {
+            answer = await passwords.TakeAsync(id, host, cancellationToken);
             lock (_lock)
             {
-                _wasOffered = _wasGiven = true;
+                // Not once the attempt is over, because then nobody would end the turn.
+                cancellationToken.ThrowIfCancellationRequested();
+                if (answer.Password is not null)
+                {
+                    _turn = turn;
+                    _wasOffered = isGiven = true;
+                }
+            }
+
+            return answer;
+        }
+        catch
+        {
+            answer?.Password?.Dispose();
+            throw;
+        }
+        finally
+        {
+            if (!isGiven)
+            {
+                turn.End(isAccepted: null);
             }
         }
+    }
 
-        return answer;
+    /// <summary>The user wants it sent to this host.</summary>
+    /// <returns>What is wrong, or null when it is allowed.</returns>
+    public Task<SavedPasswordProblem?> AllowAsync(SavedPasswordQuestion question, CancellationToken cancellationToken)
+    {
+        return id is null ? Task.FromResult<SavedPasswordProblem?>(null) : passwords.AllowAsync(id, host, question.WasRefused, cancellationToken);
     }
 
     public Task WaitUntilOpenAsync(CancellationToken cancellationToken)
     {
         return passwords.WaitUntilOpenAsync(cancellationToken);
+    }
+
+    private void End(bool? isAccepted)
+    {
+        lock (_lock)
+        {
+            _turn?.End(isAccepted);
+            _turn = null;
+        }
     }
 }

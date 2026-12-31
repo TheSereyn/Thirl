@@ -80,11 +80,18 @@ public sealed class Session : IAsyncDisposable
         Ssh.AnswerPassword(password);
     }
 
-    /// <summary>The user types the password of the host, instead of unlocking the saved one.</summary>
+    /// <summary>The user types the password of the host, instead of unlocking or using the saved one.</summary>
     /// <exception cref="WrongStateException">The session does not wait for that.</exception>
     public void SkipSavedPassword()
     {
         Ssh.SkipSavedPassword();
+    }
+
+    /// <summary>The user wants the saved password sent to this host, now and later.</summary>
+    /// <exception cref="WrongStateException">The session did not ask for this.</exception>
+    public void UseSavedPassword()
+    {
+        Ssh.UseSavedPassword();
     }
 
     /// <summary>The user's answers to the host's questions, in their order.</summary>

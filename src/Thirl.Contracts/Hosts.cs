@@ -30,8 +30,10 @@ public sealed record HostListInfo(IReadOnlyList<SavedHostInfo> Hosts, IReadOnlyL
 public sealed record ReadHostsResponse(IReadOnlyList<SavedHostInfo> Hosts, IReadOnlyList<FolderInfo> Folders, bool IsDamaged, IReadOnlyList<string> PasswordsRemovedFrom, bool ArePasswordsStillInFile);
 
 /// <summary>Saves a host. The answer is the list with it, as the last one. For the other values see <see cref="SavedHostInfo"/>.</summary>
+/// <param name="PasswordId">A saved password that the user chose for it. The vault has to be open.</param>
 /// <param name="NewPassword">A password to save for it in the vault, which has to be open.</param>
-public sealed record AddHostRequest(string Name, SessionKind Kind, string Address, string Notes, LineSettingsInfo? Line = null, string? FolderId = null, string? NewPassword = null)
+/// <param name="PasswordName">What to call the new one. Without it, it is called after the address.</param>
+public sealed record AddHostRequest(string Name, SessionKind Kind, string Address, string Notes, LineSettingsInfo? Line = null, string? FolderId = null, string? PasswordId = null, string? NewPassword = null, string? PasswordName = null)
 {
     /// <summary>Leaves the password out, so that no log can hold it.</summary>
     public override string ToString()
@@ -41,9 +43,10 @@ public sealed record AddHostRequest(string Name, SessionKind Kind, string Addres
 }
 
 /// <summary>Replaces every detail of a saved host. The answer is the new list. Sessions with it go on as they are.</summary>
-/// <param name="PasswordId">The saved password that it has already, to keep it. With neither this nor a new one, the user is asked each time.</param>
+/// <param name="PasswordId">The saved password that it has already, to keep it, or another one that the user chose. For another one, the vault has to be open. With neither this nor a new one, the user is asked each time.</param>
 /// <param name="NewPassword">A password to save for it in the vault, which has to be open.</param>
-public sealed record ChangeHostRequest(string Id, string Name, SessionKind Kind, string Address, string Notes, LineSettingsInfo? Line = null, string? FolderId = null, string? PasswordId = null, string? NewPassword = null)
+/// <param name="PasswordName">What to call the new one. Without it, it is called after the address.</param>
+public sealed record ChangeHostRequest(string Id, string Name, SessionKind Kind, string Address, string Notes, LineSettingsInfo? Line = null, string? FolderId = null, string? PasswordId = null, string? NewPassword = null, string? PasswordName = null)
 {
     /// <summary>Leaves the password out, so that no log can hold it.</summary>
     public override string ToString()

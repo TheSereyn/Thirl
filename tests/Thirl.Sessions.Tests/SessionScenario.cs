@@ -64,9 +64,9 @@ public abstract class SessionScenario : IAsyncDisposable
     }
 
     /// <summary>Connects a session until the host can ask who signs in.</summary>
-    private protected async Task<(Session Session, TestHost.Attempt Attempt)> ConnectToSignInAsync(CancellationToken cancellationToken, HostKeyDecision decision = HostKeyDecision.Once, string? savedPasswordId = null)
+    private protected async Task<(Session Session, TestHost.Attempt Attempt)> ConnectToSignInAsync(CancellationToken cancellationToken, HostKeyDecision decision = HostKeyDecision.Once, string? savedPasswordId = null, string address = "deploy@web-01")
     {
-        var session = Sessions.Open(Address(), new TerminalSize(80, 24), savedPasswordId);
+        var session = Sessions.Open(Address(address), new TerminalSize(80, 24), savedPasswordId);
         (await Host.NextAsync(cancellationToken)).Show(Key);
         await NextAsync<SessionStatus.Connecting>(cancellationToken);
         await NextAsync<SessionStatus.AwaitingHostKey>(cancellationToken);
@@ -114,9 +114,9 @@ public abstract class SessionScenario : IAsyncDisposable
         return isWanted;
     }
 
-    protected static HostAddress Address()
+    protected static HostAddress Address(string text = "deploy@web-01")
     {
-        HostAddress.Parse("deploy@web-01", out var address);
+        HostAddress.Parse(text, out var address);
         return address ?? throw new InvalidOperationException("The address is not valid.");
     }
 

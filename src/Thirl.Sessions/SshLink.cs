@@ -14,10 +14,16 @@ internal sealed class SshLink(Session session, ISshTransport transport, TrustedH
     private TaskCompletionSource<IReadOnlyList<string>>? _answers;
     private int _questionCount;
 
-    /// <summary>Set while the session waits for the master password. Completes when the user rather types the password of the host.</summary>
-    private TaskCompletionSource<bool>? _skip;
+    /// <summary>
+    /// Set while the user decides about the saved password. Completes with whether to use it, or else the user types the
+    /// password of the host.
+    /// </summary>
+    private TaskCompletionSource<bool>? _useSaved;
 
-    /// <summary>The user did so once, and is not asked for the master password again.</summary>
+    /// <summary>It can be used at once. While it waits for the master password, only unlocking helps.</summary>
+    private bool _canUseSaved;
+
+    /// <summary>The user chose to type once, and is not asked about the saved password again.</summary>
     private volatile bool _isSkipped;
 
     /// <summary>The host asked something on this connection already.</summary>
@@ -62,10 +68,24 @@ internal sealed class SshLink(Session session, ISshTransport transport, TrustedH
         }
     }
 
-    /// <summary>The user types the password of the host, instead of unlocking the saved one.</summary>
+    /// <summary>The user types the password of the host, instead of unlocking or using the saved one.</summary>
     public void SkipSavedPassword()
     {
-        Answer(ref _skip, true);
+        Answer(ref _useSaved, false);
+    }
+
+    /// <summary>The user wants the saved password sent to this host.</summary>
+    public void UseSavedPassword()
+    {
+        lock (_lock)
+        {
+            if (!_canUseSaved)
+            {
+                throw new WrongStateException("The session did not ask whether to use the saved password.");
+            }
+
+            Answer(ref _useSaved, true);
+        }
     }
 
     public void ForgetPassword()
@@ -183,13 +203,22 @@ internal sealed class SshLink(Session session, ISshTransport transport, TrustedH
         return decision;
     }
 
-    private Task<IShell> OpenAsync(IReadOnlyList<HostKey> preferred, Func<HostKey, bool> acceptHostKey, CancellationToken cancellationToken)
+    private async Task<IShell> OpenAsync(IReadOnlyList<HostKey> preferred, Func<HostKey, bool> acceptHostKey, CancellationToken cancellationToken)
     {
         saved.GiveOther();
         _hasAsked = false;
         _hasTyped = false;
         List<string> types = [.. preferred.Select(key => key.Type)];
-        return transport.OpenAsync(new ConnectRequest(address, session.Size, types, acceptHostKey, AskPasswordAsync, AskQuestionsAsync, saved.Refuse), cancellationToken);
+        try
+        {
+            var shell = await transport.OpenAsync(new ConnectRequest(address, session.Size, types, acceptHostKey, AskPasswordAsync, AskQuestionsAsync, saved.Refuse), cancellationToken);
+            saved.Accept();
+            return shell;
+        }
+        finally
+        {
+            await saved.FinishAsync();
+        }
     }
 
     /// <summary>The password that worked before, or else the saved one, or else the one that the user types now.</summary>
@@ -206,29 +235,63 @@ internal sealed class SshLink(Session session, ISshTransport transport, TrustedH
             return kept;
         }
 
-        var (password, problem) = await TakeSavedAsync(cancellationToken);
+        var (password, problem, _) = await TakeSavedAsync(cancellationToken);
         return password ?? await AskUserPasswordAsync(again, again && _hasTyped ? null : problem, cancellationToken);
     }
 
-    /// <summary>The saved password, after the user has unlocked it if need be.</summary>
+    /// <summary>The saved password, after the user has unlocked it and agreed to send it, if need be.</summary>
     private async Task<SavedPasswordAnswer> TakeSavedAsync(CancellationToken cancellationToken)
     {
         while (true)
         {
             var answer = await saved.TakeAsync(cancellationToken);
-            if (answer.Problem != SavedPasswordProblem.Closed || _isSkipped)
+            if (_isSkipped)
             {
                 return answer;
             }
 
-            using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            var skipped = AskAsync(ref _skip, new SessionStatus.AwaitingUnlock(), stop.Token);
-            var first = await Task.WhenAny(skipped, saved.WaitUntilOpenAsync(stop.Token));
-            await first;
-            _isSkipped = first == skipped;
-            await stop.CancelAsync();
-            session.Change(new SessionStatus.Connecting());
+            if (answer.Problem == SavedPasswordProblem.Closed)
+            {
+                await WaitUntilOpenAsync(cancellationToken);
+            }
+            else if (answer.Question is { } question)
+            {
+                _isSkipped = !await AskAboutSavedAsync(new SessionStatus.AwaitingSavedPassword(question), canUse: true, cancellationToken);
+                var problem = _isSkipped ? null : await saved.AllowAsync(question, cancellationToken);
+                session.Change(new SessionStatus.Connecting());
+                if (problem is not (null or SavedPasswordProblem.Closed))
+                {
+                    return new SavedPasswordAnswer(null, problem);
+                }
+            }
+            else
+            {
+                return answer;
+            }
         }
+    }
+
+    /// <summary>Waits until the user has unlocked the saved passwords, or would rather type.</summary>
+    private async Task WaitUntilOpenAsync(CancellationToken cancellationToken)
+    {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var skipped = AskAboutSavedAsync(new SessionStatus.AwaitingUnlock(), canUse: false, stop.Token);
+        var first = await Task.WhenAny(skipped, saved.WaitUntilOpenAsync(stop.Token));
+        await first;
+        _isSkipped = first == skipped;
+        await stop.CancelAsync();
+        session.Change(new SessionStatus.Connecting());
+    }
+
+    /// <returns>Whether to use it.</returns>
+    private Task<bool> AskAboutSavedAsync(SessionStatus question, bool canUse, CancellationToken cancellationToken)
+    {
+        lock (_lock)
+        {
+            _canUseSaved = canUse;
+        }
+
+        return AskAsync(ref _useSaved, question, cancellationToken);
     }
 
     private async Task<Secret> AskUserPasswordAsync(bool again, SavedPasswordProblem? problem, CancellationToken cancellationToken)

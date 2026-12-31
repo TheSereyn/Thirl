@@ -17,6 +17,10 @@ internal static class Messages
             SessionStatus.AwaitingHostKey(var key) => new(sessionId, SessionPhase.AwaitingHostKey, HostKey: ToInfo(key)),
             SessionStatus.HostKeyChanged(var key, var trusted) => new(sessionId, SessionPhase.HostKeyChanged, HostKey: ToInfo(key), TrustedKeys: [.. trusted.Select(ToInfo)]),
             SessionStatus.AwaitingUnlock => new(sessionId, SessionPhase.AwaitingUnlock),
+            SessionStatus.AwaitingSavedPassword(var question) => new(
+                sessionId,
+                SessionPhase.AwaitingSavedPassword,
+                PasswordQuestion: new PasswordQuestionInfo(question.Name, question.IsOtherHost, question.WasRefused)),
             SessionStatus.AwaitingPassword(var again, var saved) => new(sessionId, SessionPhase.AwaitingPassword, Again: again, SavedPassword: ToCode(saved)),
             SessionStatus.AwaitingAnswers(var asked, var saved) => new(
                 sessionId,
@@ -202,6 +206,8 @@ internal static class Messages
             VaultProblem.NotEnoughMemory => ErrorCodes.NotEnoughMemory,
             VaultProblem.Busy => ErrorCodes.VaultBusy,
             VaultProblem.Full => ErrorCodes.VaultFull,
+            VaultProblem.NameTaken => ErrorCodes.PasswordNameTaken,
+            VaultProblem.UnknownPassword => ErrorCodes.UnknownPassword,
             _ => throw new ArgumentOutOfRangeException(nameof(problem), problem, "Unknown problem."),
         };
     }

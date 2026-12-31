@@ -20,7 +20,7 @@ public interface ISshTransport
 /// <param name="AcceptHostKey">Decides on the host's key, before anything is sent to sign in.</param>
 /// <param name="AskPasswordAsync">Gives the password, when the host wants it. True when the last one was wrong. The transport disposes it as soon as the host has answered.</param>
 /// <param name="AskQuestionsAsync">Asks the user what the host asks. The answers are in the order of the questions.</param>
-/// <param name="Refused">Called each time that the host refuses a password or the answers to its questions, before anything is asked again.</param>
+/// <param name="Refused">Called each time that the host refuses a password or the answers to its questions, before anything is asked again. Also when it hangs up instead.</param>
 public sealed record ConnectRequest(
     HostAddress Address,
     TerminalSize Size,

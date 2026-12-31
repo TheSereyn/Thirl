@@ -12,6 +12,7 @@ public sealed class VaultContentsTests
     [Arguments("""{"passwords":[]}      """, 0)]
     [Arguments($$"""{"passwords":[{{Valid}}]}""", 1)]
     [Arguments("""{"passwords":[{"hosts":[],"password":"eA==","name":"\u0043ore","id":"a1"}]}""", 1)]
+    [Arguments("""{"passwords":[{"refused":true,"id":"a1","name":"Core","password":"eA==","hosts":[]}]}""", 1)]
     public async Task Parse_OfWhatIsRight_ReadsIt(string json, int count)
     {
         using var contents = VaultContents.Parse(Encoding.UTF8.GetBytes(json));
@@ -43,6 +44,8 @@ public sealed class VaultContentsTests
     [Arguments("""{"passwords":[{"id":"a1","name":"Core","password":"eA==","hosts":["Switch-1.example.com:22"]}]}""")]
     [Arguments("""{"passwords":[{"id":"a1","name":"Core","password":"eA==","hosts":["a:22","a:22"]}]}""")]
     [Arguments("""{"passwords":[{"id":"a1","name":"Core","password":"eA==","hosts":[null]}]}""")]
+    [Arguments("""{"passwords":[{"id":"a1","name":"Core","password":"eA==","hosts":[],"refused":false}]}""")]
+    [Arguments("""{"passwords":[{"id":"a1","name":"Core","password":"eA==","hosts":[],"refused":true,"refused":true}]}""")]
     public async Task Parse_OfAnythingElse_IsRefused(string json)
     {
         await Assert.That(() => VaultContents.Parse(Encoding.UTF8.GetBytes(json))).ThrowsExactly<FormatException>();

@@ -26,6 +26,14 @@ public enum VaultPhase
 /// <summary>Tells the interface that the vault was opened or closed. It then asks for the state.</summary>
 public sealed record VaultChanged;
 
+/// <summary>The saved passwords, without the passwords themselves. Only an open vault has an answer.</summary>
+public sealed record ListPasswordsResponse(IReadOnlyList<SavedPasswordInfo> Passwords);
+
+/// <param name="Id">Tells it from the others.</param>
+/// <param name="Name">What the user calls it. No other one has it.</param>
+/// <param name="WasRefused">A host refused it, so Thirl asks before it sends it again.</param>
+public sealed record SavedPasswordInfo(string Id, string Name, bool WasRefused);
+
 /// <summary>Makes a vault with a master password that nobody can recover, and opens it.</summary>
 public sealed record CreateVaultRequest(string MasterPassword)
 {

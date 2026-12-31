@@ -6,13 +6,31 @@ public interface ISavedPasswords
     /// <summary>Gets a password to send to one host.</summary>
     Task<SavedPasswordAnswer> TakeAsync(string id, HostPlace host, CancellationToken cancellationToken);
 
+    /// <summary>The user wants the password sent to this host, after a <see cref="SavedPasswordQuestion"/>.</summary>
+    /// <param name="id">Which one.</param>
+    /// <param name="host">Where it may go from now on.</param>
+    /// <param name="knowsOfRefusal">The user was told that a host refused it, so it may go to every host on its list again.</param>
+    /// <param name="cancellationToken">Stops the wait for the file.</param>
+    /// <returns>What is wrong, or null when it is allowed.</returns>
+    Task<SavedPasswordProblem?> AllowAsync(string id, HostPlace host, bool knowsOfRefusal, CancellationToken cancellationToken);
+
+    /// <summary>A host refused the password. From this call on, no host gets it until the user has said so. Never fails.</summary>
+    Task RefuseAsync(string id);
+
     /// <summary>Completes when the user has unlocked them, or at once when they are.</summary>
     Task WaitUntilOpenAsync(CancellationToken cancellationToken);
 }
 
-/// <param name="Password">For the caller to dispose. Null when there is a problem.</param>
-/// <param name="Problem">Null when there is a password.</param>
-public sealed record SavedPasswordAnswer(Secret? Password, SavedPasswordProblem? Problem = null);
+/// <param name="Password">For the caller to dispose. Null when there is a problem or a question.</param>
+/// <param name="Problem">Why there is no password.</param>
+/// <param name="Question">What the user has to decide before it can be sent.</param>
+public sealed record SavedPasswordAnswer(Secret? Password, SavedPasswordProblem? Problem = null, SavedPasswordQuestion? Question = null);
+
+/// <summary>Whether to send a saved password to a host. At least one of the two is the reason to ask.</summary>
+/// <param name="Name">What the user calls the password.</param>
+/// <param name="IsOtherHost">The user did not choose it for this host.</param>
+/// <param name="WasRefused">A host refused it, and another wrong try can lock the user out.</param>
+public sealed record SavedPasswordQuestion(string Name, bool IsOtherHost, bool WasRefused);
 
 /// <summary>Why a saved password cannot sign a session in.</summary>
 public enum SavedPasswordProblem
@@ -23,10 +41,7 @@ public enum SavedPasswordProblem
     /// <summary>It is not among them, or nothing is saved at all.</summary>
     Missing,
 
-    /// <summary>The user did not save it for this host.</summary>
-    OtherHost,
-
-    /// <summary>They cannot be read, because the file is damaged, for example.</summary>
+    /// <summary>They cannot be read or saved, because the file is damaged, for example.</summary>
     Unavailable,
 
     /// <summary>The host did not accept it.</summary>

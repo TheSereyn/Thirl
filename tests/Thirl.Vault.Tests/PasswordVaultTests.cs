@@ -259,8 +259,8 @@ public sealed class PasswordVaultTests : IDisposable
     {
         var (vault, id) = await CreateWithPasswordAsync(cancellationToken);
 
-        await Assert.That(await TakeAsync(vault, id, _other, cancellationToken)).IsEqualTo("OtherHost");
-        await Assert.That(await TakeAsync(vault, id, _switch with { Port = 23 }, cancellationToken)).IsEqualTo("OtherHost");
+        await Assert.That(await TakeAsync(vault, id, _other, cancellationToken)).IsEqualTo("other host");
+        await Assert.That(await TakeAsync(vault, id, _switch with { Port = 23 }, cancellationToken)).IsEqualTo("other host");
         await Assert.That(await TakeAsync(vault, "nothing", _switch, cancellationToken)).IsEqualTo("Missing");
     }
 
@@ -271,11 +271,75 @@ public sealed class PasswordVaultTests : IDisposable
         var stranger = new HostPlace("switch-9.example.com", 22);
 
         await vault.MoveHostAsync(id, from: stranger, to: _other, cancellationToken);
-        await Assert.That(await TakeAsync(vault, id, _other, cancellationToken)).IsEqualTo("OtherHost");
+        await Assert.That(await TakeAsync(vault, id, _other, cancellationToken)).IsEqualTo("other host");
 
         await vault.MoveHostAsync(id, from: _switch, to: _other, cancellationToken);
         await Assert.That(await TakeAsync(vault, id, _other, cancellationToken)).IsEqualTo("s3cret");
         await Assert.That(await TakeAsync(vault, id, _switch, cancellationToken)).IsEqualTo("s3cret");
+    }
+
+    [Test]
+    public async Task Allow_LetsItGoToOneMoreHost_AndToTheOthersAsBefore(CancellationToken cancellationToken)
+    {
+        var (vault, id) = await CreateWithPasswordAsync(cancellationToken);
+
+        await vault.AllowHostAsync(id, _other, cancellationToken);
+        await vault.AllowHostAsync(id, _other, cancellationToken);
+
+        await Assert.That(await TakeAsync(vault, id, _other, cancellationToken)).IsEqualTo("s3cret");
+        await Assert.That(await TakeAsync(vault, id, _switch, cancellationToken)).IsEqualTo("s3cret");
+        await Assert.That(await ProblemAsync(() => vault.AllowHostAsync("nothing", _other, cancellationToken))).IsEqualTo(VaultProblem.UnknownPassword);
+        await Assert.That(await vault.AllowAsync("nothing", _other, knowsOfRefusal: false, cancellationToken)).IsEqualTo(SavedPasswordProblem.Missing);
+    }
+
+    [Test]
+    public async Task Refused_IsRememberedAfterARestart_UntilTheUserSaysThatItIsRight(CancellationToken cancellationToken)
+    {
+        var (first, id) = await CreateWithPasswordAsync(cancellationToken);
+        await first.RefuseAsync(id);
+        await Assert.That(await TakeAsync(first, id, _switch, cancellationToken)).IsEqualTo("refused");
+        await Assert.That(await TakeAsync(first, id, _other, cancellationToken)).IsEqualTo("other host, refused");
+
+        var second = Open();
+        await second.UnlockAsync(Master, cancellationToken);
+        await Assert.That(await TakeAsync(second, id, _switch, cancellationToken)).IsEqualTo("refused");
+        await Assert.That((await second.ListAsync(cancellationToken)).Single().WasRefused).IsTrue();
+
+        // Choosing it for a host, or agreeing without knowing, does not make it right.
+        await second.AllowHostAsync(id, _other, cancellationToken);
+        await second.AllowAsync(id, _other, knowsOfRefusal: false, cancellationToken);
+        await Assert.That(await TakeAsync(second, id, _other, cancellationToken)).IsEqualTo("refused");
+
+        await Assert.That(await second.AllowAsync(id, _other, knowsOfRefusal: true, cancellationToken)).IsNull();
+        await Assert.That(await TakeAsync(second, id, _other, cancellationToken)).IsEqualTo("s3cret");
+        await Assert.That(await TakeAsync(second, id, _switch, cancellationToken)).IsEqualTo("s3cret");
+    }
+
+    [Test]
+    public async Task Refused_WhenTheDiskIsFull_IsRememberedUntilThirlCloses(CancellationToken cancellationToken)
+    {
+        var (vault, id) = await CreateWithPasswordAsync(cancellationToken);
+        _file.WriteFailure = new IOException("No space left on device");
+
+        await vault.RefuseAsync(id);
+
+        await Assert.That(await TakeAsync(vault, id, _switch, cancellationToken)).IsEqualTo("refused");
+        await Assert.That(await vault.AllowAsync(id, _switch, knowsOfRefusal: true, cancellationToken)).IsEqualTo(SavedPasswordProblem.Unavailable);
+        await Assert.That(await TakeAsync(vault, id, _switch, cancellationToken)).IsEqualTo("refused");
+    }
+
+    [Test]
+    public async Task List_GivesTheNames_AndOnlyOfAnOpenVault(CancellationToken cancellationToken)
+    {
+        var (vault, id) = await CreateWithPasswordAsync(cancellationToken);
+        using var password = Secret.Of("other");
+        var lab = await vault.AddAsync("Lab", password, _other, cancellationToken, keepsName: true);
+
+        await Assert.That(await vault.ListAsync(cancellationToken)).IsEquivalentTo([new SavedPassword(id, "admin@switch-1.example.com", WasRefused: false), new SavedPassword(lab, "Lab", WasRefused: false)]);
+
+        await Assert.That(await ProblemAsync(() => vault.AddAsync("LAB", password, _other, cancellationToken, keepsName: true))).IsEqualTo(VaultProblem.NameTaken);
+        await Assert.That((await vault.ListAsync(cancellationToken)).Count).IsEqualTo(2);
+        await Assert.That(await ProblemAsync(() => Open().ListAsync(cancellationToken))).IsEqualTo(VaultProblem.Closed);
     }
 
     [Test]
@@ -368,13 +432,15 @@ public sealed class PasswordVaultTests : IDisposable
         return await vault.AddAsync("admin@switch-1.example.com", secret, _switch, cancellationToken);
     }
 
-    /// <summary>The password, or the problem with it.</summary>
+    /// <summary>The password, or what is in the way.</summary>
     private static async Task<string> TakeAsync(PasswordVault vault, string id, HostPlace host, CancellationToken cancellationToken)
     {
-        var (password, problem) = await vault.TakeAsync(id, host, cancellationToken);
+        var (password, problem, question) = await vault.TakeAsync(id, host, cancellationToken);
         using (password)
         {
-            return password is null ? $"{problem}" : Encoding.UTF8.GetString(password.Bytes.Span);
+            return password is not null ? Encoding.UTF8.GetString(password.Bytes.Span)
+                : question is null ? $"{problem}"
+                : string.Join(", ", new[] { question.IsOtherHost ? "other host" : "", question.WasRefused ? "refused" : "" }.Where(reason => reason.Length > 0));
         }
     }
 

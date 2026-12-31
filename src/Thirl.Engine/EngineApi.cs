@@ -87,6 +87,12 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings, Hos
         InState(() => Find(request.SessionId).SkipSavedPassword());
     }
 
+    [JsonRpcMethod("session/useSavedPassword", UseSingleObjectParameterDeserialization = true)]
+    public void UseSavedPassword(UseSavedPasswordRequest request)
+    {
+        InState(() => Find(request.SessionId).UseSavedPassword());
+    }
+
     [JsonRpcMethod("session/answerQuestions", UseSingleObjectParameterDeserialization = true)]
     public void AnswerQuestions(AnswerQuestionsRequest request)
     {
@@ -237,17 +243,17 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings, Hos
     [JsonRpcMethod("hosts/add", UseSingleObjectParameterDeserialization = true)]
     public Task<HostListInfo> AddHostAsync(AddHostRequest request, CancellationToken cancellationToken)
     {
-        var details = DetailsOf(request.Name, request.Kind, request.Address, request.Line, request.Notes, request.FolderId, passwordId: null);
-        CheckNewPassword(request.NewPassword);
-        return SaveHostsAsync(() => _hostPasswords.AddAsync(details, request.NewPassword, cancellationToken));
+        var details = DetailsOf(request.Name, request.Kind, request.Address, request.Line, request.Notes, request.FolderId, request.PasswordId);
+        var newPassword = NewPasswordOf(request.NewPassword, request.PasswordName);
+        return SaveHostsAsync(() => _hostPasswords.AddAsync(details, newPassword, cancellationToken));
     }
 
     [JsonRpcMethod("hosts/change", UseSingleObjectParameterDeserialization = true)]
     public Task<HostListInfo> ChangeHostAsync(ChangeHostRequest request, CancellationToken cancellationToken)
     {
         var details = DetailsOf(request.Name, request.Kind, request.Address, request.Line, request.Notes, request.FolderId, request.PasswordId);
-        CheckNewPassword(request.NewPassword);
-        return SaveHostsAsync(() => _hostPasswords.ChangeAsync(request.Id, details, request.NewPassword, cancellationToken));
+        var newPassword = NewPasswordOf(request.NewPassword, request.PasswordName);
+        return SaveHostsAsync(() => _hostPasswords.ChangeAsync(request.Id, details, newPassword, cancellationToken));
     }
 
     [JsonRpcMethod("hosts/delete", UseSingleObjectParameterDeserialization = true)]
@@ -298,6 +304,14 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings, Hos
     {
         CheckMasterPassword(request.MasterPassword);
         return UseVaultAsync(() => vault.UnlockAsync(request.MasterPassword, cancellationToken));
+    }
+
+    [JsonRpcMethod("vault/listPasswords")]
+    public async Task<ListPasswordsResponse> ListPasswordsAsync(CancellationToken cancellationToken)
+    {
+        IReadOnlyList<SavedPassword> passwords = [];
+        await UseVaultAsync(async () => passwords = await vault.ListAsync(cancellationToken));
+        return new ListPasswordsResponse([.. passwords.Select(password => new SavedPasswordInfo(password.Id, password.Name, password.WasRefused))]);
     }
 
     [JsonRpcMethod("settings/read")]
@@ -386,12 +400,19 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings, Hos
         }
     }
 
-    private static void CheckNewPassword(string? password)
+    private static NewPassword? NewPasswordOf(string? password, string? name)
     {
         if (password is { Length: 0 or > MaxAnswer })
         {
             throw RefuseValue("The password is empty or too long.");
         }
+
+        if (name is not null && (password is null || !PasswordVault.IsName(name)))
+        {
+            throw RefuseValue("The name of the password is not valid.");
+        }
+
+        return password is null ? null : new NewPassword(password, name?.Trim());
     }
 
     private static LocalRpcException RefuseVault(VaultException error)

@@ -130,6 +130,7 @@ export function progressOf(view: SessionView): Progress {
     case 'awaitingHostKey':
     case 'hostKeyChanged':
     case 'awaitingUnlock':
+    case 'awaitingSavedPassword':
     case 'awaitingPassword':
     case 'awaitingAnswers':
       return 'needsUser'

@@ -23,8 +23,10 @@ export interface SessionControl {
   backToAddress: () => void
   answerHostKey: (answer: HostKeyAnswer) => void
   answerPassword: (password: string) => void
-  /** The user types the password of the host, instead of unlocking the saved one. */
+  /** The user types the password of the host, instead of unlocking or sending the saved one. */
   skipSavedPassword: () => void
+  /** The user wants the saved password sent to the host. */
+  useSavedPassword: () => void
   answerQuestions: (answers: string[]) => void
   /** Interrupts a device. Calls back once the break was sent. */
   sendBreak: (onSent: () => void) => void
@@ -108,6 +110,7 @@ export function useSession(
     answerHostKey: (answer) => run((current) => current.answerHostKey(answer)),
     answerPassword: (password) => run((current) => current.answerPassword(password)),
     skipSavedPassword: () => run((current) => current.skipSavedPassword()),
+    useSavedPassword: () => run((current) => current.useSavedPassword()),
     answerQuestions: (answers) => run((current) => current.answerQuestions(answers)),
     sendBreak: (onSent) =>
       run(async (current) => {

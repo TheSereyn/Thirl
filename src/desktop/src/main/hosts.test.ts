@@ -193,13 +193,17 @@ test.each([
 test('sends a new password beside the details, and the id of a saved one with them', async () => {
   const { hosts, sent } = hostsThatAnswer(() => ({ hosts: [], folders: [] }))
 
-  await hosts.add(ssh, 's3cret')
+  await hosts.add(ssh, { text: 's3cret' })
+  await hosts.add(ssh, { text: 's3cret', name: 'Lab', id: 1 })
   await hosts.change('a', { ...ssh, passwordId: 'p1', newPassword: 'not from here' })
 
   expect(sent).toEqual([
     ['hosts/add', { ...ssh, newPassword: 's3cret' }],
+    ['hosts/add', { ...ssh, newPassword: 's3cret', passwordName: 'Lab' }],
     ['hosts/change', { id: 'a', ...ssh, passwordId: 'p1' }]
   ])
   expect(() => hosts.add(ssh, 5)).toThrow()
-  expect(() => hosts.add(ssh, 'x'.repeat(4097))).toThrow()
+  expect(() => hosts.add(ssh, 's3cret')).toThrow()
+  expect(() => hosts.add(ssh, { text: 'x'.repeat(4097) })).toThrow()
+  expect(() => hosts.add(ssh, { text: 's3cret', name: 'x'.repeat(601) })).toThrow()
 })

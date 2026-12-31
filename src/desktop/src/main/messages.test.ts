@@ -81,6 +81,10 @@ test('parseChange tells why a saved password was not used, and that the vault is
     savedPassword: 'refused'
   })
   expect(parseChange({ sessionId: 's', ...asked, savedPassword: null }).status).toEqual(asked)
+  const question = { name: 'Lab', isOtherHost: true, wasRefused: false }
+  const asking = { sessionId: 's', state: 'awaitingSavedPassword', passwordQuestion: question }
+  expect(parseChange(asking).status).toEqual({ state: 'awaitingSavedPassword', question })
+  expect(() => parseChange({ ...asking, passwordQuestion: null })).toThrow('Unexpected message')
   expect(parseChange({ sessionId: 's', state: 'awaitingUnlock' }).status).toEqual({
     state: 'awaitingUnlock'
   })

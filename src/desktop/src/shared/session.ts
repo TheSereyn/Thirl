@@ -153,8 +153,6 @@ export const savedPasswordProblems = [
   /** The user did not unlock the vault. */
   'closed',
   'missing',
-  /** It was not saved for this host. */
-  'otherHost',
   /** The vault cannot be read. */
   'unavailable',
   'refused'
@@ -162,6 +160,16 @@ export const savedPasswordProblems = [
 
 /** Why the saved password of a host did not sign a session in. */
 export type SavedPasswordProblem = (typeof savedPasswordProblems)[number]
+
+/** Whether to send a saved password to a host. At least one of the two is the reason to ask. */
+export interface PasswordQuestion {
+  /** What the user calls the password. */
+  name: string
+  /** It was not chosen for this host. */
+  isOtherHost: boolean
+  /** A host refused it. */
+  wasRefused: boolean
+}
 
 /** Where a session is in its life. */
 export type SessionStatus =
@@ -173,6 +181,8 @@ export type SessionStatus =
   | { state: 'awaitingPassword'; again: boolean; savedPassword?: SavedPasswordProblem }
   /** The saved password is needed, and the vault is closed. */
   | { state: 'awaitingUnlock' }
+  /** The user decides whether the saved password goes to this host. */
+  | { state: 'awaitingSavedPassword'; question: PasswordQuestion }
   /** The host asks questions of its own, such as for a one-time code. */
   | {
       state: 'awaitingAnswers'

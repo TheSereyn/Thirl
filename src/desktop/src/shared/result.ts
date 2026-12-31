@@ -31,5 +31,7 @@ export const errorCodes = {
   vaultUnprotected: 1026,
   notEnoughMemory: 1027,
   vaultBusy: 1028,
-  vaultFull: 1029
+  vaultFull: 1029,
+  passwordNameTaken: 1030,
+  unknownPassword: 1031
 }

@@ -78,9 +78,14 @@ export class Sessions {
     return this.#call('session/answerPassword', request, nothing)
   }
 
-  /** The user types the password of the host, instead of unlocking the saved one. */
+  /** The user types the password of the host, instead of unlocking or sending the saved one. */
   skipSavedPassword(sessionId: unknown): Promise<Result<void>> {
     return this.#call('session/skipSavedPassword', { sessionId: checkId(sessionId) }, nothing)
+  }
+
+  /** The user wants the saved password sent to the host. */
+  useSavedPassword(sessionId: unknown): Promise<Result<void>> {
+    return this.#call('session/useSavedPassword', { sessionId: checkId(sessionId) }, nothing)
   }
 
   answerQuestions(sessionId: unknown, answers: unknown): Promise<Result<void>> {

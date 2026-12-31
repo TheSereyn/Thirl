@@ -13,6 +13,7 @@ import {
   type KeyExchange,
   type LineSettings,
   type OutputBatch,
+  type PasswordQuestion,
   type PasteChange,
   type PortGroup,
   type Protection,
@@ -27,7 +28,7 @@ import {
   isTerminalScheme,
   type StoredSettings
 } from '../shared/settings'
-import { vaultStates, type VaultState } from '../shared/vault'
+import { vaultStates, type SavedPassword, type VaultState } from '../shared/vault'
 
 /** What arrives from the engine is unknown until it is checked here. */
 
@@ -47,6 +48,13 @@ export function parsePorts(value: unknown): string[] {
 
 export function parseVaultState(value: unknown): VaultState {
   return asOneOf(vaultStates, asRecord(value).state)
+}
+
+export function parsePasswords(value: unknown): SavedPassword[] {
+  return asArray(asRecord(value).passwords).map((password) => {
+    const { id, name, wasRefused } = asRecord(password)
+    return { id: asString(id), name: asString(name), wasRefused: asBoolean(wasRefused) }
+  })
 }
 
 export function parseStoredHosts(value: unknown): StoredHosts {
@@ -174,6 +182,8 @@ function parseStatus(message: Record<string, unknown>): SessionStatus {
       }
     case 'awaitingUnlock':
       return { state: message.state }
+    case 'awaitingSavedPassword':
+      return { state: message.state, question: parsePasswordQuestion(message.passwordQuestion) }
     case 'awaitingAnswers':
       return {
         state: message.state,
@@ -220,6 +230,15 @@ function parseStatus(message: Record<string, unknown>): SessionStatus {
 
 function parseSavedPassword(value: unknown): { savedPassword?: SavedPasswordProblem } {
   return isThere(value) ? { savedPassword: asOneOf(savedPasswordProblems, value) } : {}
+}
+
+function parsePasswordQuestion(value: unknown): PasswordQuestion {
+  const { name, isOtherHost, wasRefused } = asRecord(value)
+  return {
+    name: asString(name),
+    isOtherHost: asBoolean(isOtherHost),
+    wasRefused: asBoolean(wasRefused)
+  }
 }
 
 function parseHostKey(value: unknown): HostKey {

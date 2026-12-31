@@ -31,6 +31,7 @@ import { describeEnd, describeOpenFailure, describeState } from '../session/word
 import { isBreakKey } from '../terminal/keys'
 import { TerminalView } from '../terminal/TerminalView'
 import { nameId, type TabState, type WorkspaceAction } from '../workspace/workspace'
+import { SavedPasswordPrompt } from '../vault/SavedPasswordPrompt'
 import { UnlockPrompt } from '../vault/UnlockPrompt'
 import { ClosePrompt } from './ClosePrompt'
 import { SearchButton } from './SearchButton'
@@ -282,6 +283,16 @@ export const TabPanel = memo(function TabPanel(props: TabPanelProps): React.JSX.
               key={view.step}
               address={address}
               afterDrop={view.hadShell === true}
+              onSkip={session.skipSavedPassword}
+            />
+          )}
+          {status?.state === 'awaitingSavedPassword' && (
+            <SavedPasswordPrompt
+              key={view.step}
+              address={address}
+              question={status.question}
+              afterDrop={view.hadShell === true}
+              onUse={session.useSavedPassword}
               onSkip={session.skipSavedPassword}
             />
           )}

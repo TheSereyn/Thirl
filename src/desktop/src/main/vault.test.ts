@@ -20,6 +20,15 @@ test('passes on the state of the vault, and refuses one that it does not know', 
   expect(await unknown.vault.read()).toEqual({ ok: false, code: -1 })
 })
 
+test('passes on the names of the saved passwords, and nothing else about them', async () => {
+  const password = { id: 'a', name: 'Lab', wasRefused: true }
+  const known = vaultThatAnswers(() => ({ passwords: [{ ...password, password: 's3cret' }] }))
+  expect(await known.vault.listPasswords()).toEqual({ ok: true, value: [password] })
+
+  const unknown = vaultThatAnswers(() => ({ passwords: [{ id: 'a', name: 'Lab' }] }))
+  expect(await unknown.vault.listPasswords()).toEqual({ ok: false, code: -1 })
+})
+
 test('sends the master password, and passes on only the code of a refusal', async () => {
   const { vault, sent } = vaultThatAnswers(() => {
     throw new ResponseError(1024, 'wrong')

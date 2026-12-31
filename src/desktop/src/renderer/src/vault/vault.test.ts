@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { expect, test } from 'vitest'
 import { calls, change, connected, expectFocus, openReady } from '../../../../test/session'
 
@@ -202,6 +202,132 @@ test('asks for the master password when a session needs it, again when it was wr
   expect(await calls(page, 'unlockVault')).toEqual([['unlockVault', 'wrong']])
 })
 
+/** Opens the form for a new host with an address, and what to do about its password. */
+async function openForm(page: Page, choice: string): Promise<Locator> {
+  await page.getByRole('button', { name: 'Add host' }).first().click()
+  const form = page.getByRole('dialog', { name: 'Add host' })
+  await form.getByLabel('Address').fill('admin@switch-1')
+  await form.getByLabel('Name (optional)').fill('Core')
+  await form.getByRole('combobox', { name: 'Password', exact: true }).selectOption(choice)
+  return form
+}
+
+const lab = { id: 'p1', name: 'Lab', wasRefused: false }
+const site = { id: 'p2', name: 'Site', wasRefused: true }
+
+test('a host can use a password that is saved already', async () => {
+  const page = await openReady((fake) => (fake.vault = 'open'))
+  await page.evaluate((passwords) => (window.fake.passwords = passwords), [lab, site])
+  const form = await openForm(page, 'Choose a saved password')
+  const which = form.getByRole('combobox', { name: 'Saved password' })
+  expect(await which.locator('option').allInnerTexts()).toEqual([
+    'Choose one',
+    'Lab',
+    'Site (refused by a host)'
+  ])
+
+  // Not before one is chosen.
+  await form.getByRole('button', { name: 'Save', exact: true }).click()
+  await expectFocus(page, 'Saved password')
+  expect(await calls(page, 'addHost')).toEqual([])
+
+  await which.selectOption('Lab')
+  await form.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect.poll(() => form.count()).toBe(0)
+  expect(await calls(page, 'addHost')).toEqual([['addHost', { ...core, passwordId: 'p1' }]])
+})
+
+test('the names of the saved passwords show once the vault is unlocked', async () => {
+  const page = await openReady((fake) => (fake.vault = 'closed'))
+  await page.evaluate((passwords) => (window.fake.passwords = passwords), [lab])
+  await page.evaluate(() => (window.fake.vaultRefusal = 1024))
+  const form = await openForm(page, 'Choose a saved password')
+  expect(await form.getByRole('button', { name: 'Save', exact: true }).count()).toBe(0)
+  await form.getByLabel('Master password').fill('wrong')
+  await form.getByRole('button', { name: 'Unlock' }).click()
+  await expect
+    .poll(() => form.getByRole('alert').innerText())
+    .toContain('That is not the master password')
+
+  await page.evaluate(() => (window.fake.vaultRefusal = undefined))
+  await form.getByLabel('Master password').fill('right')
+  await page.keyboard.press('Enter')
+
+  // The form stays, for the choice.
+  await expectFocus(page, 'Saved password')
+  await form.getByRole('combobox', { name: 'Saved password' }).selectOption('Lab')
+  await form.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect.poll(() => form.count()).toBe(0)
+  expect(await calls(page, 'addHost')).toEqual([['addHost', { ...core, passwordId: 'p1' }]])
+})
+
+test('a new password can have a name, but not that of another one', async () => {
+  const page = await openReady((fake) => (fake.vault = 'open'))
+  const form = await openForm(page, 'Save a password')
+  await form.getByLabel('New password').fill('s3cret')
+  await form.getByLabel('Name of the password (optional)').fill(' Lab ')
+  await page.evaluate(() => (window.fake.hostRefusal = 1030))
+  await page.keyboard.press('Enter')
+
+  await expect.poll(() => form.getByRole('alert').innerText()).toContain('has this name')
+  await expectFocus(page, 'Name of the password (optional)')
+  // What was typed is still there.
+  await page.evaluate(() => (window.fake.hostRefusal = undefined))
+  await form.getByLabel('Name of the password (optional)').fill('Site')
+  await page.keyboard.press('Enter')
+  await expect.poll(() => form.count()).toBe(0)
+  expect(await calls(page, 'addHost')).toEqual([
+    ['addHost', core, 's3cret', 'Lab'],
+    ['addHost', core, 's3cret', 'Site']
+  ])
+})
+
+test('nobody without saved passwords is offered to choose one', async () => {
+  const page = await openReady()
+  const form = await openForm(page, 'Ask each time')
+  const options = form.getByRole('combobox', { name: 'Password', exact: true }).locator('option')
+  expect(await options.allInnerTexts()).toEqual(['Ask each time', 'Save a password'])
+})
+
+test.each([
+  [true, false, ['was not chosen for admin@switch-1']],
+  [false, true, ['did not accept the saved password “Lab”']],
+  [true, true, ['was not chosen for admin@switch-1', 'did not accept the saved password “Lab”']]
+])('asks before it sends a saved password: %s, %s', async (isOtherHost, wasRefused, texts) => {
+  const page = await openWithSaved()
+  await change(page, {
+    state: 'awaitingSavedPassword',
+    question: { name: 'Lab', isOtherHost, wasRefused }
+  })
+  const prompt = page.getByRole('dialog', { name: 'Send the saved password to this host?' })
+  for (const text of texts) await prompt.getByText(text).waitFor()
+  expect(await prompt.getByRole('paragraph').count()).toBe(texts.length)
+  await page.getByRole('tab', { name: /needs you/ }).waitFor()
+
+  // Nothing that was typed before the question answers it.
+  await page.keyboard.press('Enter')
+  expect(await calls(page, 'useSavedPassword')).toEqual([])
+  await prompt.getByRole('button', { name: 'Send it' }).click()
+  await expect
+    .poll(() => calls(page, 'useSavedPassword'))
+    .toEqual([['useSavedPassword', 'session-1']])
+  expect(await calls(page, 'skipSavedPassword')).toEqual([])
+})
+
+test('the user can type the password instead of sending the saved one', async () => {
+  const page = await openWithSaved()
+  await change(page, {
+    state: 'awaitingSavedPassword',
+    question: { name: 'Lab', isOtherHost: true, wasRefused: false }
+  })
+  await page.getByRole('button', { name: 'Type the host’s password instead' }).click()
+
+  await expect
+    .poll(() => calls(page, 'skipSavedPassword'))
+    .toEqual([['skipSavedPassword', 'session-1']])
+  expect(await calls(page, 'useSavedPassword')).toEqual([])
+})
+
 test.each(['click', 'Escape'])(
   'the user can type the password of the host instead: %s',
   async (how) => {
@@ -223,8 +349,7 @@ test.each(['click', 'Escape'])(
 test.each([
   ['refused', true, 'The host did not accept the saved password'],
   ['missing', false, 'is not in the vault'],
-  ['otherHost', false, 'is not for this address'],
-  ['unavailable', false, 'could not read the saved password']
+  ['unavailable', false, 'could not use the saved password']
 ] as const)('says why the saved password did not do: %s', async (savedPassword, again, text) => {
   const page = await openWithSaved()
   await change(page, { state: 'awaitingPassword', again, savedPassword })

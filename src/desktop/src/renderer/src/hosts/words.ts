@@ -13,13 +13,15 @@ export function titleOf({ name, address }: Pick<SavedHost, 'name' | 'address'>):
 export interface SaveProblem {
   text: string
   /** Where the user can correct it. */
-  field?: 'address' | 'folderName' | 'place' | 'masterPassword'
+  field?: 'address' | 'folderName' | 'place' | 'masterPassword' | 'passwordName' | 'savedPassword'
 }
 
-const masterPasswordCodes: number[] = [
-  errorCodes.wrongMasterPassword,
-  errorCodes.masterPasswordTooShort
-]
+const vaultFields: Partial<Record<number, SaveProblem['field']>> = {
+  [errorCodes.wrongMasterPassword]: 'masterPassword',
+  [errorCodes.masterPasswordTooShort]: 'masterPassword',
+  [errorCodes.passwordNameTaken]: 'passwordName',
+  [errorCodes.unknownPassword]: 'savedPassword'
+}
 
 /** @param code The code of the engine's refusal. */
 export function saveProblemOf(code: number): SaveProblem {
@@ -48,8 +50,7 @@ export function saveProblemOf(code: number): SaveProblem {
       }
   }
   const vault = describeVaultProblem(code)
-  if (vault)
-    return { text: vault, ...(masterPasswordCodes.includes(code) && { field: 'masterPassword' }) }
+  if (vault) return { text: vault, field: vaultFields[code] }
   const failure = openFailureOf(code)
   if (failure !== 'unavailable') {
     return { field: 'address', text: describeOpenFailure(failure) ?? '' }

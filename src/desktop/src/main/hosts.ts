@@ -8,7 +8,7 @@ import {
   type StoredHosts
 } from '../shared/hosts'
 import type { Result } from '../shared/result'
-import { longestPassword } from '../shared/vault'
+import { longestPassword, longestPasswordName } from '../shared/vault'
 import { callsTo, checkText, invalid, type Call } from './calls'
 import { parseHostList, parseStoredHosts } from './messages'
 import { checkDestination } from './sessions'
@@ -90,8 +90,14 @@ function checkDetails(value: unknown): HostDetails {
   }
 }
 
-function checkNewPassword(value: unknown): { newPassword?: string } {
-  return value === undefined ? {} : { newPassword: checkText(value, longestPassword) }
+function checkNewPassword(value: unknown): { newPassword?: string; passwordName?: string } {
+  if (value === undefined) return {}
+  if (typeof value !== 'object' || value === null || !('text' in value)) throw invalid()
+  const name = 'name' in value ? value.name : undefined
+  return {
+    newPassword: checkText(value.text, longestPassword),
+    ...(name !== undefined && { passwordName: checkText(name, longestPasswordName) })
+  }
 }
 
 /** Nothing for a place at the top. */

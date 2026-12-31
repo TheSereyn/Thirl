@@ -2,9 +2,11 @@
 
 The vault remembers, with each saved password, the hosts (address and port) that it may be sent to. The library is a plain file ([ADR 0004](0004-library-is-not-encrypted.md)), so a connection in it can point to another host after a typing mistake or a change made outside Thirl. Before a saved password goes to a host that is not on its list, Thirl asks the user once. Choosing or saving a password for a connection, or changing the connection's host in Thirl while the vault is unlocked, allows that host.
 
-The question is still to come (#108). Until then, Thirl does not send a saved password to such a host. It says so, and the user types the password.
+The user can also type the password of the host instead. Agreeing puts the host on the list, so the question comes once for each host.
 
-The cost is that the vault holds a list of hosts, that its format has to carry it, and that the user sees a question after changing a host while the vault is closed.
+Several hosts can share a password, and often check it against the same account. So when a host refuses one, or hangs up as soon as it has it, Thirl marks it in the vault. It then asks before it sends the password to any host, until the user says that it is right. Many sessions can also connect at the same time. Until a host has accepted the password within the last minute, only one session at a time tries it, and the others wait for the answer.
+
+The cost is that the vault holds a list of hosts, that its format has to carry it, that the user sees a question after changing a host while the vault is closed, and that one host with another password makes Thirl ask for all the hosts that share it.
 
 ## Consequences
 

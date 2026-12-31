@@ -24,7 +24,8 @@ public sealed record HostListInfo(IReadOnlyList<SavedHostInfo> Hosts, IReadOnlyL
 /// <param name="Hosts">Every saved host.</param>
 /// <param name="Folders">Every folder.</param>
 /// <param name="IsDamaged">There is a file, but some of it cannot be right. So the list is empty.</param>
-public sealed record ReadHostsResponse(IReadOnlyList<SavedHostInfo> Hosts, IReadOnlyList<FolderInfo> Folders, bool IsDamaged);
+/// <param name="PasswordsRemovedFrom">The ids of the hosts whose address could hold a password, which an earlier Thirl allowed. It has just been taken out of the file.</param>
+public sealed record ReadHostsResponse(IReadOnlyList<SavedHostInfo> Hosts, IReadOnlyList<FolderInfo> Folders, bool IsDamaged, IReadOnlyList<string> PasswordsRemovedFrom);
 
 /// <summary>Saves a host. The answer is the list with it, as the last one. For the values see <see cref="SavedHostInfo"/>.</summary>
 public sealed record AddHostRequest(string Name, SessionKind Kind, string Address, string Notes, LineSettingsInfo? Line = null, string? FolderId = null);

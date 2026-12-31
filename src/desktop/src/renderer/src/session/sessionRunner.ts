@@ -42,6 +42,8 @@ export class SessionRunner {
   #opening = false
   /** Completes when the last call to open a session is over. */
   #opened: Promise<void> = Promise.resolve()
+  /** What to open once that is over. */
+  #next?: LinkedDestination
   /** Set when the user cancels before the engine has said which session it opened. */
   #endOnceOpen = false
   #current?: Current
@@ -59,22 +61,26 @@ export class SessionRunner {
 
   /** Opens a session in an empty terminal. */
   async open(destination: LinkedDestination): Promise<void> {
-    await this.#open(destination, true)
+    await this.#open(destination, { clear: true })
   }
 
   /** Opens a new session with the last destination, below what the last one printed. */
   async reconnect(): Promise<void> {
-    await this.#open(this.#destination, false)
+    await this.#open(this.#destination)
   }
 
   /** Ends the session that is there, if any, and then opens one below what it printed. */
   async replace(destination: LinkedDestination): Promise<void> {
+    this.#next = destination
     // Before that, nobody knows which session to end.
     if (this.#opening) await this.#opened
-    await this.#open(destination, false, true)
+    // The user can have wanted something else in the meantime, or ended it.
+    if (this.#next !== destination) return
+    this.#next = undefined
+    await this.#open(destination, { replace: true })
   }
 
-  async #open(wanted: LinkedDestination, clear: boolean, replace = false): Promise<void> {
+  async #open(wanted: LinkedDestination, { clear = false, replace = false } = {}): Promise<void> {
     const isBusy = this.#current && !this.#current.ended
     if (this.#opening || (isBusy && !replace)) return
     this.#opening = true
@@ -93,8 +99,8 @@ export class SessionRunner {
       this.#hasOutput = false
     }
     this.#show({ state: 'connecting' })
-    // It can hold the serial port that the next one needs. When it cannot be closed, opening says why.
-    await closing?.catch(() => undefined)
+    // It can hold the serial port that the next one needs.
+    await closing?.catch((error) => console.error('The last session was not closed:', error))
 
     const result = await sessionChanges.open(
       destinationOf(destination),
@@ -184,11 +190,13 @@ export class SessionRunner {
 
   /** Ends the session, whatever it is doing. The engine then reports the end. */
   async end(): Promise<void> {
+    this.#next = undefined
     this.#endOnceOpen = this.#opening
     if (this.#current) await window.api.sessions.close(this.#current.id)
   }
 
   async dispose(): Promise<void> {
+    this.#next = undefined
     this.#endOnceOpen = this.#opening
     if (this.#current) await this.#release(this.#current)
   }

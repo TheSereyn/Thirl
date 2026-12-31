@@ -109,6 +109,7 @@ test('a kept session that ended starts again with the new details', async () => 
   await change(page, { state: 'ended', reason: 'shellEnded', signInMethods: [] })
   await expect.poll(() => tabs(page)).toEqual(['Core, ended'])
 
+  await page.getByText('Reconnect uses its new details, for admin@switch-2').waitFor()
   await page.getByRole('button', { name: 'Reconnect' }).click()
 
   expect(await expectOpened(page, 2)).toEqual(['admin@switch-1', 'admin@switch-2'])
@@ -142,7 +143,8 @@ test('restarting ends the session first, and opens the new details in the same t
   await expect.poll(() => calls(page, 'write')).toEqual([['write', 'session-2', 'x']])
 })
 
-test('a session that is still being opened can be restarted too', async () => {
+/** Opens a session with Core that the engine has not opened yet, and restarts it for another address. */
+async function restartWhileOpening(): Promise<Page> {
   const page = await openReady((fake) => {
     fake.hosts = [{ id: 'a', name: 'Core', kind: 'ssh', address: 'admin@switch-1', notes: '' }]
     fake.beforeOpened = new Promise((resolve) => Object.assign(window, { letOpen: resolve }))
@@ -151,7 +153,48 @@ test('a session that is still being opened can be restarted too', async () => {
   await expectOpened(page, 1)
   await edit(page, 'Core', { Address: 'admin@switch-2' })
   await page.getByRole('button', { name: 'Restart session' }).click()
-  await page.evaluate(() => (window as unknown as { letOpen: () => void }).letOpen())
+  return page
+}
+
+function letOpen(page: Page): Promise<void> {
+  return page.evaluate(() => (window as unknown as { letOpen: () => void }).letOpen())
+}
+
+test('of two restarts while a session is being opened, the last one counts', async () => {
+  const page = await restartWhileOpening()
+  await edit(page, 'Core', { Address: 'admin@switch-3' })
+  await page.getByRole('button', { name: 'Restart session' }).click()
+  await letOpen(page)
+
+  expect(await expectOpened(page, 2)).toEqual(['admin@switch-1', 'admin@switch-3'])
+  await change(page, connected)
+  await expect.poll(() => tabs(page)).toEqual(['Core, connected'])
+})
+
+test('a tab that closes while its restart waits opens no other session', async () => {
+  const page = await restartWhileOpening()
+  await page.keyboard.press('Control+Shift+W')
+  await letOpen(page)
+
+  await expect.poll(() => calls(page, 'close')).toEqual([['close', 'session-1']])
+  await page.waitForTimeout(200)
+  expect(await expectOpened(page, 1)).toEqual(['admin@switch-1'])
+})
+
+test('a new name does not bring back the news of a session that the user saw end', async () => {
+  const page = await openCore()
+  await change(page, { state: 'ended', reason: 'connectionLost', signInMethods: [] })
+  await expect.poll(() => tabs(page)).toEqual(['Core, ended'])
+  await page.getByRole('button', { name: 'New tab' }).last().click()
+  await edit(page, 'Core', { 'Name (optional)': 'Edge' })
+
+  await expect.poll(async () => (await tabs(page))[0]).toBe('Edge, ended')
+  expect(await page.getByRole('button', { name: /needs? you/ }).count()).toBe(0)
+})
+
+test('a session that is still being opened can be restarted too', async () => {
+  const page = await restartWhileOpening()
+  await letOpen(page)
 
   expect(await expectOpened(page, 2)).toEqual(['admin@switch-1', 'admin@switch-2'])
   expect(await calls(page, 'close')).toEqual([['close', 'session-1']])

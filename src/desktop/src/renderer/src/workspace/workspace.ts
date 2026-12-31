@@ -57,8 +57,10 @@ export type WorkspaceAction =
    * current tab when that has none that is open, or else in a new one.
    */
   | { type: 'connect'; host: SavedHost; another?: boolean }
-  /** Ends the sessions in these tabs, and starts them again as the host is now. */
-  | { type: 'restart'; host: SavedHost; tabs: string[] }
+  /** Ends the open sessions that use earlier details of a host, and starts them again as it is now. */
+  | { type: 'restart'; host: SavedHost }
+  /** A tab opens the session that it was about to. */
+  | { type: 'connecting'; tab: string }
   | { type: 'select'; tab: string }
   /** Goes to the next tab, or to the one before. The first follows the last. */
   | { type: 'step'; by: 1 | -1 }
@@ -127,7 +129,9 @@ function change(last: Workspace, action: WorkspaceAction): Workspace {
     case 'connect':
       return connect(last, action.host, action.another ?? false)
     case 'restart':
-      return restart(last, action.host, action.tabs)
+      return restart(last, action.host)
+    case 'connecting':
+      return changeTab(last, action.tab, { connectTo: undefined })
     case 'select':
       return goTo(last, action.tab)
     case 'step': {
@@ -202,7 +206,9 @@ function connect(last: Workspace, host: SavedHost, another: boolean): Workspace 
   return changeTab(next, next.current, { connectTo: linkedTo(host) })
 }
 
-function restart(last: Workspace, host: SavedHost, tabs: string[]): Workspace {
+function restart(last: Workspace, host: SavedHost): Workspace {
+  const tabs = earlierSessionsOf(last, host).map(({ id }) => id)
+  if (tabs.length === 0) return last
   const connectTo = linkedTo(host)
   const next = tabs.reduce((all, id) => changeTab(all, id, { connectTo }), last)
   // To one that starts again, because it can need the user.
@@ -284,17 +290,18 @@ function show(last: Workspace, id: string, change: (last: SessionView) => Sessio
   if (!tab) return last
   const before = tab.view
   const view = change(before)
+  // Such as when its host got another name.
+  const isSameState = view.status === before.status && view.openFailure === before.openFailure
   const next = changeTab(last, id, {
     view,
     // That goes at once when it is the tab in use.
-    hasUnseenEnd: endedUnexpectedly(view),
-    connectTo: undefined,
+    hasUnseenEnd: isSameState ? tab.hasUnseenEnd : endedUnexpectedly(view),
     // The next session has nothing to search yet.
     searching: showsTerminal(view) ? tab.searching : 0,
     // There is nothing to ask any more once the session has ended by itself.
     asksToClose: tab.asksToClose && isConnected(view)
   })
-  if (view.status === before.status && !view.openFailure) return next
+  if (isSameState) return next
   if (id === last.current) {
     const text = describeCurrent(before, view)
     return text ? say(next, text) : next

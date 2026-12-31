@@ -8,6 +8,7 @@ import { pathTo, treeOf } from './hosts/tree'
 import { useHosts } from './hosts/useHosts'
 import { titleOf } from './hosts/words'
 import { RestartDialog } from './hosts/RestartDialog'
+import { isOpen, usesEarlierDetails } from './session/sessionView'
 import { SettingsDialog } from './settings/SettingsDialog'
 import { SettingsNotice } from './settings/SettingsNotice'
 import { useSettings } from './settings/useSettings'
@@ -44,12 +45,14 @@ export function App(): React.JSX.Element {
   const savedOf = ({ view }: TabState): SavedHost | undefined =>
     view.host && saved.get(view.host.id)
   const earlier = new Set(
-    [...saved.values()].flatMap((host) => earlierSessionsOf(workspace, host)).map(({ id }) => id)
+    tabs
+      .filter((tab) => isOpen(tab.view) && usesEarlierDetails(tab.view, savedOf(tab)))
+      .map(({ id }) => id)
   )
   const strip = useRef<HTMLElement>(null)
   const [dialog, setDialog] = useState<'settings' | HostTask>()
-  /** A host that the user changed, and the tabs whose sessions need a restart to use that. */
-  const [edited, setEdited] = useState<{ host: SavedHost; tabs: string[] }>()
+  /** A host that the user changed, and how many of its sessions need a restart to use that. */
+  const [edited, setEdited] = useState<{ host: SavedHost; sessions: number }>()
   const isSetting = dialog === 'settings'
   /** It shows from the start, and takes the focus only when the user asks for it. */
   const [hostPanel, setHostPanel] = useState<'shown' | 'askedFor' | 'hidden'>('shown')
@@ -149,7 +152,6 @@ export function App(): React.JSX.Element {
                 engine={engine}
                 forScreenReader={forScreenReader}
                 saved={savedOf(tab)}
-                isEarlier={earlier.has(tab.id)}
                 canSave={!!list && !savedOf(tab)}
                 onTask={setDialog}
                 dispatch={dispatch}
@@ -179,8 +181,8 @@ export function App(): React.JSX.Element {
           tree={tree}
           onReveal={reveal}
           onEdited={(host) => {
-            const tabs = earlierSessionsOf(workspace, host).map(({ id }) => id)
-            if (tabs.length > 0) setEdited({ host, tabs })
+            const sessions = earlierSessionsOf(workspace, host).length
+            if (sessions > 0) setEdited({ host, sessions })
           }}
           ready={engine.state === 'running'}
           say={(text) => dispatch({ type: 'say', text })}
@@ -196,8 +198,8 @@ export function App(): React.JSX.Element {
       {!dialog && edited && (
         <RestartDialog
           name={titleOf(edited.host)}
-          sessions={edited.tabs.length}
-          onRestart={() => dispatch({ type: 'restart', ...edited })}
+          sessions={edited.sessions}
+          onRestart={() => dispatch({ type: 'restart', host: edited.host })}
           onClose={() => setEdited(undefined)}
         >
           {announcements}

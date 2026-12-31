@@ -10,12 +10,14 @@ interface EndedNoticeProps {
   urgent: boolean
   /** See SessionNotice. */
   takesFocus: boolean
+  /** The address that its host has now, when that was changed since. */
+  changedTo: string | undefined
   onReconnect: () => void
 }
 
 /** Says why the session ended, and offers a new one. */
 export function EndedNotice(props: EndedNoticeProps): React.JSX.Element {
-  const { reason, engine, urgent, takesFocus, onReconnect } = props
+  const { reason, engine, urgent, takesFocus, changedTo, onReconnect } = props
 
   return (
     <SessionNotice
@@ -25,6 +27,7 @@ export function EndedNotice(props: EndedNoticeProps): React.JSX.Element {
       takesFocus={takesFocus}
       onSubmit={onReconnect}
     >
+      {changedTo && <p>The host was changed. Reconnect uses its new details, for {changedTo}.</p>}
       <PrimaryButton disabled={engine.state !== 'running'}>Reconnect</PrimaryButton>
       {engine.state === 'failed' && <EngineNotice status={engine} urgent={urgent} />}
     </SessionNotice>

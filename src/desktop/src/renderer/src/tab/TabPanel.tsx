@@ -20,6 +20,7 @@ import {
   isNotEncrypted,
   isReconnecting,
   linkedTo,
+  type LinkedDestination,
   showsTerminal,
   usesEarlierDetails,
   type SessionView
@@ -44,8 +45,6 @@ interface TabPanelProps {
   forScreenReader: boolean
   /** The host that the session belongs to, as it is saved now. */
   saved: SavedHost | undefined
-  /** The session uses details from before that was changed. */
-  isEarlier: boolean
   /** The session is not that of a saved host, and can become that. */
   canSave: boolean
   onTask: (task: HostTask) => void
@@ -59,7 +58,7 @@ interface TabPanelProps {
  * one shows, so that it loses no output.
  */
 export const TabPanel = memo(function TabPanel(props: TabPanelProps): React.JSX.Element {
-  const { tab, turn, engine, forScreenReader, saved, isEarlier, canSave } = props
+  const { tab, turn, engine, forScreenReader, saved, canSave } = props
   const { onTask, dispatch, onLeave } = props
   const { id, view, connectTo, searching, asksToClose } = tab
   const { address, status, openFailure } = view
@@ -79,7 +78,10 @@ export const TabPanel = memo(function TabPanel(props: TabPanelProps): React.JSX.
     open({ ...typed, host: isSame ? view.host : undefined })
   }
 
-  const connect = useEffectEvent(session.replace)
+  const connect = useEffectEvent((destination: LinkedDestination) => {
+    dispatch({ type: 'connecting', tab: id })
+    session.replace(destination)
+  })
   useEffect(() => {
     if (!connectTo) return
     // Later, because React can take the terminal away and make it again at first.
@@ -87,9 +89,10 @@ export const TabPanel = memo(function TabPanel(props: TabPanelProps): React.JSX.
     return () => clearTimeout(timer)
   }, [connectTo])
 
+  const isEarlier = usesEarlierDetails(view, saved)
   /** The changed details of a saved host count from its next session on. */
   const reconnect = (): void => {
-    if (saved && usesEarlierDetails(view, saved)) session.replace(linkedTo(saved))
+    if (saved && isEarlier) session.replace(linkedTo(saved))
     else session.reconnect()
   }
 
@@ -141,7 +144,7 @@ export const TabPanel = memo(function TabPanel(props: TabPanelProps): React.JSX.
               {isEarlier && (
                 <span
                   className={styles.earlier}
-                  title="The host was changed after this session started. The changes apply the next time you open it."
+                  title="The host was changed after this session started. The changes apply to its next session."
                 >
                   Uses earlier details
                 </span>
@@ -202,6 +205,7 @@ export const TabPanel = memo(function TabPanel(props: TabPanelProps): React.JSX.
             engine={engine}
             urgent={turn > 0}
             takesFocus={!searching}
+            changedTo={isEarlier ? saved?.address : undefined}
             onReconnect={reconnect}
           />
         )}

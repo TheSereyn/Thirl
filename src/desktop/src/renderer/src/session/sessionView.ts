@@ -82,15 +82,9 @@ export function isSameSession(one: Destination, other: Destination): boolean {
     JSON.stringify([
       kind,
       address.trim(),
-      line && [
-        line.baudRate,
-        line.dataBits,
-        line.parity,
-        line.stopBits,
-        line.flowControl,
-        line.dtr,
-        line.rts
-      ]
+      Object.entries(line ?? {})
+        .filter(([name]) => name !== 'pasteWaitMilliseconds')
+        .toSorted(([name], [other]) => name.localeCompare(other))
     ])
   return fixed(one) === fixed(other)
 }

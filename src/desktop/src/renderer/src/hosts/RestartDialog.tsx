@@ -29,6 +29,8 @@ export function RestartDialog(props: RestartDialogProps): React.JSX.Element {
 function RestartForm({ sessions, onRestart }: RestartDialogProps): React.JSX.Element {
   const close = useContext(CloseDialog)
   const isOne = sessions === 1
+  const them = isOne ? 'it' : 'them'
+  const open = isOne ? 'its open session still uses' : `its ${sessions} open sessions still use`
 
   return (
     <form
@@ -38,17 +40,12 @@ function RestartForm({ sessions, onRestart }: RestartDialogProps): React.JSX.Ele
         close()
       }}
     >
+      <p>The host is saved, but {open} the earlier details.</p>
       <p>
-        {isOne
-          ? 'The host is saved, but its open session still uses the earlier details.'
-          : `The host is saved, but its ${sessions} open sessions still use the earlier details.`}
+        Restarting {them} ends what is running there, and connects and signs in again with the new
+        details.
       </p>
-      <p>
-        {isOne
-          ? 'Restarting it ends what is running there, and connects and signs in again with the new details.'
-          : 'Restarting them ends what is running there, and connects and signs in again with the new details.'}
-      </p>
-      <p>If you keep {isOne ? 'it' : 'them'}, the changes apply the next time you open the host.</p>
+      <p>If you keep {them}, the changes apply to the next session that you open with the host.</p>
       <div className="cluster">
         <PrimaryButton>Keep current {isOne ? 'session' : 'sessions'}</PrimaryButton>
         <button

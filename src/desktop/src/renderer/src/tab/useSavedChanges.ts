@@ -12,23 +12,26 @@ export function useSavedChanges(
   saved: SavedHost | undefined,
   { link, setPasteWait }: Pick<SessionControl, 'link' | 'setPasteWait'>
 ): void {
-  const apply = useEffectEvent(() => {
-    if (!host || !saved) return
-    const { line } = host.details
-    const pasteWaitMilliseconds = saved.line?.pasteWaitMilliseconds
-    const isOtherWait =
-      line !== undefined &&
-      pasteWaitMilliseconds !== undefined &&
-      pasteWaitMilliseconds !== line.pasteWaitMilliseconds
-    if (host.name === saved.name && !isOtherWait) return
-    if (!isOtherWait) return link({ ...host, name: saved.name })
-    setPasteWait(pasteWaitMilliseconds)
-    const details = { ...host.details, line: { ...line, pasteWaitMilliseconds } }
-    link({ ...host, name: saved.name, details })
+  const name = saved?.name
+  const applyName = useEffectEvent(() => {
+    if (host && name !== undefined && name !== host.name) link({ ...host, name })
   })
-  // The engine cannot change the wait before the port is open.
+  useEffect(() => applyName(), [name])
+
+  const wait = saved?.line?.pasteWaitMilliseconds
+  const applyWait = useEffectEvent(() => {
+    const line = host?.details.line
+    if (!line || wait === undefined || wait === line.pasteWaitMilliseconds) return
+    setPasteWait(wait)
+    link({
+      id: host.id,
+      name: name ?? host.name,
+      details: { ...host.details, line: { ...line, pasteWaitMilliseconds: wait } }
+    })
+  })
+  // The engine cannot change it before the port is open.
   const isReady = status?.state !== 'connecting'
   useEffect(() => {
-    if (isReady) apply()
-  }, [saved, isReady])
+    if (isReady) applyWait()
+  }, [wait, isReady])
 }

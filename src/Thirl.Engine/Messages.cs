@@ -131,6 +131,7 @@ internal static class Messages
         {
             FolderProblem.NameTaken => ErrorCodes.FolderNameTaken,
             FolderProblem.TooDeep => ErrorCodes.FolderTooDeep,
+            FolderProblem.InsideItself => ErrorCodes.FolderInsideItself,
             FolderProblem.HoldsSomethingElse => ErrorCodes.FolderChanged,
             _ => throw new ArgumentOutOfRangeException(nameof(problem), problem, "Unknown problem."),
         };

@@ -43,6 +43,11 @@ public sealed record AddFolderRequest(string Name, string? ParentId = null);
 /// <summary>Gives a folder another name. The answer is the new list.</summary>
 public sealed record RenameFolderRequest(string Id, string Name);
 
+/// <summary>Moves a folder, with all that is in it, into another one. The answer is the new list.</summary>
+/// <param name="Id">Which folder.</param>
+/// <param name="ParentId">The folder to put it in, or null for the top.</param>
+public sealed record MoveFolderRequest(string Id, string? ParentId = null);
+
 /// <summary>Deletes a folder with every host and folder in it. The answer is what is left.</summary>
 /// <param name="Id">Which folder.</param>
 /// <param name="Hosts">How many hosts the user was told that it holds, also further inside.</param>

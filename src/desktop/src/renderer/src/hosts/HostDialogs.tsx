@@ -5,6 +5,7 @@ import { DeleteDialog } from './DeleteDialog'
 import { focusHosts, rowOf } from './focusHosts'
 import { FolderDialog } from './FolderDialog'
 import { HostDialog } from './HostDialog'
+import { MoveFolderDialog } from './MoveFolderDialog'
 import { countHosts, foldersIn, type FolderPlace, type Place } from './tree'
 import type { Change, HostsState } from './useHosts'
 import { describeHolding, titleOf } from './words'
@@ -26,6 +27,7 @@ export type HostTask =
   | { type: 'delete'; host: SavedHost; next: string | undefined }
   | { type: 'addFolder'; around?: FolderPlace }
   | { type: 'renameFolder'; place: FolderPlace }
+  | { type: 'moveFolder'; place: FolderPlace }
   | { type: 'deleteFolder'; place: FolderPlace; next: string | undefined }
 
 interface HostDialogsProps {
@@ -159,6 +161,23 @@ export function HostDialogs(props: HostDialogsProps): React.JSX.Element {
         >
           {children}
         </FolderDialog>
+      )
+    }
+    case 'moveFolder': {
+      const { id, name } = task.place.folder
+      return (
+        <MoveFolderDialog
+          folder={task.place.folder}
+          folders={foldersIn(tree)}
+          onMove={async (parentId) => {
+            const result = await saying(state.moveFolder(id, parentId), `Moved ${name}.`)
+            if (result.ok && parentId !== undefined) onReveal(parentId)
+            return result
+          }}
+          onClose={() => close(id)}
+        >
+          {children}
+        </MoveFolderDialog>
       )
     }
     case 'deleteFolder': {

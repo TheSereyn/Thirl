@@ -249,6 +249,12 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings, Hos
         return ChangeHostsAsync(list => Accept(list.RenameFolder(request.Id, request.Name, out var changed), changed), cancellationToken);
     }
 
+    [JsonRpcMethod("hosts/moveFolder", UseSingleObjectParameterDeserialization = true)]
+    public Task<HostListInfo> MoveFolderAsync(MoveFolderRequest request, CancellationToken cancellationToken)
+    {
+        return ChangeHostsAsync(list => Accept(list.MoveFolder(request.Id, request.ParentId, out var changed), changed), cancellationToken);
+    }
+
     [JsonRpcMethod("hosts/deleteFolder", UseSingleObjectParameterDeserialization = true)]
     public Task<HostListInfo> DeleteFolderAsync(DeleteFolderRequest request, CancellationToken cancellationToken)
     {

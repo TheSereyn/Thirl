@@ -51,6 +51,12 @@ export class HostCalls {
     return this.#call('hosts/renameFolder', folder, parseHostList)
   }
 
+  /** Puts a folder, with all that is in it, into another one, or at the top. Returns the new list. */
+  moveFolder(id: unknown, parentId?: unknown): Promise<Result<HostList>> {
+    const folder = { id: checkId(id), ...inFolder('parentId', parentId) }
+    return this.#call('hosts/moveFolder', folder, parseHostList)
+  }
+
   /**
    * Deletes a folder with all that is in it, unless that is not what the user was told. Returns what is left.
    *

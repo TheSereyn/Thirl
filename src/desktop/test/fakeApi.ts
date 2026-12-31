@@ -260,6 +260,19 @@ export function installFakeApi(): void {
           id
         )
       },
+      moveFolder: async (id, parentId) => {
+        fake.calls.push(['moveFolder', id, parentId])
+        if (parentId !== undefined && !fake.folders.some((folder) => folder.id === parentId)) {
+          return { ok: false, code: 1012 }
+        }
+        return changeHosts(
+          ({ hosts, folders }) => ({
+            hosts,
+            folders: folders.map((folder) => (folder.id === id ? { ...folder, parentId } : folder))
+          }),
+          id
+        )
+      },
       deleteFolder: async (id, hosts, folders) => {
         fake.calls.push(['deleteFolder', id, hosts, folders])
         const held = fake.hosts.filter(({ folderId }) => isInside(folderId, id)).length

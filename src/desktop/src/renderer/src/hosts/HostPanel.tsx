@@ -120,6 +120,7 @@ export function HostPanel(props: HostPanelProps): React.JSX.Element {
         }
       },
       { label: 'Rename', onSelect: () => onTask({ type: 'renameFolder', place }) },
+      { label: 'Move', onSelect: () => onTask({ type: 'moveFolder', place }) },
       {
         label: 'Delete',
         onSelect: () =>

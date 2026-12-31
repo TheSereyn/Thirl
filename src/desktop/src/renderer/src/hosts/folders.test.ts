@@ -156,6 +156,99 @@ test('a folder gets another name, and keeps the old one when the new one is take
   await expectRow(page, 'lab')
 })
 
+test('a folder moves into another one with all that is in it, and back to the top, by keyboard', async () => {
+  const page = await openWithFolders()
+  await row(page, 'lab').click()
+  await row(page, 'site').press('Shift+F10')
+  await page.getByRole('menuitem', { name: 'Move' }).press('Enter')
+  const dialog = page.getByRole('dialog', { name: 'Move Site' })
+  await expectFocus(page, 'Move to')
+  const place = dialog.getByLabel('Move to')
+  expect(await place.locator('option').allInnerTexts()).toEqual([
+    'Top level',
+    'Lab',
+    'Site',
+    'Site / rack 2',
+    'Site / Rack 10'
+  ])
+  await page.keyboard.type('Lab')
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Enter')
+  // The folder that was closed opens, so that the other one does not disappear.
+  await expect
+    .poll(() => listed(page))
+    .toEqual([
+      'Lab',
+      '- Site',
+      '- - rack 2',
+      '- - - switch-9',
+      '- - - switch-10',
+      '- - Rack 10',
+      '- - router',
+      'spare'
+    ])
+  await expectRow(page, 'site')
+
+  await pick(page, 'Site', 'Move')
+  expect(await place.inputValue()).toBe('lab')
+  await place.selectOption('Top level')
+  await dialog.getByRole('button', { name: 'Move' }).click()
+  await expect.poll(() => listed(page)).toEqual(everything)
+  expect(await calls(page, 'moveFolder')).toEqual([
+    ['moveFolder', 'site', 'lab'],
+    ['moveFolder', 'site', undefined]
+  ])
+})
+
+test.each([
+  [1017, 'cannot move into itself'],
+  [1013, 'already a folder with this name'],
+  [1014, 'at most 10 levels']
+])('refusal %i of a move says why at the place', async (code, reason) => {
+  const page = await openWithFolders()
+  await page.evaluate((code) => (window.fake.hostRefusal = code), code)
+  await pick(page, 'Site', 'Move')
+  const place = page.getByLabel('Move to')
+  await place.selectOption('Site / rack 2')
+  await page.getByRole('dialog').getByRole('button', { name: 'Move' }).click()
+
+  await page.getByRole('dialog').getByRole('alert').getByText(reason).waitFor()
+  expect(await place.getAttribute('aria-invalid')).toBe('true')
+  expect(await place.inputValue()).toBe('rack-2')
+  await page.keyboard.press('Escape')
+  await expect.poll(() => listed(page)).toEqual(everything)
+})
+
+test('a move that cannot be saved does not blame the place', async () => {
+  const page = await openWithFolders()
+  await page.evaluate(() => (window.fake.hostRefusal = 1011))
+  await pick(page, 'Site', 'Move')
+  const place = page.getByLabel('Move to')
+  await place.selectOption('Lab')
+  await page.getByRole('dialog').getByRole('button', { name: 'Move' }).click()
+
+  await page.getByRole('dialog').getByText('could not save the list').waitFor()
+  expect(await place.getAttribute('aria-invalid')).toBe('false')
+})
+
+test('a folder stays where it is when the place for it has gone in the meantime', async () => {
+  const page = await openWithFolders()
+  await pick(page, 'rack 2', 'Move')
+  const place = page.getByLabel('Move to')
+  await place.selectOption('Lab')
+  await page.evaluate(() => {
+    window.fake.folders = window.fake.folders.filter(({ id }) => id !== 'lab')
+  })
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: 'Move' }).click()
+  await dialog.getByText('no longer in the list').waitFor()
+  await expect.poll(() => place.inputValue()).toBe('site')
+
+  await dialog.getByRole('button', { name: 'Move' }).click()
+  await expect.poll(() => dialog.count()).toBe(0)
+  expect(await calls(page, 'moveFolder')).toEqual([['moveFolder', 'rack-2', 'lab']])
+})
+
 test('deleting a folder says what goes with it, and only does so when the user confirms', async () => {
   const page = await openWithFolders()
   await pick(page, 'Site', 'Delete')

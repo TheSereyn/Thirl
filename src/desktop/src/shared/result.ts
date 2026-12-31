@@ -18,5 +18,6 @@ export const errorCodes = {
   folderNameTaken: 1013,
   folderTooDeep: 1014,
   folderChanged: 1015,
-  passwordInAddress: 1016
+  passwordInAddress: 1016,
+  folderInsideItself: 1017
 }

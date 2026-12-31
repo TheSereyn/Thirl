@@ -42,6 +42,14 @@ export function foldersIn({ folders }: Place): FolderPlace[] {
   return folders.flatMap((folder) => [folder, ...foldersIn(folder)])
 }
 
+/** The id of a folder, or nothing when it has gone, because something else can have deleted it. */
+export function existingFolderId(
+  folders: FolderPlace[],
+  id: string | undefined
+): string | undefined {
+  return folders.find(({ folder }) => folder.id === id)?.folder.id
+}
+
 /** The ids of a folder in a place and of those around it. */
 export function pathTo(place: Place, id: string): string[] {
   return foldersIn(place)

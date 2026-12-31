@@ -1,0 +1,11 @@
+.form {
+    align-items: stretch;
+}
+
+.hint {
+    color: var(--color-text-muted);
+}
+
+.problem {
+    color: var(--color-danger);
+}

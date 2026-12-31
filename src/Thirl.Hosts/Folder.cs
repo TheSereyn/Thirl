@@ -15,6 +15,9 @@ public enum FolderProblem
     /// <summary>It would be deeper than <see cref="HostList.MostLevels"/>.</summary>
     TooDeep,
 
+    /// <summary>It would be inside itself, or inside a folder that is in it.</summary>
+    InsideItself,
+
     /// <summary>It holds more or less than the user agreed to delete.</summary>
     HoldsSomethingElse,
 }

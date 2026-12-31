@@ -24,6 +24,7 @@ export function App(): React.JSX.Element {
   const tree = useMemo(() => treeOf(list ?? { hosts: [], folders: [] }), [list])
   /** The folders that the user closed. They all start open. */
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set())
+  const saved = useMemo(() => new Set(list?.hosts.map(({ id }) => id)), [list])
   const reveal = (folder: string): void => {
     const path = new Set(pathTo(tree, folder))
     setClosed((last) => last.difference(path))
@@ -130,6 +131,8 @@ export function App(): React.JSX.Element {
                 turn={tab.id === current ? turn : 0}
                 engine={engine}
                 forScreenReader={forScreenReader}
+                canSave={!!list && !(tab.view.host && saved.has(tab.view.host.id))}
+                onTask={setDialog}
                 dispatch={dispatch}
                 onLeave={leaveTerminal}
               />
@@ -158,7 +161,11 @@ export function App(): React.JSX.Element {
           onReveal={reveal}
           ready={engine.state === 'running'}
           say={(text) => dispatch({ type: 'say', text })}
-          onClose={() => setDialog(undefined)}
+          onClose={() => {
+            setDialog(undefined)
+            // The button has gone when the host was saved.
+            if (dialog.type === 'save') dispatch({ type: 'return' })
+          }}
         >
           {announcements}
         </HostDialogs>

@@ -11,6 +11,8 @@ interface SessionControl {
   open: (destination: LinkedDestination) => void
   /** Opens a new session with the last destination, below the old output. */
   reconnect: () => void
+  /** Makes the session that of a saved host. */
+  link: (host: LinkedDestination['host']) => void
   /** Opens the last address again, for a user that it did not name. */
   openAs: (username: string) => void
   /** Goes back to the address, without opening a session. */
@@ -72,8 +74,17 @@ export function useSession(
     [run, onView, say]
   )
 
+  const link = useCallback(
+    (host: LinkedDestination['host']) => {
+      runner.current?.link(host)
+      onView((last) => ({ ...last, host }))
+    },
+    [onView]
+  )
+
   return {
     attach,
+    link,
     open: (destination) => run((current) => current.open(destination)),
     reconnect: () => run((current) => current.reconnect()),
     openAs: (username) => run((current) => current.openAs(username)),

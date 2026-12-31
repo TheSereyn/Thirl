@@ -5,7 +5,7 @@ import {
   type HostDetails,
   type SavedHost
 } from '../../../shared/hosts'
-import { sessionKinds } from '../../../shared/session'
+import { sessionKinds, type Destination } from '../../../shared/session'
 import { CloseDialog } from '../controls/closeDialog'
 import { Dialog } from '../controls/Dialog'
 import { PrimaryButton } from '../controls/PrimaryButton'
@@ -24,6 +24,8 @@ const placeholders = { ssh: 'user@host or user@host:port', telnet: 'host or host
 interface HostDialogProps {
   /** The one to change. Without it, the form is for a new one. */
   host?: SavedHost
+  /** The session that a new host is for. */
+  session?: Destination
   /** Every folder, to choose from. */
   folders: FolderPlace[]
   /** The id of the folder for a new host. */
@@ -38,9 +40,10 @@ interface HostDialogProps {
 
 /** The form for a saved host. */
 export function HostDialog(props: HostDialogProps): React.JSX.Element {
-  const { host, children, onClose } = props
+  const { host, session, children, onClose } = props
+  const title = host ? 'Edit host' : session ? 'Save host' : 'Add host'
   return (
-    <Dialog title={host ? 'Edit host' : 'Add host'} startAt="[data-start]" onClose={onClose}>
+    <Dialog title={title} startAt="[data-start]" onClose={onClose}>
       {children}
       <HostForm {...props} />
     </Dialog>
@@ -48,7 +51,7 @@ export function HostDialog(props: HostDialogProps): React.JSX.Element {
 }
 
 function HostForm(props: HostDialogProps): React.JSX.Element {
-  const { host, folders, ready, onSave } = props
+  const { host, session, folders, ready, onSave } = props
   const close = useContext(CloseDialog)
   const [name, setName] = useState(host?.name ?? '')
   const [notes, setNotes] = useState(host?.notes ?? '')
@@ -56,7 +59,7 @@ function HostForm(props: HostDialogProps): React.JSX.Element {
   const [wanted, setWanted] = useState(host ? host.folderId : props.folderId)
   // Something else can have deleted it.
   const folderId = folders.some(({ folder }) => folder.id === wanted) ? wanted : ''
-  const input = useDestination(host ?? { kind: 'ssh', address: '' })
+  const input = useDestination(host ?? session ?? { kind: 'ssh', address: '' })
   const { kind, address, port, line, destination } = input
   const { problem, isSaving, save } = useSave()
   const id = useId()
@@ -85,7 +88,7 @@ function HostForm(props: HostDialogProps): React.JSX.Element {
       <label className={styles.field}>
         Name (optional)
         <input
-          data-start={kind === 'serial' || undefined}
+          data-start={!!session || kind === 'serial' || undefined}
           value={name}
           maxLength={longestHostName}
           autoComplete="off"

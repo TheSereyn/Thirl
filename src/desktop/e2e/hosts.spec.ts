@@ -110,3 +110,30 @@ test('keeps hosts in folders over a restart, moves one, and deletes a folder wit
   await expect(again.getByText('No saved hosts yet')).toBeVisible()
   await second.close()
 })
+
+test('saves a running session as a host, which the list then goes to', async () => {
+  const server = await startTelnetServer()
+  try {
+    const app = await launchThirl()
+    const page = await readablePage(app)
+    await page.getByLabel('Kind of session').selectOption('Telnet')
+    await page.getByLabel('Address').fill(server.address)
+    await page.keyboard.press('Enter')
+    await expect(page.locator('.xterm-rows')).toContainText('Switch>')
+    await page.getByRole('button', { name: 'Save host' }).click()
+    await page.getByRole('dialog').getByLabel('Name').fill('Access switch')
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('tab', { name: 'Access switch, connected' })).toBeVisible()
+    await listed(page, 'Access switch').click()
+    await expect(page.getByRole('tab')).toHaveCount(1)
+    await page.keyboard.press('Control+Shift+W')
+    await page.getByRole('button', { name: 'End the session and close' }).click()
+    await app.close()
+
+    const again = await launchThirl()
+    await expect(listed(await again.firstWindow(), 'Access switch')).toContainText(server.address)
+    await again.close()
+  } finally {
+    await server.stop()
+  }
+})

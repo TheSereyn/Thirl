@@ -178,6 +178,107 @@ public sealed class SavedPasswordTests : SessionScenario
     }
 
     [Test]
+    public async Task ForAnotherHost_ThatTheUserTypesFor_IsNotSent_AlsoWhenAnotherTabAgreed(CancellationToken cancellationToken)
+    {
+        var (first, firstAttempt) = await ConnectToSignInAsync(cancellationToken, savedPasswordId: Id, address: Other);
+        _ = firstAttempt.AskPasswordAsync();
+        await NextAsync<SessionStatus.AwaitingSavedPassword>(cancellationToken);
+        var (second, secondAttempt) = await ConnectToSignInAsync(cancellationToken, savedPasswordId: Id, address: Other);
+        _ = secondAttempt.AskPasswordAsync();
+        await NextAsync<SessionStatus.AwaitingSavedPassword>(cancellationToken);
+        first.UseSavedPassword();
+        await NextAsync<SessionStatus.Connecting>(cancellationToken);
+
+        second.SkipSavedPassword();
+
+        // At once, although the first one still waits for its host.
+        await NextAsync<SessionStatus.Connecting>(cancellationToken);
+        await NextAsync<SessionStatus.AwaitingPassword>(cancellationToken);
+        await Assert.That(SavedPasswords.Taken).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task Locked_ThatTheUserTypesFor_IsNotSentLater_WhenItIsOpen(CancellationToken cancellationToken)
+    {
+        SavedPasswords.Lock();
+        KeepsPasswords = false;
+        var (session, attempt) = await ConnectToSignInAsync(cancellationToken, savedPasswordId: Id);
+        var asked = attempt.AskPasswordAsync();
+        await NextAsync<SessionStatus.AwaitingUnlock>(cancellationToken);
+        session.SkipSavedPassword();
+        await NextAsync<SessionStatus.Connecting>(cancellationToken);
+        await NextAsync<SessionStatus.AwaitingPassword>(cancellationToken);
+        session.AnswerPassword("typed");
+        await TextOfAsync(asked);
+        await NextAsync<SessionStatus.Connecting>(cancellationToken);
+        SavedPasswords.Unlock();
+
+        attempt.Refuse();
+        _ = attempt.AskPasswordAsync(again: true);
+
+        await NextAsync<SessionStatus.AwaitingPassword>(cancellationToken);
+        await Assert.That(SavedPasswords.Taken).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task ThatIsRefusedTogetherWithACode_IsSentToNoOther_UntilTheUserSaysSo(CancellationToken cancellationToken)
+    {
+        // Many hosts ask for the code also after a wrong password, and only then say no.
+        var (session, attempt) = await ConnectToSignInAsync(cancellationToken, savedPasswordId: Id);
+        await attempt.AskQuestionAsync("Password:");
+        var code = attempt.AskQuestionAsync("Code:");
+        await NextAsync<SessionStatus.AwaitingAnswers>(cancellationToken);
+        session.AnswerQuestions(["123456"]);
+        await code;
+        await NextAsync<SessionStatus.Connecting>(cancellationToken);
+
+        attempt.Refuse();
+
+        await Assert.That(SavedPasswords.IsRefused(Id)).IsTrue();
+    }
+
+    [Test]
+    public async Task ThatOneWayToSignInTook_IsNotRefused_WhenTheNextOneIs(CancellationToken cancellationToken)
+    {
+        var (session, attempt) = await ConnectToSignInAsync(cancellationToken, savedPasswordId: Id);
+        await TextOfAsync(attempt.AskPasswordAsync());
+        var code = attempt.AskQuestionAsync("Code:");
+        await NextAsync<SessionStatus.AwaitingAnswers>(cancellationToken);
+        session.AnswerQuestions(["123456"]);
+        await code;
+
+        attempt.Refuse();
+
+        await Assert.That(SavedPasswords.IsRefused(Id)).IsFalse();
+    }
+
+    [Test]
+    public async Task ThatIsRefusedAfterTheUserClosedTheSession_IsSentToNoOther(CancellationToken cancellationToken)
+    {
+        var (session, attempt) = await ConnectToSignInAsync(cancellationToken, savedPasswordId: Id);
+        await TextOfAsync(attempt.AskPasswordAsync());
+        await Sessions.CloseAsync(session.Id);
+
+        attempt.Refuse();
+
+        await Assert.That(SavedPasswords.IsRefused(Id)).IsTrue();
+    }
+
+    [Test]
+    public async Task AskedForAfterTheHostLetTheUserIn_DoesNotKeepTheOthersWaiting(CancellationToken cancellationToken)
+    {
+        // A host that asks and accepts in one breath.
+        var (_, attempt) = await ConnectToSignInAsync(cancellationToken, savedPasswordId: Id);
+        attempt.Accept(Key);
+        await NextAsync<SessionStatus.Connected>(cancellationToken);
+        await Assert.That(async () => await attempt.AskPasswordAsync()).Throws<OperationCanceledException>();
+
+        var (_, next) = await ConnectToSignInAsync(cancellationToken, savedPasswordId: Id);
+
+        await Assert.That(await TextOfAsync(next.AskPasswordAsync())).IsEqualTo(Password);
+    }
+
+    [Test]
     public async Task ForAnotherHost_IsNotSent_WhenThatCannotBeSaved(CancellationToken cancellationToken)
     {
         SavedPasswords.AllowProblem = SavedPasswordProblem.Unavailable;

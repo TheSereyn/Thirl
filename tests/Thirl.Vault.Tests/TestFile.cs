@@ -15,6 +15,9 @@ internal sealed class TestFile : IVaultFile, IDisposable
     /// <summary>What another copy of Thirl does between a look at the file and the change of it.</summary>
     public Action? BeforeChange { get; set; }
 
+    /// <summary>What happens while it is written.</summary>
+    public Action? WhileWriting { get; set; }
+
     public Task<byte[]?> ReadAsync(CancellationToken cancellationToken)
     {
         return ReadFailure is null ? Task.FromResult(Bytes?.ToArray()) : Task.FromException<byte[]?>(ReadFailure);
@@ -27,6 +30,7 @@ internal sealed class TestFile : IVaultFile, IDisposable
         {
             BeforeChange?.Invoke();
             var changed = change(await ReadAsync(cancellationToken));
+            WhileWriting?.Invoke();
             Bytes = WriteFailure is null ? changed : throw WriteFailure;
         }
         finally

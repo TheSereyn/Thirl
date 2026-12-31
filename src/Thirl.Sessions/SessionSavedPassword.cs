@@ -9,8 +9,14 @@ internal sealed class SessionSavedPassword(ISavedPasswords passwords, SavedPassw
 {
     private readonly Lock _lock = new();
 
+    /// <summary>The attempt to connect that goes on now. Null when there is none, and then nothing is offered.</summary>
+    private object? _attempt;
+
     /// <summary>Set while it is what the host judges next.</summary>
     private SavedPasswordTries.Turn? _turn;
+
+    /// <summary>The host has it, and did not say yet what it thinks of it. It can outlast the turn.</summary>
+    private bool _isUnjudged;
 
     /// <summary>Only once for each time that the session connects, because many tries can lock the user out.</summary>
     private bool _wasOffered;
@@ -33,8 +39,31 @@ internal sealed class SessionSavedPassword(ISavedPasswords passwords, SavedPassw
         }
     }
 
-    /// <summary>What the host judges next is something else, as on a new connection or once it asks for more.</summary>
+    /// <summary>A new attempt to connect begins.</summary>
+    public void Start()
+    {
+        lock (_lock)
+        {
+            GiveOther();
+            _attempt = new object();
+        }
+    }
+
+    /// <summary>What the host judges next is something else. It took the saved password, if it has that.</summary>
     public void GiveOther()
+    {
+        lock (_lock)
+        {
+            End(isAccepted: null);
+            _isUnjudged = false;
+        }
+    }
+
+    /// <summary>
+    /// The host asks for more before it judges, for a code as an example. The other sessions do not wait for that, because
+    /// it can take the user long.
+    /// </summary>
+    public void GiveMore()
     {
         End(isAccepted: null);
     }
@@ -48,17 +77,22 @@ internal sealed class SessionSavedPassword(ISavedPasswords passwords, SavedPassw
         }
     }
 
-    /// <summary>The host refused what it got last.</summary>
+    /// <summary>
+    /// The host refused what it got last. When that was the saved password with something else, either can be wrong. The
+    /// password then counts as refused for all hosts, because the user can lose more by a locked account than by a question.
+    /// </summary>
     public void Refuse()
     {
         lock (_lock)
         {
-            if (_turn is null || id is null)
+            if (!_isUnjudged || id is null)
             {
                 return;
             }
 
-            _wasRefused = true;
+            // Also when the attempt is over, because the user can close a session before the host answers.
+            _isUnjudged = false;
+            _wasRefused = _turn is not null;
 
             // Before the next session gets its turn.
             _refusing = passwords.RefuseAsync(id);
@@ -69,24 +103,32 @@ internal sealed class SessionSavedPassword(ISavedPasswords passwords, SavedPassw
     /// <summary>The host let the user in.</summary>
     public void Accept()
     {
-        End(isAccepted: true);
+        lock (_lock)
+        {
+            End(isAccepted: true);
+            _isUnjudged = false;
+        }
     }
 
-    /// <summary>The attempt to connect is over, whatever came of it.</summary>
+    /// <summary>The attempt to connect is over, whatever came of it. Completes when a refusal is saved, also when the session is closed.</summary>
     public Task FinishAsync()
     {
         lock (_lock)
         {
             End(isAccepted: null);
+            _attempt = null;
             return _refusing;
         }
     }
 
     /// <summary>The password to offer to the host now, or what is in the way. Nothing at all when there is nothing to offer or to say.</summary>
+    /// <exception cref="OperationCanceledException">The attempt to connect is over.</exception>
     public async Task<SavedPasswordAnswer> TakeAsync(CancellationToken cancellationToken)
     {
+        object? attempt;
         lock (_lock)
         {
+            attempt = _attempt;
             if (id is null || _wasOffered || _wasRefused)
             {
                 return new SavedPasswordAnswer(null, _wasRefused ? SavedPasswordProblem.Refused : null);
@@ -103,10 +145,15 @@ internal sealed class SessionSavedPassword(ISavedPasswords passwords, SavedPassw
             {
                 // Not once the attempt is over, because then nobody would end the turn.
                 cancellationToken.ThrowIfCancellationRequested();
+                if (attempt is null || attempt != _attempt)
+                {
+                    throw new OperationCanceledException("The attempt to connect is over.");
+                }
+
                 if (answer.Password is not null)
                 {
                     _turn = turn;
-                    _wasOffered = isGiven = true;
+                    _wasOffered = _isUnjudged = isGiven = true;
                 }
             }
 

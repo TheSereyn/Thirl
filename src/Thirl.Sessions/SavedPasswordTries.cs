@@ -3,7 +3,7 @@ using System.Collections.Concurrent;
 namespace Thirl.Sessions;
 
 /// <summary>
-/// Lets one session at a time try a saved password, until a host has accepted it. Many hosts can check the same account,
+/// Lets one session at a time try a saved password, unless a host accepted it a moment ago. Many hosts can check the same account,
 /// so a wrong password that they all get at once would lock the user out.
 /// </summary>
 internal sealed class SavedPasswordTries(TimeProvider time)
@@ -40,10 +40,10 @@ internal sealed class SavedPasswordTries(TimeProvider time)
     }
 
     /// <summary>One try of a password.</summary>
-    /// <param name="all">Has the clock.</param>
+    /// <param name="owner">Has the clock.</param>
     /// <param name="tries">All tries of that password.</param>
     /// <param name="isAlone">Others wait for this one.</param>
-    internal sealed class Turn(SavedPasswordTries all, Tries tries, bool isAlone)
+    internal sealed class Turn(SavedPasswordTries owner, Tries tries, bool isAlone)
     {
         /// <param name="isAccepted">What the host said, or null when that is not known.</param>
         public void End(bool? isAccepted)
@@ -52,7 +52,7 @@ internal sealed class SavedPasswordTries(TimeProvider time)
             {
                 lock (tries)
                 {
-                    tries.Accepted = isAccepted.Value ? all.Now : null;
+                    tries.Accepted = isAccepted.Value ? owner.Now : null;
                 }
             }
 

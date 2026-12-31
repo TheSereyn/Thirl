@@ -244,7 +244,7 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings, Hos
     public Task<HostListInfo> AddHostAsync(AddHostRequest request, CancellationToken cancellationToken)
     {
         var details = DetailsOf(request.Name, request.Kind, request.Address, request.Line, request.Notes, request.FolderId, request.PasswordId);
-        var newPassword = NewPasswordOf(request.NewPassword, request.PasswordName);
+        var newPassword = NewPasswordOf(request.PasswordId, request.NewPassword, request.PasswordName);
         return SaveHostsAsync(() => _hostPasswords.AddAsync(details, newPassword, cancellationToken));
     }
 
@@ -252,7 +252,7 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings, Hos
     public Task<HostListInfo> ChangeHostAsync(ChangeHostRequest request, CancellationToken cancellationToken)
     {
         var details = DetailsOf(request.Name, request.Kind, request.Address, request.Line, request.Notes, request.FolderId, request.PasswordId);
-        var newPassword = NewPasswordOf(request.NewPassword, request.PasswordName);
+        var newPassword = NewPasswordOf(request.PasswordId, request.NewPassword, request.PasswordName);
         return SaveHostsAsync(() => _hostPasswords.ChangeAsync(request.Id, details, newPassword, cancellationToken));
     }
 
@@ -400,8 +400,16 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings, Hos
         }
     }
 
-    private static NewPassword? NewPasswordOf(string? password, string? name)
+    /// <param name="chosenId">A saved password that the host is to have, which a new one rules out.</param>
+    /// <param name="password">The new one.</param>
+    /// <param name="name">What to call the new one.</param>
+    private static NewPassword? NewPasswordOf(string? chosenId, string? password, string? name)
     {
+        if (chosenId is not null && password is not null)
+        {
+            throw RefuseValue("A host has one password.");
+        }
+
         if (password is { Length: 0 or > MaxAnswer })
         {
             throw RefuseValue("The password is empty or too long.");

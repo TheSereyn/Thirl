@@ -120,6 +120,7 @@ public sealed class VaultTests : VaultScenario
     [Arguments("session/open", """{"kind":"telnet","address":"switch-1.example.com","columns":80,"rows":24,"passwordId":"one"}""", -32602)]
     [Arguments("hosts/add", """{"name":"","kind":"ssh","address":"switch-1.example.com","notes":"","newPassword":"s3cret","passwordName":" "}""", -32602)]
     [Arguments("hosts/add", """{"name":"","kind":"ssh","address":"switch-1.example.com","notes":"","passwordName":"Lab"}""", -32602)]
+    [Arguments("hosts/add", """{"name":"","kind":"ssh","address":"switch-1.example.com","notes":"","passwordId":"one","newPassword":"s3cret"}""", -32602)]
     [Arguments("vault/listPasswords", "{}", ErrorCodes.VaultMissing)]
     [Arguments("session/useSavedPassword", """{"sessionId":"nobody"}""", ErrorCodes.UnknownSession)]
     [Arguments("session/skipSavedPassword", """{"sessionId":"nobody"}""", ErrorCodes.UnknownSession)]

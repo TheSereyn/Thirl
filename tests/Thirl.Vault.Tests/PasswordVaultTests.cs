@@ -316,6 +316,24 @@ public sealed class PasswordVaultTests : IDisposable
     }
 
     [Test]
+    public async Task Refused_WhileTheUserSaysThatItIsRight_StaysRefused(CancellationToken cancellationToken)
+    {
+        var (vault, id) = await CreateWithPasswordAsync(cancellationToken);
+        await vault.RefuseAsync(id);
+        var second = Task.CompletedTask;
+        _file.WhileWriting = () =>
+        {
+            _file.WhileWriting = null;
+            second = vault.RefuseAsync(id);
+        };
+
+        await vault.AllowAsync(id, _switch, knowsOfRefusal: true, cancellationToken);
+        await second;
+
+        await Assert.That(await TakeAsync(vault, id, _switch, cancellationToken)).IsEqualTo("refused");
+    }
+
+    [Test]
     public async Task Refused_WhenTheDiskIsFull_IsRememberedUntilThirlCloses(CancellationToken cancellationToken)
     {
         var (vault, id) = await CreateWithPasswordAsync(cancellationToken);

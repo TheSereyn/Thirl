@@ -153,7 +153,7 @@ export const savedPasswordProblems = [
   /** The user did not unlock the vault. */
   'closed',
   'missing',
-  /** The vault cannot be read. */
+  /** The vault cannot be read or saved. */
   'unavailable',
   'refused'
 ] as const

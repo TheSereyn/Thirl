@@ -134,7 +134,7 @@ const api = {
     /** Opens the vault until Thirl closes. */
     unlock: (masterPassword: string): Promise<Result<void>> =>
       ipcRenderer.invoke('vault:unlock', masterPassword),
-    /** Calls back when read() can have another answer. Returns a function that stops it. */
+    /** Calls back when read() or listPasswords() can have another answer. Returns a function that stops it. */
     onChange: (callback: () => void): (() => void) => {
       const listener = (): void => callback()
       ipcRenderer.on('vault:change', listener)

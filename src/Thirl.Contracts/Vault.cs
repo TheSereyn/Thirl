@@ -23,7 +23,7 @@ public enum VaultPhase
     Unavailable,
 }
 
-/// <summary>Tells the interface that the vault was opened or closed. It then asks for the state.</summary>
+/// <summary>Tells the interface that the vault was opened or closed, or that a host refused a password. It then asks for the state and the list.</summary>
 public sealed record VaultChanged;
 
 /// <summary>The saved passwords, without the passwords themselves. Only an open vault has an answer.</summary>

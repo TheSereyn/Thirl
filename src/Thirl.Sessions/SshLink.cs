@@ -29,6 +29,9 @@ internal sealed class SshLink(Session session, ISshTransport transport, TrustedH
     /// <summary>The host asked something on this connection already.</summary>
     private bool _hasAsked;
 
+    /// <summary>What the host asked last was a question, and not for the password as such. It judges all answers together.</summary>
+    private bool _isAnswering;
+
     /// <summary>The user answered on this connection already. A refusal is then about that, and not about the saved password.</summary>
     private bool _hasTyped;
 
@@ -205,8 +208,9 @@ internal sealed class SshLink(Session session, ISshTransport transport, TrustedH
 
     private async Task<IShell> OpenAsync(IReadOnlyList<HostKey> preferred, Func<HostKey, bool> acceptHostKey, CancellationToken cancellationToken)
     {
-        saved.GiveOther();
+        saved.Start();
         _hasAsked = false;
+        _isAnswering = false;
         _hasTyped = false;
         List<string> types = [.. preferred.Select(key => key.Type)];
         try
@@ -226,6 +230,7 @@ internal sealed class SshLink(Session session, ISshTransport transport, TrustedH
     private async Task<Secret> AskPasswordAsync(bool again, CancellationToken cancellationToken)
     {
         saved.GiveOther();
+        _isAnswering = false;
         if (again)
         {
             _password.Forget();
@@ -242,17 +247,16 @@ internal sealed class SshLink(Session session, ISshTransport transport, TrustedH
     /// <summary>The saved password, after the user has unlocked it and agreed to send it, if need be.</summary>
     private async Task<SavedPasswordAnswer> TakeSavedAsync(CancellationToken cancellationToken)
     {
-        while (true)
+        while (!_isSkipped)
         {
             var answer = await saved.TakeAsync(cancellationToken);
-            if (_isSkipped)
-            {
-                return answer;
-            }
-
             if (answer.Problem == SavedPasswordProblem.Closed)
             {
                 await WaitUntilOpenAsync(cancellationToken);
+                if (_isSkipped)
+                {
+                    return answer;
+                }
             }
             else if (answer.Question is { } question)
             {
@@ -269,6 +273,9 @@ internal sealed class SshLink(Session session, ISshTransport transport, TrustedH
                 return answer;
             }
         }
+
+        // Not even a look at it, because another tab can have unlocked or allowed it by now.
+        return new SavedPasswordAnswer(null);
     }
 
     /// <summary>Waits until the user has unlocked the saved passwords, or would rather type.</summary>
@@ -315,9 +322,18 @@ internal sealed class SshLink(Session session, ISshTransport transport, TrustedH
     private async Task<IReadOnlyList<string>> AskQuestionsAsync(HostQuestions questions, CancellationToken cancellationToken)
     {
         SavedPasswordProblem? problem = null;
-        saved.GiveOther();
         var isFirst = !_hasAsked;
         _hasAsked = true;
+        if (_isAnswering)
+        {
+            saved.GiveMore();
+        }
+        else
+        {
+            saved.GiveOther();
+        }
+
+        _isAnswering = true;
 
         // Only the first question gets it, because a later one can be for something else. Once it was refused, this
         // only says so.

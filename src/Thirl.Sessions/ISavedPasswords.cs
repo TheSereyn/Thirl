@@ -14,7 +14,7 @@ public interface ISavedPasswords
     /// <returns>What is wrong, or null when it is allowed.</returns>
     Task<SavedPasswordProblem?> AllowAsync(string id, HostPlace host, bool knowsOfRefusal, CancellationToken cancellationToken);
 
-    /// <summary>A host refused the password. From this call on, no host gets it until the user has said so. Never fails.</summary>
+    /// <summary>A host refused the password. From this call on, no host gets it until the user has said so. Never fails, and cannot be stopped, because it matters also after the session is closed.</summary>
     Task RefuseAsync(string id);
 
     /// <summary>Completes when the user has unlocked them, or at once when they are.</summary>

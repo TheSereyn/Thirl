@@ -16,8 +16,10 @@ public sealed class PasswordVault : ISavedPasswords, IDisposable
     private readonly KeySettings _settings;
     private readonly Lock _lock = new();
 
-    /// <summary>The passwords that a host refused, by their ids. The file has them too, but it can be too late or fail.</summary>
-    private readonly HashSet<string> _refused = [];
+    /// <summary>
+    /// The passwords that a host refused, by their ids, and how often. The file has them too, but it can be too late or fail.
+    /// </summary>
+    private readonly Dictionary<string, int> _refused = [];
 
     private OpenVault? _open;
     private TaskCompletionSource _opened = NewSignal();
@@ -26,7 +28,7 @@ public sealed class PasswordVault : ISavedPasswords, IDisposable
 
     /// <param name="file">Where it is stored.</param>
     /// <param name="guard">Protects the key while it is open.</param>
-    /// <param name="changed">Called when what <see cref="ReadStateAsync"/> says can have changed.</param>
+    /// <param name="changed">Called when what <see cref="ReadStateAsync"/> or <see cref="ListAsync"/> says can have changed.</param>
     public PasswordVault(IVaultFile file, IKeyGuard guard, Action changed)
         : this(file, guard, changed, KeySettings.Usual)
     {
@@ -34,7 +36,7 @@ public sealed class PasswordVault : ISavedPasswords, IDisposable
 
     /// <param name="file">Where it is stored.</param>
     /// <param name="guard">Protects the key while it is open.</param>
-    /// <param name="changed">Called when what <see cref="ReadStateAsync"/> says can have changed.</param>
+    /// <param name="changed">Called when what <see cref="ReadStateAsync"/> or <see cref="ListAsync"/> says can have changed.</param>
     /// <param name="settings">For a new vault, when the usual ones are too slow for a test.</param>
     internal PasswordVault(IVaultFile file, IKeyGuard guard, Action changed, KeySettings settings)
     {
@@ -233,9 +235,10 @@ public sealed class PasswordVault : ISavedPasswords, IDisposable
 
     public async Task RefuseAsync(string id)
     {
+        ArgumentNullException.ThrowIfNull(id);
         lock (_lock)
         {
-            _refused.Add(id);
+            _refused[id] = _refused.GetValueOrDefault(id) + 1;
         }
 
         try
@@ -292,7 +295,7 @@ public sealed class PasswordVault : ISavedPasswords, IDisposable
     {
         lock (_lock)
         {
-            return entry.WasRefused || _refused.Contains(entry.Id);
+            return entry.WasRefused || _refused.ContainsKey(entry.Id);
         }
     }
 
@@ -302,9 +305,17 @@ public sealed class PasswordVault : ISavedPasswords, IDisposable
     /// <param name="cancellationToken">Stops the wait for the file.</param>
     private async Task AllowHostAsync(string id, HostPlace host, bool isRight, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(id);
+        ArgumentNullException.ThrowIfNull(host);
+        var refusals = 0;
         await ChangeAsync(
             contents =>
             {
+                lock (_lock)
+                {
+                    refusals = _refused.GetValueOrDefault(id);
+                }
+
                 var entry = contents.Find(id) ?? throw new VaultException(VaultProblem.UnknownPassword);
                 contents.Replace(entry with
                 {
@@ -317,7 +328,11 @@ public sealed class PasswordVault : ISavedPasswords, IDisposable
         {
             lock (_lock)
             {
-                _refused.Remove(id);
+                // A host can have refused it while the file was written.
+                if (_refused.GetValueOrDefault(id) == refusals)
+                {
+                    _refused.Remove(id);
+                }
             }
 
             _changed();

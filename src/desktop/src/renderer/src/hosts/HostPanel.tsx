@@ -1,8 +1,9 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { useId, useLayoutEffect, useState } from 'react'
 import type { SavedHost } from '../../../shared/hosts'
 import { Menu, type Corner } from '../controls/Menu'
 import { progressByHost, type TabState, type WorkspaceAction } from '../workspace/workspace'
 import styles from './HostPanel.module.css'
+import { focusHosts } from './focusHosts'
 import type { HostTask } from './HostDialogs'
 import { HostRow } from './HostRow'
 import { SessionRow } from './SessionRow'
@@ -35,7 +36,6 @@ interface HostPanelProps {
 export function HostPanel(props: HostPanelProps): React.JSX.Element {
   const { state, sessions, current, ready, takesFocus, dispatch, onTask } = props
   const { hosts, problem } = state
-  const panel = useRef<HTMLElement>(null)
   const [menu, setMenu] = useState<{ host: SavedHost; at: Corner }>()
   const id = useId()
   const rows = [...sessions, ...(hosts ?? [])].map((row) => row.id)
@@ -44,13 +44,11 @@ export function HostPanel(props: HostPanelProps): React.JSX.Element {
   const progress = progressByHost(sessions)
 
   useLayoutEffect(() => {
-    if (!takesFocus) return
-    const row = panel.current?.querySelector<HTMLElement>('[data-row]')
-    ;(row ?? panel.current?.querySelector('button'))?.focus()
+    if (takesFocus) focusHosts()
   }, [takesFocus])
 
   return (
-    <nav ref={panel} className={styles.panel} aria-labelledby={`${id}-title`}>
+    <nav data-hosts className={styles.panel} aria-labelledby={`${id}-title`}>
       <header className={styles.header}>
         <h2 id={`${id}-title`} className={styles.title}>
           Hosts

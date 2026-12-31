@@ -346,6 +346,7 @@ test('a serial host shows its port and line settings to change, also without the
   })
   await pick(page, 'Console', 'Edit')
   const form = page.getByRole('dialog', { name: 'Edit host' })
+  await expectFocus(page, 'Name (optional)')
   await form.getByLabel('Name (optional)').fill('Console 2')
   await form.getByRole('button', { name: 'Save' }).click()
 
@@ -372,6 +373,11 @@ test('deleting a host asks first, and the keys go on in the list', async () => {
   expect(await calls(page, 'deleteHost')).toEqual([['deleteHost', 'alpha']])
   await expect.poll(() => page.locator(':focus').getAttribute('data-row')).toBe('beta')
   await expect.poll(() => said(page)).toContain('Deleted alpha.')
+
+  await pick(page, 'beta', 'Delete')
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
+  await panel(page).getByText('No saved hosts yet').waitFor()
+  await expect.poll(() => page.locator(':focus').innerText()).toBe('Add host')
 })
 
 test('a running session goes on as it is when its host is changed or deleted', async () => {
@@ -415,4 +421,17 @@ test('says why a change was not saved, and keeps what was typed', async () => {
   await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
   await page.getByRole('dialog').getByText('could not save the list').waitFor()
   expect(await listed(page)).toHaveLength(2)
+})
+
+test('a host that has gone in the meantime cannot be changed, and the list says so too', async () => {
+  const page = await openWithHosts()
+  await pick(page, 'alpha', 'Edit')
+  await page.evaluate(() => (window.fake.hosts = window.fake.hosts.slice(1)))
+
+  await page.getByRole('button', { name: 'Save' }).click()
+
+  await page.getByRole('dialog').getByText('no longer in the list').waitFor()
+  await expect.poll(() => listed(page)).toEqual(['beta | Telnet · beta.example.com'])
+  await page.keyboard.press('Escape')
+  await expect.poll(() => page.locator(':focus').getAttribute('data-row')).toBe('beta')
 })

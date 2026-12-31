@@ -207,7 +207,7 @@ public sealed class HostListTests : IDisposable
     }
 
     [Test]
-    public async Task Delete_TakesOnlyThatHostAway(CancellationToken cancellationToken)
+    public async Task Delete_OfOneOfTwoEqualHosts_LeavesTheOthers(CancellationToken cancellationToken)
     {
         await AddAsync("switch-1", cancellationToken);
         await AddAsync("switch-1", cancellationToken);
@@ -239,8 +239,8 @@ public sealed class HostListTests : IDisposable
         await File.WriteAllTextAsync(HostsFile, "{ damaged", cancellationToken);
         await using var engine = new EngineClient(_dataFolder);
 
-        await Assert.That(await engine.RefusalAsync("hosts/change", new { id = "a", name = "", kind = "ssh", address = "switch-1", notes = "" }, cancellationToken)).IsEqualTo(ErrorCodes.HostsUnavailable);
-        await Assert.That(await engine.RefusalAsync("hosts/delete", new { id = "a" }, cancellationToken)).IsEqualTo(ErrorCodes.HostsUnavailable);
+        await Assert.That(await engine.RefusalAsync("hosts/change", new { id = "a", name = "", kind = "ssh", address = "switch-1", notes = "" }, cancellationToken)).IsEqualTo(ErrorCodes.UnknownHost);
+        await Assert.That(await engine.RefusalAsync("hosts/delete", new { id = "a" }, cancellationToken)).IsEqualTo(ErrorCodes.UnknownHost);
         await Assert.That(await File.ReadAllTextAsync(HostsFile, cancellationToken)).IsEqualTo("{ damaged");
         await Assert.That(File.Exists(HostsFile + ".damaged")).IsFalse();
     }

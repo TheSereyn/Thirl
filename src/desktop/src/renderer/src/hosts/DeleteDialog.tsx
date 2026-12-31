@@ -2,7 +2,7 @@ import { useContext } from 'react'
 import { CloseDialog } from '../controls/closeDialog'
 import { Dialog } from '../controls/Dialog'
 import { PrimaryButton } from '../controls/PrimaryButton'
-import styles from './HostDialog.module.css'
+import styles from './DeleteDialog.module.css'
 import type { Change } from './useHosts'
 import { useSave } from './useSave'
 
@@ -32,7 +32,7 @@ function DeleteForm({ onDelete }: Pick<DeleteDialogProps, 'onDelete'>): React.JS
 
   return (
     <form
-      className={`stack ${styles.form}`}
+      className={'stack'}
       onSubmit={(event) => {
         event.preventDefault()
         close()

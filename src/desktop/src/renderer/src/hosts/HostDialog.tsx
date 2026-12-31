@@ -78,6 +78,7 @@ function HostForm({
       <label className={styles.field}>
         Name (optional)
         <input
+          data-start={kind === 'serial' || undefined}
           value={name}
           maxLength={longestHostName}
           autoComplete="off"

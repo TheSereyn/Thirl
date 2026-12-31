@@ -277,11 +277,12 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings, Hos
         {
             return Messages.ToInfo(await hosts.ChangeAsync(change, cancellationToken, startAgain));
         }
-        catch (KeyNotFoundException)
+        catch (Exception error) when (error is KeyNotFoundException or FormatException)
         {
+            // A damaged list counts as an empty one.
             throw Refuse(ErrorCodes.UnknownHost, "There is no such host.");
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or FormatException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             throw Refuse(ErrorCodes.HostsUnavailable, "The hosts cannot be saved.");
         }

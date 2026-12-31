@@ -20,7 +20,7 @@ export function saveProblemOf(code: number): SaveProblem {
   if (code === errorCodes.unknownHost) {
     return {
       isAboutAddress: false,
-      text: 'This host is no longer in the list. Another window of Thirl can have deleted it.'
+      text: 'This host is no longer in the list, because something else changed that.'
     }
   }
   const failure = openFailureOf(code)

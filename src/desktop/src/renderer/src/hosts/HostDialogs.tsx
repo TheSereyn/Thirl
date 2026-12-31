@@ -1,4 +1,5 @@
 import type { SavedHost } from '../../../shared/hosts'
+import { focusHosts, rowOf } from './focusHosts'
 import { DeleteDialog } from './DeleteDialog'
 import { HostDialog } from './HostDialog'
 import type { Change, HostsState } from './useHosts'
@@ -23,13 +24,15 @@ interface HostDialogsProps {
   onClose: () => void
 }
 
-function rowOf(id = ''): HTMLElement | null {
-  return document.querySelector(`[data-row="${CSS.escape(id)}"]`)
-}
-
 /** The dialog for what the user does with the list. */
 export function HostDialogs(props: HostDialogsProps): React.JSX.Element {
   const { task, state, ready, say, children, onClose } = props
+
+  /** The browser gives the focus back to the row of the host, unless that has gone. */
+  const close = (id: string, next?: string): void => {
+    onClose()
+    if (!rowOf(id)) focusHosts(next)
+  }
 
   const saying = async (change: Change, text: string): Change => {
     const result = await change
@@ -51,7 +54,7 @@ export function HostDialogs(props: HostDialogsProps): React.JSX.Element {
               `Saved ${titleOf(details)}.`
             )
           }
-          onClose={onClose}
+          onClose={() => (host ? close(host.id) : onClose())}
         >
           {children}
         </HostDialog>
@@ -63,11 +66,7 @@ export function HostDialogs(props: HostDialogsProps): React.JSX.Element {
         <DeleteDialog
           name={titleOf(host)}
           onDelete={() => saying(state.remove(host.id), `Deleted ${titleOf(host)}.`)}
-          onClose={() => {
-            onClose()
-            // The browser gives the focus back to the row, unless that has gone.
-            if (!rowOf(host.id)) rowOf(next)?.focus()
-          }}
+          onClose={() => close(host.id, next)}
         >
           {children}
         </DeleteDialog>

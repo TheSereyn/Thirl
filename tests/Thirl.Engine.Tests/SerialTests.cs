@@ -162,11 +162,20 @@ public sealed class SerialTests
         var next = engine.RefusalAsync("session/write", new { sessionId = session, data = new byte[10] }, cancellationToken);
         await Task.Delay(200, cancellationToken);
         await Assert.That(writing.IsCompleted).IsFalse();
-        device.Unplug();
+        // As the servers of other tests, which must not keep the device plugged in.
+        using var other = Process.Start("sleep", "60");
+        try
+        {
+            device.Unplug();
 
-        await Assert.That(await writing.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken)).IsEqualTo(ErrorCodes.WrongState);
-        await Assert.That(await next.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken)).IsEqualTo(ErrorCodes.WrongState);
-        await engine.WaitForAsync(session, "ended", cancellationToken);
+            await Assert.That(await writing.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken)).IsEqualTo(ErrorCodes.WrongState);
+            await Assert.That(await next.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken)).IsEqualTo(ErrorCodes.WrongState);
+            await engine.WaitForAsync(session, "ended", cancellationToken);
+        }
+        finally
+        {
+            other.Kill();
+        }
     }
 
     [Test]

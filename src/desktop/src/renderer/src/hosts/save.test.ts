@@ -88,3 +88,30 @@ test('the session of a saved host can be saved only after that host was deleted'
   await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
   await page.getByRole('button', { name: 'Save host' }).waitFor()
 })
+
+test('a host that is saved with another address does not get the session', async () => {
+  const page = await openConnected()
+  await page.getByRole('button', { name: 'Save host' }).click()
+  const form = page.getByRole('dialog')
+  await form.getByLabel('Address').fill('deploy@web-02')
+  await form.getByLabel('Name').fill('Web 2')
+  await page.keyboard.press('Enter')
+
+  await page.locator('[data-row="host-1"]').waitFor()
+  await expectFocus(page, TERMINAL)
+  expect(await tabs(page)).toEqual(['deploy@web-01, connected'])
+  await page.getByRole('button', { name: 'Save host' }).waitFor()
+})
+
+test('a host that cannot be saved does not get the session', async () => {
+  const page = await openConnected()
+  await page.evaluate(() => (window.fake.hostRefusal = 1011))
+  await page.getByRole('button', { name: 'Save host' }).click()
+  await page.getByRole('dialog').getByLabel('Name').fill('Web server')
+  await page.keyboard.press('Enter')
+
+  await page.getByRole('dialog').getByText('could not save the list').waitFor()
+  await page.keyboard.press('Escape')
+  await expectFocus(page, TERMINAL)
+  expect(await tabs(page)).toEqual(['deploy@web-01, connected'])
+})

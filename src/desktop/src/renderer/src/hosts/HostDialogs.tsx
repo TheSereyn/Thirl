@@ -88,7 +88,10 @@ export function HostDialogs(props: HostDialogsProps): React.JSX.Element {
           onSave={async (details) => {
             const result = await placing(state.add(details), details)
             const host = result.ok ? result.value.hosts.at(-1) : undefined
-            if (host) task.onSaved({ id: host.id, name: host.name })
+            // With another address, it is not where the session is.
+            const { kind, address } = task.session
+            const isSame = host?.kind === kind && host.address === address
+            if (isSame) task.onSaved({ id: host.id, name: host.name })
             return result
           }}
           onClose={onClose}

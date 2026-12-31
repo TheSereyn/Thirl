@@ -32,7 +32,7 @@ export function openFailureOf(code: number): OpenFailure {
 
 /** Where to connect to, with the saved host that it came from. */
 export interface LinkedDestination extends Destination {
-  /** With the name that it had when the user opened it. */
+  /** With the name that it had when the user opened it, or saved the session. */
   host?: { id: string; name: string }
 }
 

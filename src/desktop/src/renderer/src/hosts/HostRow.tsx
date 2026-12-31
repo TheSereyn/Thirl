@@ -50,7 +50,7 @@ export const HostRow = memo(function HostRow(props: HostRowProps): React.JSX.Ele
           {host.name && ` · ${host.address}`}
           {progress && <span className="visually-hidden">, open</span>}
         </span>
-        {path && <span className={styles.details}>In {path}</span>}
+        {path && <span className={styles.path}>In {path}</span>}
       </RowWithMenu>
     </li>
   )

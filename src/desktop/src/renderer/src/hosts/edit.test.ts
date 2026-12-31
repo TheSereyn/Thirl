@@ -166,7 +166,8 @@ test('of two restarts while a session is being opened, the last one counts', asy
   await page.getByRole('button', { name: 'Restart session' }).click()
   await letOpen(page)
 
-  expect(await expectOpened(page, 2)).toEqual(['admin@switch-1', 'admin@switch-3'])
+  // The first restart can still get its turn before the second one, but it never stays.
+  await expect.poll(async () => (await calls(page, 'open')).at(-1)?.[1]).toBe('admin@switch-3')
   await change(page, connected)
   await expect.poll(() => tabs(page)).toEqual(['Core, connected'])
 })

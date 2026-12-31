@@ -56,7 +56,8 @@ public enum HostKeyAnswer
     Replace,
 }
 
-public sealed record AnswerPasswordRequest(string SessionId, string Password)
+/// <param name="Save">The user wants to save it. Once the host has accepted it, <see cref="SessionPhase.Connected"/> says that it can be saved.</param>
+public sealed record AnswerPasswordRequest(string SessionId, string Password, bool Save = false)
 {
     /// <summary>Leaves the password out, so that no log can hold it.</summary>
     public override string ToString()
@@ -72,7 +73,8 @@ public sealed record SkipSavedPasswordRequest(string SessionId);
 public sealed record UseSavedPasswordRequest(string SessionId);
 
 /// <summary>The answers to the questions in <see cref="SessionPhase.AwaitingAnswers"/>, in their order.</summary>
-public sealed record AnswerQuestionsRequest(string SessionId, IReadOnlyList<string> Answers)
+/// <param name="Save">The user wants to save the only answer, likewise. Only when the session says that it can be saved.</param>
+public sealed record AnswerQuestionsRequest(string SessionId, IReadOnlyList<string> Answers, bool Save = false)
 {
     /// <summary>Leaves the answers out, so that no log can hold them.</summary>
     public override string ToString()
@@ -80,6 +82,12 @@ public sealed record AnswerQuestionsRequest(string SessionId, IReadOnlyList<stri
         return $"{nameof(AnswerQuestionsRequest)} {{ {nameof(SessionId)} = {SessionId} }}";
     }
 }
+
+/// <summary>Saves the password that the user typed in this session for a saved host. The vault has to be open.</summary>
+public sealed record SaveTypedPasswordRequest(string SessionId, string HostId);
+
+/// <summary>The user does not want to save the password that they typed any more.</summary>
+public sealed record ForgetTypedPasswordRequest(string SessionId);
 
 /// <summary>What the user typed. The bytes travel as base64.</summary>
 public sealed record WriteRequest(string SessionId, ReadOnlyMemory<byte> Data);
@@ -142,6 +150,7 @@ public sealed record StopRetryingRequest(string SessionId);
 /// <param name="PortGroup">Whose members may use the serial port, when it ended because the user may not and this is known.</param>
 /// <param name="Again">Whether the last answer was wrong, in <see cref="SessionPhase.AwaitingPassword"/> and <see cref="SessionPhase.AwaitingAnswers"/>.</param>
 /// <param name="SavedPassword">Why the saved password did not sign it in, likewise, when it has one. A code, such as <c>refused</c>.</param>
+/// <param name="CanSavePassword">Whether the answer can be saved, in <see cref="SessionPhase.AwaitingAnswers"/>, or whether a password that the user wants to save was accepted, in <see cref="SessionPhase.Connected"/>.</param>
 /// <param name="PasswordQuestion">What to decide, in <see cref="SessionPhase.AwaitingSavedPassword"/>.</param>
 /// <param name="Instruction">What the host says about its questions, in <see cref="SessionPhase.AwaitingAnswers"/>. Plain text that can be empty.</param>
 /// <param name="Questions">What the host asks, in <see cref="SessionPhase.AwaitingAnswers"/>.</param>
@@ -160,6 +169,7 @@ public sealed record SessionChanged(
     PortGroupInfo? PortGroup = null,
     bool? Again = null,
     string? SavedPassword = null,
+    bool? CanSavePassword = null,
     PasswordQuestionInfo? PasswordQuestion = null,
     string? Instruction = null,
     IReadOnlyList<HostQuestionInfo>? Questions = null,

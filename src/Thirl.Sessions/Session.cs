@@ -74,10 +74,31 @@ public sealed class Session : IAsyncDisposable
         Ssh.AnswerHostKey(decision);
     }
 
+    /// <summary>The host and the user of an SSH session.</summary>
+    /// <exception cref="WrongStateException">It is not one.</exception>
+    public HostAddress Address => Ssh.Address;
+
+    /// <param name="password">The password of the host.</param>
+    /// <param name="save">The user wants to save it. <see cref="SessionStatus.Connected"/> tells when that is possible.</param>
     /// <exception cref="WrongStateException">The session did not ask for this.</exception>
-    public void AnswerPassword(string password)
+    public void AnswerPassword(string password, bool save = false)
     {
-        Ssh.AnswerPassword(password);
+        Ssh.AnswerPassword(password, save);
+    }
+
+    /// <summary>The password that the user typed and wants to save. It stays here until <see cref="ForgetPasswordToSave"/>.</summary>
+    /// <returns>For the caller to dispose. Null when this computer cannot protect it in memory.</returns>
+    /// <exception cref="WrongStateException">There is none, or the host did not accept it yet.</exception>
+    public Secret? ReadPasswordToSave()
+    {
+        return Ssh.ReadPasswordToSave();
+    }
+
+    /// <summary>The password that the user typed is saved, or the user gave that up.</summary>
+    /// <exception cref="WrongStateException">It is not an SSH session.</exception>
+    public void ForgetPasswordToSave()
+    {
+        Ssh.ForgetPasswordToSave();
     }
 
     /// <summary>The user types the password of the host, instead of unlocking or using the saved one.</summary>
@@ -95,11 +116,13 @@ public sealed class Session : IAsyncDisposable
     }
 
     /// <summary>The user's answers to the host's questions, in their order.</summary>
-    /// <exception cref="WrongStateException">The host asked nothing, or asked another number of questions.</exception>
-    public void AnswerQuestions(IReadOnlyList<string> answers)
+    /// <param name="answers">One for each question.</param>
+    /// <param name="save">The only answer is a password, and the user wants to save it.</param>
+    /// <exception cref="WrongStateException">The host asked nothing, or asked another number of questions, or not for a password.</exception>
+    public void AnswerQuestions(IReadOnlyList<string> answers, bool save = false)
     {
         ArgumentNullException.ThrowIfNull(answers);
-        Ssh.AnswerQuestions(answers);
+        Ssh.AnswerQuestions(answers, save);
     }
 
     public Task WriteAsync(ReadOnlyMemory<byte> input, CancellationToken cancellationToken)
@@ -279,7 +302,7 @@ public sealed class Session : IAsyncDisposable
 
             LetNextTry();
             _connected = _retries.Now;
-            Change(new SessionStatus.Connected(shell.Protection, shell.CanBreak, (shell as PacedShell)?.ControlLines));
+            Change(new SessionStatus.Connected(shell.Protection, shell.CanBreak, (shell as PacedShell)?.ControlLines, _link is SshLink { CanSavePassword: true }));
             try
             {
                 return Ended(await shell.Ended.WaitAsync(_closing.Token));

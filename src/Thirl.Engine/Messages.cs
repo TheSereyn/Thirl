@@ -22,19 +22,21 @@ internal static class Messages
                 SessionPhase.AwaitingSavedPassword,
                 PasswordQuestion: new PasswordQuestionInfo(question.Name, question.IsOtherHost, question.WasRefused)),
             SessionStatus.AwaitingPassword(var again, var saved) => new(sessionId, SessionPhase.AwaitingPassword, Again: again, SavedPassword: ToCode(saved)),
-            SessionStatus.AwaitingAnswers(var asked, var saved) => new(
+            SessionStatus.AwaitingAnswers(var asked, var canSave, var saved) => new(
                 sessionId,
                 SessionPhase.AwaitingAnswers,
                 Again: asked.Again,
                 SavedPassword: ToCode(saved),
+                CanSavePassword: canSave,
                 Instruction: asked.Instruction,
                 Questions: [.. asked.Questions.Select(question => new HostQuestionInfo(question.Text, question.IsVisible))]),
-            SessionStatus.Connected(var protection, var canBreak, var lines) => new(
+            SessionStatus.Connected(var protection, var canBreak, var lines, var canSavePassword) => new(
                 sessionId,
                 SessionPhase.Connected,
                 Protection: ToInfo(protection),
                 CanBreak: canBreak,
-                ControlLines: lines is null ? null : new ControlLinesInfo(lines.Dtr, lines.Rts)),
+                ControlLines: lines is null ? null : new ControlLinesInfo(lines.Dtr, lines.Rts),
+                CanSavePassword: canSavePassword),
             SessionStatus.WaitingToReconnect(var reason, var attempt, var delay) => new(
                 sessionId,
                 SessionPhase.WaitingToReconnect,

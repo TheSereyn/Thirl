@@ -30,13 +30,15 @@ public abstract record SessionStatus
 
     /// <summary>The host asks questions of its own.</summary>
     /// <param name="Asked">The questions.</param>
+    /// <param name="CanSave">They only ask for the password, so the user can save the answer.</param>
     /// <param name="Saved">Why the saved password did not answer them, if they ask for it.</param>
-    public sealed record AwaitingAnswers(HostQuestions Asked, SavedPasswordProblem? Saved = null) : SessionStatus;
+    public sealed record AwaitingAnswers(HostQuestions Asked, bool CanSave, SavedPasswordProblem? Saved = null) : SessionStatus;
 
     /// <param name="Protection">What protects it on its way to the host.</param>
     /// <param name="CanBreak">Whether it can send a break.</param>
     /// <param name="ControlLines">The lines of a serial port that the user can switch, or null.</param>
-    public sealed record Connected(Protection Protection, bool CanBreak, ControlLines? ControlLines = null) : SessionStatus;
+    /// <param name="CanSavePassword">The user typed a password that the host accepted, and wanted to save it.</param>
+    public sealed record Connected(Protection Protection, bool CanBreak, ControlLines? ControlLines = null, bool CanSavePassword = false) : SessionStatus;
 
     /// <summary>The connection dropped, and Thirl connects again by itself.</summary>
     /// <param name="Reason">Why it dropped.</param>

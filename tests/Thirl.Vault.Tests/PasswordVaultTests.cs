@@ -347,6 +347,39 @@ public sealed class PasswordVaultTests : IDisposable
     }
 
     [Test]
+    public async Task Update_PutsAnotherPasswordInItsPlace_ForAllHosts_AndNobodyHasRefusedThat(CancellationToken cancellationToken)
+    {
+        var (vault, id) = await CreateWithPasswordAsync(cancellationToken);
+        await vault.AllowHostAsync(id, _other, cancellationToken);
+        await vault.RefuseAsync(id);
+        using var password = Secret.Of("new one");
+
+        await vault.UpdateAsync(id, password, cancellationToken);
+
+        await Assert.That(await TakeAsync(vault, id, _switch, cancellationToken)).IsEqualTo("new one");
+        await Assert.That(await TakeAsync(vault, id, _other, cancellationToken)).IsEqualTo("new one");
+        await Assert.That((await vault.ListAsync(cancellationToken)).Single()).IsEqualTo(new SavedPassword(id, "admin@switch-1.example.com", WasRefused: false));
+        await Assert.That(await ProblemAsync(() => vault.UpdateAsync("nothing", password, cancellationToken))).IsEqualTo(VaultProblem.UnknownPassword);
+    }
+
+    [Test]
+    public async Task Update_ThatCannotBeSaved_KeepsTheOldOne(CancellationToken cancellationToken)
+    {
+        var (vault, id) = await CreateWithPasswordAsync(cancellationToken);
+        await vault.RefuseAsync(id);
+        _file.WriteFailure = new IOException("No space left on device");
+        using var password = Secret.Of("new one");
+
+        await Assert.That(await ProblemAsync(() => vault.UpdateAsync(id, password, cancellationToken))).IsEqualTo(VaultProblem.Unavailable);
+
+        await Assert.That(await TakeAsync(vault, id, _switch, cancellationToken)).IsEqualTo("refused");
+        await vault.AllowAsync(id, _switch, knowsOfRefusal: true, cancellationToken);
+        _file.WriteFailure = null;
+        await vault.AllowAsync(id, _switch, knowsOfRefusal: true, cancellationToken);
+        await Assert.That(await TakeAsync(vault, id, _switch, cancellationToken)).IsEqualTo("s3cret");
+    }
+
+    [Test]
     public async Task List_GivesTheNames_AndOnlyOfAnOpenVault(CancellationToken cancellationToken)
     {
         var (vault, id) = await CreateWithPasswordAsync(cancellationToken);
@@ -453,7 +486,7 @@ public sealed class PasswordVaultTests : IDisposable
     /// <summary>The password, or what is in the way.</summary>
     private static async Task<string> TakeAsync(PasswordVault vault, string id, HostPlace host, CancellationToken cancellationToken)
     {
-        var (password, problem, question) = await vault.TakeAsync(id, host, cancellationToken);
+        var (password, problem, question, _) = await vault.TakeAsync(id, host, cancellationToken);
         using (password)
         {
             return password is not null ? Encoding.UTF8.GetString(password.Bytes.Span)

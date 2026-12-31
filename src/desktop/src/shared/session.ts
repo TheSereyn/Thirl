@@ -178,7 +178,13 @@ export type SessionStatus =
   /** A trusted host offered another key. */
   | { state: 'hostKeyChanged'; hostKey: HostKey; trustedKeys: HostKey[] }
   /** `again` when the host refused the last password. */
-  | { state: 'awaitingPassword'; again: boolean; savedPassword?: SavedPasswordProblem }
+  | {
+      state: 'awaitingPassword'
+      again: boolean
+      savedPassword?: SavedPasswordProblem
+      /** The name of the saved password that the host refused, also when a typed one was wrong after that. */
+      refusedPassword?: string
+    }
   /** The saved password is needed, and the vault is closed. */
   | { state: 'awaitingUnlock' }
   /** The user decides whether the saved password goes to this host. */
@@ -190,6 +196,7 @@ export type SessionStatus =
       instruction: string
       questions: HostQuestion[]
       savedPassword?: SavedPasswordProblem
+      refusedPassword?: string
       /** The answer is a password, so the user can save it. */
       canSavePassword?: boolean
     }

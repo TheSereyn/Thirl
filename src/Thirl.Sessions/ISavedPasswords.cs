@@ -24,7 +24,13 @@ public interface ISavedPasswords
 /// <param name="Password">For the caller to dispose. Null when there is a problem or a question.</param>
 /// <param name="Problem">Why there is no password.</param>
 /// <param name="Question">What the user has to decide before it can be sent.</param>
-public sealed record SavedPasswordAnswer(Secret? Password, SavedPasswordProblem? Problem = null, SavedPasswordQuestion? Question = null);
+/// <param name="Name">What the user calls the password. Only with the password.</param>
+public sealed record SavedPasswordAnswer(Secret? Password, SavedPasswordProblem? Problem = null, SavedPasswordQuestion? Question = null, string? Name = null);
+
+/// <summary>A saved password that the host of a session refused, alone or together with another answer.</summary>
+/// <param name="Id">Which one.</param>
+/// <param name="Name">What the user calls it.</param>
+public sealed record RefusedPassword(string Id, string Name);
 
 /// <summary>Whether to send a saved password to a host. At least one of the two is the reason to ask.</summary>
 /// <param name="Name">What the user calls the password.</param>

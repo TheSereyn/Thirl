@@ -21,12 +21,13 @@ internal static class Messages
                 sessionId,
                 SessionPhase.AwaitingSavedPassword,
                 PasswordQuestion: new PasswordQuestionInfo(question.Name, question.IsOtherHost, question.WasRefused)),
-            SessionStatus.AwaitingPassword(var again, var saved) => new(sessionId, SessionPhase.AwaitingPassword, Again: again, SavedPassword: ToCode(saved)),
-            SessionStatus.AwaitingAnswers(var asked, var canSave, var saved) => new(
+            SessionStatus.AwaitingPassword(var again, var saved, var refused) => new(sessionId, SessionPhase.AwaitingPassword, Again: again, SavedPassword: ToCode(saved), RefusedPassword: refused),
+            SessionStatus.AwaitingAnswers(var asked, var canSave, var saved, var refused) => new(
                 sessionId,
                 SessionPhase.AwaitingAnswers,
                 Again: asked.Again,
                 SavedPassword: ToCode(saved),
+                RefusedPassword: refused,
                 CanSavePassword: canSave,
                 Instruction: asked.Instruction,
                 Questions: [.. asked.Questions.Select(question => new HostQuestionInfo(question.Text, question.IsVisible))]),

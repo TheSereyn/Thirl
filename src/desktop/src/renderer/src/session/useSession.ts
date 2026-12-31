@@ -26,8 +26,8 @@ export interface SessionControl {
   answerHostKey: (answer: HostKeyAnswer) => void
   /** @param save Whether to save it once the host has accepted it. */
   answerPassword: (password: string, save: boolean) => void
-  /** Saves that password for a saved host. */
-  saveTypedPassword: (hostId: string) => Promise<Result<HostList>>
+  /** Saves that password for a saved host, or in the place of the refused one for all hosts that use that. */
+  saveTypedPassword: (hostId: string, forAll: boolean) => Promise<Result<HostList>>
   /** The user does not want to save it any more. */
   forgetTypedPassword: () => void
   /** The user types the password of the host, instead of unlocking or sending the saved one. */
@@ -117,8 +117,11 @@ export function useSession(
     backToAddress: () => onView(({ host, ...last }) => ({ ...destinationOf(last), host })),
     answerHostKey: (answer) => run((current) => current.answerHostKey(answer)),
     answerPassword: (password, save) => run((current) => current.answerPassword(password, save)),
-    saveTypedPassword: async (hostId) =>
-      runner.current?.saveTypedPassword(hostId) ?? { ok: false, code: errorCodes.unknownSession },
+    saveTypedPassword: async (hostId, forAll) =>
+      runner.current?.saveTypedPassword(hostId, forAll) ?? {
+        ok: false,
+        code: errorCodes.unknownSession
+      },
     forgetTypedPassword: () => run((current) => current.forgetTypedPassword()),
     skipSavedPassword: () => run((current) => current.skipSavedPassword()),
     useSavedPassword: () => run((current) => current.useSavedPassword()),

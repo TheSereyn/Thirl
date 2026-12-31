@@ -78,7 +78,7 @@ internal sealed class TestSavedPasswords : ISavedPasswords
         }
 
         Taken++;
-        return new SavedPasswordAnswer(Secret.Of(saved.Password));
+        return new SavedPasswordAnswer(Secret.Of(saved.Password), Name: id);
     }
 
     private sealed record Saved(string Password, HashSet<HostPlace> Hosts)

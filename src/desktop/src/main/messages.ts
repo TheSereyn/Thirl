@@ -178,7 +178,7 @@ function parseStatus(message: Record<string, unknown>): SessionStatus {
       return {
         state: message.state,
         again: asBoolean(message.again),
-        ...parseSavedPassword(message.savedPassword)
+        ...parseSavedPassword(message)
       }
     case 'awaitingUnlock':
       return { state: message.state }
@@ -190,7 +190,7 @@ function parseStatus(message: Record<string, unknown>): SessionStatus {
         again: asBoolean(message.again),
         instruction: asString(message.instruction),
         questions: asArray(message.questions).map(parseQuestion),
-        ...parseSavedPassword(message.savedPassword),
+        ...parseSavedPassword(message),
         ...parseCanSave(message.canSavePassword)
       }
     case 'awaitingHostKey':
@@ -230,8 +230,16 @@ function parseStatus(message: Record<string, unknown>): SessionStatus {
   }
 }
 
-function parseSavedPassword(value: unknown): { savedPassword?: SavedPasswordProblem } {
-  return isThere(value) ? { savedPassword: asOneOf(savedPasswordProblems, value) } : {}
+function parseSavedPassword({ savedPassword, refusedPassword }: Record<string, unknown>): {
+  savedPassword?: SavedPasswordProblem
+  refusedPassword?: string
+} {
+  return {
+    ...(isThere(savedPassword) && {
+      savedPassword: asOneOf(savedPasswordProblems, savedPassword)
+    }),
+    ...(isThere(refusedPassword) && { refusedPassword: asString(refusedPassword) })
+  }
 }
 
 function parseCanSave(value: unknown): { canSavePassword?: true } {

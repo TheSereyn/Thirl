@@ -62,11 +62,18 @@ export function describePassword({ name, wasRefused }: SavedPassword): string {
   return wasRefused ? `${name} (refused by a host)` : name
 }
 
-/** Why the user has to type a password that is saved. Undefined when they chose to. */
-export function describeSavedPassword(problem: SavedPasswordProblem): string | undefined {
+/**
+ * Why the user has to type a password that is saved. Undefined when they chose to.
+ *
+ * @param name What they call it, when the host refused it.
+ */
+export function describeSavedPassword(
+  problem: SavedPasswordProblem,
+  name?: string
+): string | undefined {
   switch (problem) {
     case 'refused':
-      return 'The host did not accept the saved password. Type the right one.'
+      return `The host did not accept the saved password${name ? ` “${name}”` : ''}. Type the right one.`
     case 'missing':
       return 'The saved password of this host is not in the vault.'
     case 'unavailable':

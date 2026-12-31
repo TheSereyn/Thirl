@@ -68,6 +68,21 @@ internal sealed class VaultContents : IDisposable
         _entries[_entries.FindIndex(entry => entry.Id == changed.Id)] = changed;
     }
 
+    /// <summary>Gives an entry another password, which is disposed with the contents. No host has refused that one yet.</summary>
+    /// <returns>Whether there is such an entry.</returns>
+    public bool ChangePassword(string id, Secret password)
+    {
+        if (Find(id) is not { } entry)
+        {
+            password.Dispose();
+            return false;
+        }
+
+        Replace(entry with { Password = password, WasRefused = false });
+        entry.Password.Dispose();
+        return true;
+    }
+
     public void Remove(string id)
     {
         if (Find(id) is { } entry)

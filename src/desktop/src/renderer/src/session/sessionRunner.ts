@@ -155,10 +155,10 @@ export class SessionRunner {
     if (this.#current) await window.api.sessions.answerPassword(this.#current.id, password, save)
   }
 
-  /** Saves the password that the user typed for a saved host. */
-  async saveTypedPassword(hostId: string): Promise<Result<HostList>> {
+  /** Saves the password that the user typed for a saved host, or for all that use the refused one. */
+  async saveTypedPassword(hostId: string, forAll: boolean): Promise<Result<HostList>> {
     if (!this.#current) return { ok: false, code: errorCodes.unknownSession }
-    return window.api.sessions.saveTypedPassword(this.#current.id, hostId)
+    return window.api.sessions.saveTypedPassword(this.#current.id, hostId, forAll)
   }
 
   async forgetTypedPassword(): Promise<void> {

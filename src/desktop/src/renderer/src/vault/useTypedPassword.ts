@@ -6,14 +6,15 @@ import type { VaultState } from '../../../shared/vault'
 import type { Change } from '../hosts/useHosts'
 import { usesEarlierDetails, type SessionView } from '../session/sessionView'
 import type { SessionControl } from '../session/useSession'
+import type { SaveChoice, SaveOffer } from './SaveBox'
 import { useVault } from './useVault'
 import { describeTypedProblem } from './words'
 
 interface TypedPassword {
-  /** Whether to offer to save the answer to a question of the host: undefined for no, and else what the box starts as. */
-  offer: (question: Question) => boolean | undefined
+  /** What to offer for the answer to a question of the host. Undefined when it cannot be saved. */
+  offer: (question: Question) => SaveOffer | undefined
   /** The user answered it. Without an offer, what they wanted before still counts. */
-  onAnswer: (question: Question, save: boolean) => void
+  onAnswer: (question: Question, save: SaveChoice) => void
   /** Set while the user has to make or unlock the vault before the password can be saved. */
   asks: VaultState | undefined
   /** Looks again how the vault is. */
@@ -28,12 +29,21 @@ interface TypedPassword {
 interface Question {
   again: boolean
   savedPassword?: SavedPasswordProblem
+  refusedPassword?: string
+}
+
+/** What the user wants with the password that they typed. Each time has an object of its own. */
+interface Wish {
+  /** To put it in the place of the refused one. */
+  forAll: boolean
 }
 
 interface TypedPasswordOptions {
   view: SessionView
   /** The host of the session, as it is saved now. */
   saved: SavedHost | undefined
+  /** How many saved hosts have the same saved password, with this one. */
+  sharing: number
   session: Pick<SessionControl, 'saveTypedPassword' | 'forgetTypedPassword'>
   /** Shows the saved hosts after a change. */
   onHosts: (change: Change) => Change
@@ -45,10 +55,10 @@ const notSaved = 'The password was not saved.'
 
 /** Saves the password that the user typed at a sign-in, once the host has accepted it and the vault is open. */
 export function useTypedPassword(options: TypedPasswordOptions): TypedPassword {
-  const { view, saved, session, onHosts, say } = options
+  const { view, saved, sharing, session, onHosts, say } = options
   const { status, hadShell } = view
-  /** Set while the user wants to save what they typed. Each time has an object of its own. */
-  const [wish, setWish] = useState<object>()
+  /** Set while the user wants to save what they typed. */
+  const [wish, setWish] = useState<Wish>()
   const [wasOffered, setWasOffered] = useState(false)
   const [notice, setNotice] = useState<string>()
 
@@ -56,7 +66,7 @@ export function useTypedPassword(options: TypedPasswordOptions): TypedPassword {
   const isPending = !!wish && isAccepted && !!saved
   const { state, refresh } = useVault(isPending)
   /** The one that is being saved. */
-  const saving = useRef<object>(undefined)
+  const saving = useRef<Wish>(undefined)
 
   // The session went on or ended without a chance to save it. One that the host never accepted needs no words.
   const isOver = !status || status.state === 'ended'
@@ -75,16 +85,16 @@ export function useTypedPassword(options: TypedPasswordOptions): TypedPassword {
     if (isOrphan) forget()
   }, [isOrphan])
 
-  const save = useEffectEvent((wanted: object): Change | undefined => {
+  const save = useEffectEvent((wanted: Wish): Change | undefined => {
     if (saving.current === wanted || !saved) return
     saving.current = wanted
-    return onHosts(session.saveTypedPassword(saved.id)).catch((error) => {
+    return onHosts(session.saveTypedPassword(saved.id, wanted.forAll)).catch((error) => {
       console.error('The password could not be saved:', error)
       return { ok: false, code: errorCodes.engineUnavailable }
     })
   })
 
-  const take = useEffectEvent(async (wanted: object, result: Awaited<Change>): Promise<void> => {
+  const take = useEffectEvent(async (wanted: Wish, result: Awaited<Change>): Promise<void> => {
     if (!result.ok) {
       // It can have been closed just now. Then the user is asked after all.
       const now = await window.api.vault.read()
@@ -109,18 +119,23 @@ export function useTypedPassword(options: TypedPasswordOptions): TypedPassword {
     if (canTry) void save(wish)?.then((result) => take(wish, result))
   }, [canTry, wish])
 
-  const offer = ({ again, savedPassword }: Question): boolean | undefined => {
+  const offer = (question: Question): SaveOffer | undefined => {
+    const { again, savedPassword, refusedPassword } = question
     if (!saved || usesEarlierDetails(view, saved)) return undefined
+    const start = again && wish ? (wish.forAll ? 'all' : 'host') : 'none'
+    if (refusedPassword !== undefined && saved.passwordId === view.passwordId) {
+      return { start, refused: { name: refusedPassword, hosts: sharing } }
+    }
     const canSave = !saved.passwordId || savedPassword === 'missing' || (again && wasOffered)
-    return canSave ? again && !!wish : undefined
+    return canSave ? { start: start === 'all' ? 'none' : start } : undefined
   }
 
   return {
     offer,
     onAnswer: (question, save) => {
-      if (offer(question) === undefined) return
+      if (!offer(question)) return
       setWasOffered(true)
-      setWish(save ? {} : undefined)
+      setWish(save === 'none' ? undefined : { forAll: save === 'all' })
       setNotice(undefined)
     },
     asks: isPending && hasToAsk ? state : undefined,

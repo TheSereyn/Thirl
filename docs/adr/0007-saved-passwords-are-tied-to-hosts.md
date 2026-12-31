@@ -8,6 +8,8 @@ Several hosts can share a password, and often check it against the same account.
 
 Some hosts ask for a password and then for a code, and only then say no. Either can be wrong, and Thirl cannot tell which. It then marks the password as well, because a question too many costs less than a locked account. The other sessions do not wait while the user looks for the code.
 
+After a refusal, the user can type the right password and let it take the place of the saved one. The vault changes only once the host has accepted it. The change counts for every host that uses the saved password, or the user gives this host a saved password of its own. It takes the refusal away, and allows no new hosts.
+
 The cost is that the vault holds a list of hosts, that its format has to carry it, that the user sees a question after changing a host while the vault is closed, and that one host with another password makes Thirl ask for all the hosts that share it.
 
 ## Consequences

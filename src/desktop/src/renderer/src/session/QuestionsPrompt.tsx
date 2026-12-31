@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import type { HostQuestion, SavedPasswordProblem } from '../../../shared/session'
-import { CheckField } from '../controls/CheckField'
 import { PrimaryButton } from '../controls/PrimaryButton'
+import { SaveBox, type SaveChoice, type SaveOffer } from '../vault/SaveBox'
 import { describeSavedPassword } from '../vault/words'
 import { Prompt } from './Prompt'
 import styles from './QuestionsPrompt.module.css'
@@ -17,9 +17,11 @@ interface QuestionsPromptProps {
   savedPassword?: SavedPasswordProblem
   /** The session had a shell, and dropped. See Prompt. */
   afterDrop: boolean
-  /** Offers to save the password. The value is what the box starts as. */
-  save?: boolean
-  onAnswer: (answers: string[], save: boolean) => void
+  /** The saved password that the host refused. */
+  refusedPassword?: string
+  /** Set to offer to save the password. */
+  save?: SaveOffer
+  onAnswer: (answers: string[], save: SaveChoice) => void
   onCancel: () => void
 }
 
@@ -34,6 +36,7 @@ export function QuestionsPrompt(props: QuestionsPromptProps): React.JSX.Element 
     questions,
     again,
     savedPassword,
+    refusedPassword,
     afterDrop,
     save,
     onAnswer,
@@ -41,9 +44,9 @@ export function QuestionsPrompt(props: QuestionsPromptProps): React.JSX.Element 
   } = props
   const fields = useRef<HTMLDivElement>(null)
   const firstField = useRef<HTMLInputElement>(null)
-  const [isSaving, setSaving] = useState(save ?? false)
+  const [choice, setChoice] = useState<SaveChoice>(save?.start ?? 'none')
 
-  const about = savedPassword && describeSavedPassword(savedPassword)
+  const about = savedPassword && describeSavedPassword(savedPassword, refusedPassword)
   const notice = about ?? (again ? 'The host did not accept that. Try again.' : undefined)
 
   const submit = (): void => {
@@ -52,7 +55,7 @@ export function QuestionsPrompt(props: QuestionsPromptProps): React.JSX.Element 
     const answers = inputs.map((input) => input.value)
     // Read once and cleared, so that the page keeps no copy.
     inputs.forEach((input) => (input.value = ''))
-    onAnswer(answers, isSaving)
+    onAnswer(answers, choice)
   }
 
   return (
@@ -89,9 +92,7 @@ export function QuestionsPrompt(props: QuestionsPromptProps): React.JSX.Element 
           </label>
         ))}
       </div>
-      {save !== undefined && (
-        <CheckField label="Save password" isOn={isSaving} onChange={setSaving} />
-      )}
+      {save && <SaveBox offer={save} choice={choice} onChoice={setChoice} />}
     </Prompt>
   )
 }

@@ -9,6 +9,12 @@ internal sealed class SessionSavedPassword(ISavedPasswords passwords, SavedPassw
 {
     private readonly Lock _lock = new();
 
+    /// <summary>What the user calls it. Null until it was offered.</summary>
+    private string? _name;
+
+    /// <summary>Set when a host refused it, alone or together with something else, now or before.</summary>
+    private RefusedPassword? _refused;
+
     /// <summary>The attempt to connect that goes on now. Null when there is none, and then nothing is offered.</summary>
     private object? _attempt;
 
@@ -36,6 +42,30 @@ internal sealed class SessionSavedPassword(ISavedPasswords passwords, SavedPassw
             {
                 return _wasRefused;
             }
+        }
+    }
+
+    /// <summary>The one that the user can put right by typing another one. Null when it was not refused.</summary>
+    public RefusedPassword? Refused
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _refused;
+            }
+        }
+    }
+
+    /// <summary>The user saved what the host accepted. From now on, that is the saved password of the session.</summary>
+    /// <param name="newId">Which one. It can be the same with another content.</param>
+    public void Renew(string newId)
+    {
+        lock (_lock)
+        {
+            id = newId;
+            _refused = null;
+            _wasRefused = false;
         }
     }
 
@@ -93,6 +123,7 @@ internal sealed class SessionSavedPassword(ISavedPasswords passwords, SavedPassw
             // Also when the attempt is over, because the user can close a session before the host answers.
             _isUnjudged = false;
             _wasRefused = _turn is not null;
+            _refused = new RefusedPassword(id, _name ?? "");
 
             // Before the next session gets its turn.
             _refusing = passwords.RefuseAsync(id);
@@ -126,6 +157,7 @@ internal sealed class SessionSavedPassword(ISavedPasswords passwords, SavedPassw
     public async Task<SavedPasswordAnswer> TakeAsync(CancellationToken cancellationToken)
     {
         object? attempt;
+        string wanted;
         lock (_lock)
         {
             attempt = _attempt;
@@ -133,14 +165,16 @@ internal sealed class SessionSavedPassword(ISavedPasswords passwords, SavedPassw
             {
                 return new SavedPasswordAnswer(null, _wasRefused ? SavedPasswordProblem.Refused : null);
             }
+
+            wanted = id;
         }
 
-        var turn = await tries.BeginAsync(id, cancellationToken);
+        var turn = await tries.BeginAsync(wanted, cancellationToken);
         SavedPasswordAnswer? answer = null;
         var isGiven = false;
         try
         {
-            answer = await passwords.TakeAsync(id, host, cancellationToken);
+            answer = await passwords.TakeAsync(wanted, host, cancellationToken);
             lock (_lock)
             {
                 // Not once the attempt is over, because then nobody would end the turn.
@@ -153,6 +187,7 @@ internal sealed class SessionSavedPassword(ISavedPasswords passwords, SavedPassw
                 if (answer.Password is not null)
                 {
                     _turn = turn;
+                    _name = answer.Name;
                     _wasOffered = _isUnjudged = isGiven = true;
                 }
             }
@@ -178,6 +213,18 @@ internal sealed class SessionSavedPassword(ISavedPasswords passwords, SavedPassw
     public Task<SavedPasswordProblem?> AllowAsync(SavedPasswordQuestion question, CancellationToken cancellationToken)
     {
         return id is null ? Task.FromResult<SavedPasswordProblem?>(null) : passwords.AllowAsync(id, host, question.WasRefused, cancellationToken);
+    }
+
+    /// <summary>The user would rather type. When a host refused the saved one before, what they type can put it right.</summary>
+    public void Decline(SavedPasswordQuestion question)
+    {
+        lock (_lock)
+        {
+            if (id is not null && question is { WasRefused: true, IsOtherHost: false })
+            {
+                _refused = new RefusedPassword(id, question.Name);
+            }
+        }
     }
 
     public Task WaitUntilOpenAsync(CancellationToken cancellationToken)

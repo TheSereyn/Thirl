@@ -165,6 +165,30 @@ public sealed class PasswordVault : ISavedPasswords, IDisposable
         return [.. contents.Entries.Select(entry => new SavedPassword(entry.Id, entry.Name, WasRefused(entry)))];
     }
 
+    /// <summary>Puts another password in the place of a saved one, for all the hosts that use it.</summary>
+    /// <exception cref="VaultException">Nothing was saved.</exception>
+    public async Task UpdateAsync(string id, Secret password, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        ArgumentNullException.ThrowIfNull(password);
+        await ChangeAsync(
+            contents =>
+            {
+                if (!contents.ChangePassword(id, password.Copy()))
+                {
+                    throw new VaultException(VaultProblem.UnknownPassword);
+                }
+            },
+            cancellationToken);
+        lock (_lock)
+        {
+            // Also what a host refused a moment ago, because that was the old one.
+            _refused.Remove(id);
+        }
+
+        _changed();
+    }
+
     /// <summary>Lets a password go to one more host, because the user chose it for that.</summary>
     /// <exception cref="VaultException">Nothing was saved.</exception>
     public Task AllowHostAsync(string id, HostPlace host, CancellationToken cancellationToken)
@@ -212,7 +236,7 @@ public sealed class PasswordVault : ISavedPasswords, IDisposable
             var wasRefused = WasRefused(entry);
             return isOtherHost || wasRefused
                 ? new SavedPasswordAnswer(null, Question: new SavedPasswordQuestion(entry.Name, isOtherHost, wasRefused))
-                : new SavedPasswordAnswer(entry.Password.Copy());
+                : new SavedPasswordAnswer(entry.Password.Copy(), Name: entry.Name);
         }
         catch (VaultException error)
         {

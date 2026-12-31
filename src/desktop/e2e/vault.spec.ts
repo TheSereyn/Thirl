@@ -119,6 +119,24 @@ test('several hosts share a saved password, and one that a host refused is sent 
     await page.keyboard.type(server.password)
     await page.keyboard.press('Enter')
     await expect(page.locator('.xterm-rows:visible')).toContainText('ready>')
+
+    // Back at the first one, the right password takes the place of the wrong one, for both.
+    await page.getByRole('tab', { name: 'Core' }).click()
+    await expect(page.getByRole('alert')).toContainText('the saved password “Lab”')
+    await page
+      .getByRole('checkbox', { name: 'Update the saved password “Lab”, which 2 hosts use' })
+      .check()
+    await expect(page.getByLabel('Update it for')).toHaveValue('all')
+    await page.getByLabel(/^Password for .*@127/).fill(server.password)
+    await page.keyboard.press('Enter')
+    await expect(page.locator('.xterm-rows:visible')).toContainText('ready>')
+    for (const name of ['Edge', 'Core']) {
+      await page.getByRole('tab', { name }).click()
+      await page.keyboard.press('Control+Shift+W')
+      await page.getByRole('button', { name: 'End the session and close' }).click()
+    }
+    await hosts.getByRole('button', { name: 'Edge' }).first().click()
+    await expect(page.locator('.xterm-rows:visible')).toContainText('ready>')
     await app.close()
   } finally {
     await server.stop()

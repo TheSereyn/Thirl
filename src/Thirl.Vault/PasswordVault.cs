@@ -82,9 +82,10 @@ public sealed class PasswordVault : ISavedPasswords, IDisposable
             try
             {
                 using var contents = new VaultContents();
-                var bytes = SealedVault.Create(_settings, password, key, contents);
+                var header = SealedVault.CreateHeader(_settings, password, key);
+                var bytes = SealedVault.Create(header, key, contents);
                 // Before anything is saved, because a vault that cannot be opened here is of no use.
-                await OpenAsync(key, bytes, () => ChangeFileAsync(
+                await OpenAsync(key, header, () => ChangeFileAsync(
                     stored =>
                     {
                         CheckNothingThere(stored);
@@ -117,11 +118,53 @@ public sealed class PasswordVault : ISavedPasswords, IDisposable
                     using var check = stored.OpenContents(cipher);
                 }
 
-                await OpenAsync(key, bytes!, () => Task.CompletedTask); // It was parsed.
+                await OpenAsync(key, stored.Header.ToArray(), () => Task.CompletedTask);
             }
             finally
             {
                 CryptographicOperations.ZeroMemory(key);
+            }
+        });
+    }
+
+    /// <summary>
+    /// Puts another master password in the place of the current one, and leaves the vault open. The key of the vault changes as
+    /// well, so that an older copy of the file and its master password do not open what is saved from now on.
+    /// </summary>
+    /// <exception cref="VaultException">Nothing was changed, and the vault still has the current one.</exception>
+    public async Task ChangeMasterPasswordAsync(string current, string wanted, CancellationToken cancellationToken)
+    {
+        var stored = Parse(await ReadAsync(cancellationToken));
+        using var oldPassword = MasterPasswordOf(current);
+        using var newPassword = MasterPassword.Of(wanted);
+        await DeriveAsync(async () =>
+        {
+            var oldKey = SealedVault.NewKey();
+            var newKey = SealedVault.NewKey();
+            try
+            {
+                stored.OpenKey(oldPassword, oldKey);
+                var header = SealedVault.CreateHeader(_settings, newPassword, newKey);
+                await OpenAsync(newKey, header, () => ChangeFileAsync(
+                    bytes =>
+                    {
+                        // The passwords can have changed in the meantime, but not the master password.
+                        var now = Parse(bytes);
+                        if (!now.Header.SequenceEqual(stored.Header))
+                        {
+                            throw new VaultException(VaultProblem.Closed);
+                        }
+
+                        using var cipher = new AesGcm(oldKey, AesGcm.TagByteSizes.MaxSize);
+                        using var contents = now.OpenContents(cipher);
+                        return SealedVault.Create(header, newKey, contents);
+                    },
+                    cancellationToken));
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(oldKey);
+                CryptographicOperations.ZeroMemory(newKey);
             }
         });
     }
@@ -518,7 +561,7 @@ public sealed class PasswordVault : ISavedPasswords, IDisposable
     }
 
     /// <summary>Protects the key, does what has to come before the vault is open, and opens it.</summary>
-    private async Task OpenAsync(byte[] key, byte[] bytes, Func<Task> before)
+    private async Task OpenAsync(byte[] key, byte[] header, Func<Task> before)
     {
         var guarded = _guard.TryProtect(key) ?? throw new VaultException(VaultProblem.Unprotected);
         try
@@ -540,7 +583,7 @@ public sealed class PasswordVault : ISavedPasswords, IDisposable
             }
 
             _open?.Key.Dispose();
-            _open = new OpenVault(guarded, bytes[..SealedVault.HeaderSize]);
+            _open = new OpenVault(guarded, header);
             _opened.TrySetResult();
         }
 

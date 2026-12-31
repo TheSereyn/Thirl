@@ -5,6 +5,7 @@ import { startOpenSshServer } from './opensshServer'
 import { launchThirl, readablePage } from './thirl'
 
 const masterPassword = 'correct horse battery'
+const newMasterPassword = 'staple battery horse'
 
 /** The files in a folder and below it that hold the text, as UTF-8 or as UTF-16. */
 function filesWith(folder: string, text: string): string[] {
@@ -56,15 +57,27 @@ test('signs in with a saved password, also after a restart, and writes it nowher
     expect(filesWith(folder, server.password)).toEqual([])
     expect(filesWith(folder, masterPassword)).toEqual([])
 
+    const changing = await launch()
+    const settings = await readablePage(changing)
+    await settings.getByRole('button', { name: 'Settings' }).click()
+    await settings.getByRole('button', { name: 'Change the master password' }).click()
+    await settings.getByLabel('Current master password').fill(masterPassword)
+    await settings.getByLabel('New master password', { exact: true }).fill(newMasterPassword)
+    await settings.getByLabel('New master password again').fill(newMasterPassword)
+    await settings.keyboard.press('Enter')
+    await expect(settings.getByRole('status').filter({ hasText: 'is changed' })).toBeVisible()
+    await changing.close()
+    expect(filesWith(folder, newMasterPassword)).toEqual([])
+
     const second = await launch()
     const again = await readablePage(second)
     const saved = again.getByRole('list', { name: 'Saved hosts' })
     await saved.getByRole('button', { name: 'Core' }).first().click()
     await expect(again.getByLabel('Master password')).toBeFocused()
-    await again.keyboard.type('not the right one')
+    await again.keyboard.type(masterPassword)
     await again.keyboard.press('Enter')
     await expect(again.getByRole('alert')).toContainText('not the master password')
-    await again.keyboard.type(masterPassword)
+    await again.keyboard.type(newMasterPassword)
     await again.keyboard.press('Enter')
     await expect(again.locator('.xterm-rows:visible')).toContainText('ready>')
     await again.keyboard.press('Control+Shift+W')
@@ -74,6 +87,7 @@ test('signs in with a saved password, also after a restart, and writes it nowher
     expect(filesWith(folder, masterPassword)).toEqual([])
     expect(logs.join('')).not.toContain(server.password)
     expect(logs.join('')).not.toContain(masterPassword)
+    expect(logs.join('')).not.toContain(newMasterPassword)
   } finally {
     await server.stop()
   }

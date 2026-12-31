@@ -62,12 +62,11 @@ internal sealed class SealedVault
         return vault.Settings.IsAllowed ? vault : throw new VaultException(VaultProblem.Damaged);
     }
 
-    /// <summary>Makes a vault with a key of its own.</summary>
+    /// <summary>Makes the start of a vault with a key of its own. This is the slow part.</summary>
     /// <param name="settings">How the master password becomes a key.</param>
     /// <param name="masterPassword">The master password.</param>
     /// <param name="vaultKey">Gets the new key of the vault.</param>
-    /// <param name="contents">What it holds.</param>
-    public static byte[] Create(KeySettings settings, MasterPassword masterPassword, byte[] vaultKey, VaultContents contents)
+    public static byte[] CreateHeader(KeySettings settings, MasterPassword masterPassword, byte[] vaultKey)
     {
         var header = new byte[HeaderSize];
         Magic.CopyTo(header);
@@ -89,6 +88,15 @@ internal sealed class SealedVault
             CryptographicOperations.ZeroMemory(passwordKey);
         }
 
+        return header;
+    }
+
+    /// <summary>Makes a vault.</summary>
+    /// <param name="header">From <see cref="CreateHeader"/>.</param>
+    /// <param name="vaultKey">Likewise.</param>
+    /// <param name="contents">What it holds.</param>
+    public static byte[] Create(byte[] header, byte[] vaultKey, VaultContents contents)
+    {
         using var cipher = new AesGcm(vaultKey, TagSize);
         return Seal(header, cipher, contents);
     }

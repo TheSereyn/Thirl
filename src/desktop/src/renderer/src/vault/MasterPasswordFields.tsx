@@ -1,10 +1,7 @@
 import { useId, type RefObject } from 'react'
-import {
-  longestMasterPassword,
-  shortestMasterPassword,
-  type VaultState
-} from '../../../shared/vault'
+import { longestMasterPassword, type VaultState } from '../../../shared/vault'
 import styles from './MasterPasswordFields.module.css'
+import { NewMasterPasswordFields } from './NewMasterPasswordFields'
 import { describeVaultState } from './words'
 
 interface MasterPasswordFieldsProps {
@@ -34,12 +31,6 @@ export function MasterPasswordFields(props: MasterPasswordFieldsProps): React.JS
   const isNew = vault === 'none'
   const about = `${id}-about${problem ? ` ${id}-problem` : ''}`
 
-  /** The browser then says so, and does not send the form. */
-  const compare = (repeated: HTMLInputElement): void => {
-    const isSame = repeated.value === masterPassword.current?.value
-    repeated.setCustomValidity(isSame ? '' : 'The two master passwords are not the same.')
-  }
-
   return (
     <fieldset className={`stack ${styles.vault}`}>
       <legend>{isNew ? 'Choose a master password' : 'Unlock your saved passwords'}</legend>
@@ -53,37 +44,27 @@ export function MasterPasswordFields(props: MasterPasswordFieldsProps): React.JS
           why
         )}
       </p>
-      <label className={styles.field}>
-        Master password
-        <input
-          ref={masterPassword}
-          type="password"
-          autoComplete="off"
-          required
-          minLength={isNew ? shortestMasterPassword : undefined}
-          maxLength={longestMasterPassword}
-          aria-invalid={!!problem}
-          aria-describedby={about}
-          onChange={(event) => {
-            const repeated = event.target.form?.querySelector<HTMLInputElement>('[data-repeated]')
-            if (repeated) compare(repeated)
-          }}
+      {isNew ? (
+        <NewMasterPasswordFields
+          label="Master password"
+          masterPassword={masterPassword}
+          isWrong={!!problem}
+          describedBy={about}
         />
-      </label>
-      {isNew && (
+      ) : (
         <label className={styles.field}>
-          Master password again
+          Master password
           <input
-            data-repeated
+            ref={masterPassword}
             type="password"
             autoComplete="off"
             required
             maxLength={longestMasterPassword}
-            onChange={(event) => compare(event.target)}
+            aria-invalid={!!problem}
+            aria-describedby={about}
           />
         </label>
       )}
-      {isNew && <p className={styles.hint}>At least {shortestMasterPassword} characters.</p>}
       {problem && (
         <p id={`${id}-problem`} className={styles.problem} role="alert">
           {problem}

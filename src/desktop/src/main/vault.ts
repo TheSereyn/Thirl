@@ -36,6 +36,15 @@ export class VaultCalls {
     return this.#call('vault/unlock', checkMasterPassword(masterPassword), nothing)
   }
 
+  /** Puts another master password in the place of the current one, and opens the vault. */
+  changeMasterPassword(current: unknown, wanted: unknown): Promise<Result<void>> {
+    const request = {
+      current: checkText(current, longestMasterPassword),
+      wanted: checkText(wanted, longestMasterPassword)
+    }
+    return this.#call('vault/changeMasterPassword', request, nothing)
+  }
+
   renamePassword(id: unknown, name: unknown): Promise<Result<void>> {
     const request = { id: checkId(id), name: checkText(name, longestPasswordName) }
     return this.#call('vault/renamePassword', request, nothing)

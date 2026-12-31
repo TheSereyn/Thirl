@@ -336,6 +336,14 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings, Hos
         return new ListPasswordsResponse([.. passwords.Select(password => new SavedPasswordInfo(password.Id, password.Name, password.WasRefused))]);
     }
 
+    [JsonRpcMethod("vault/changeMasterPassword", UseSingleObjectParameterDeserialization = true)]
+    public Task ChangeMasterPasswordAsync(ChangeMasterPasswordRequest request, CancellationToken cancellationToken)
+    {
+        CheckMasterPassword(request.Current);
+        CheckMasterPassword(request.Wanted);
+        return UseVaultAsync(() => vault.ChangeMasterPasswordAsync(request.Current, request.Wanted, cancellationToken));
+    }
+
     [JsonRpcMethod("vault/renamePassword", UseSingleObjectParameterDeserialization = true)]
     public Task RenamePasswordAsync(RenamePasswordRequest request, CancellationToken cancellationToken)
     {

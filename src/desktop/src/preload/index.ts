@@ -149,6 +149,9 @@ const api = {
     /** Opens the vault until Thirl closes. */
     unlock: (masterPassword: string): Promise<Result<void>> =>
       ipcRenderer.invoke('vault:unlock', masterPassword),
+    /** Puts another master password in the place of the current one, and opens the vault. Older copies of the file keep the old one. */
+    changeMasterPassword: (current: string, wanted: string): Promise<Result<void>> =>
+      ipcRenderer.invoke('vault:changeMasterPassword', current, wanted),
     /** Gives a saved password another name, which no other one may have. */
     renamePassword: (id: string, name: string): Promise<Result<void>> =>
       ipcRenderer.invoke('vault:renamePassword', id, name),

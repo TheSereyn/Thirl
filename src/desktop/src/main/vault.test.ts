@@ -36,10 +36,12 @@ test('sends the master password, and passes on only the code of a refusal', asyn
 
   expect(await vault.unlock('correct horse')).toEqual({ ok: false, code: 1024 })
   await vault.create('correct horse')
+  await vault.changeMasterPassword('correct horse', 'battery staple')
 
   expect(sent).toEqual([
     ['vault/unlock', { masterPassword: 'correct horse' }],
-    ['vault/create', { masterPassword: 'correct horse' }]
+    ['vault/create', { masterPassword: 'correct horse' }],
+    ['vault/changeMasterPassword', { current: 'correct horse', wanted: 'battery staple' }]
   ])
 })
 
@@ -76,5 +78,7 @@ test.each([undefined, 5, 'x'.repeat(1025)])('refuses %s as a master password', (
   const { vault, sent } = vaultThatAnswers(() => undefined)
   expect(() => vault.unlock(value)).toThrow('Invalid value from the page')
   expect(() => vault.create(value)).toThrow('Invalid value from the page')
+  expect(() => vault.changeMasterPassword(value, 'a')).toThrow('Invalid value from the page')
+  expect(() => vault.changeMasterPassword('a', value)).toThrow('Invalid value from the page')
   expect(sent).toEqual([])
 })

@@ -70,3 +70,13 @@ public sealed record UnlockVaultRequest(string MasterPassword)
         return nameof(UnlockVaultRequest);
     }
 }
+
+/// <summary>Puts another master password in the place of the current one. The vault is open after that.</summary>
+public sealed record ChangeMasterPasswordRequest(string Current, string Wanted)
+{
+    /// <summary>Leaves the passwords out, so that no log can hold them.</summary>
+    public override string ToString()
+    {
+        return nameof(ChangeMasterPasswordRequest);
+    }
+}

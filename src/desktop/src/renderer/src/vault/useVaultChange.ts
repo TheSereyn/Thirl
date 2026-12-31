@@ -5,6 +5,8 @@ import { describeVaultProblem } from './words'
 export interface VaultChange {
   /** Why the last change was not made. */
   problem: string | undefined
+  /** The code of that. */
+  code: number | undefined
   isWorking: boolean
   /** Makes a change. Only one can go on at a time. */
   run: (change: () => Promise<Result<unknown>>) => Promise<Result<unknown>>
@@ -22,12 +24,12 @@ export function useVaultChange(
   otherwise: string,
   more: Partial<Record<number, string>> = {}
 ): VaultChange {
-  const [problem, setProblem] = useState<string>()
+  const [code, setCode] = useState<number>()
   const [isWorking, setWorking] = useState(false)
 
   const run = async (change: () => Promise<Result<unknown>>): Promise<Result<unknown>> => {
     setWorking(true)
-    setProblem(undefined)
+    setCode(undefined)
     let result: Result<unknown> = { ok: false, code: errorCodes.engineUnavailable }
     try {
       result = await change()
@@ -36,11 +38,11 @@ export function useVaultChange(
     } finally {
       setWorking(false)
     }
-    if (!result.ok) {
-      setProblem(more[result.code] ?? describeVaultProblem(result.code) ?? otherwise)
-    }
+    if (!result.ok) setCode(result.code)
     return result
   }
 
-  return { problem, isWorking, run, dismiss: () => setProblem(undefined) }
+  const problem =
+    code === undefined ? undefined : (more[code] ?? describeVaultProblem(code) ?? otherwise)
+  return { problem, code, isWorking, run, dismiss: () => setCode(undefined) }
 }

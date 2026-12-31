@@ -3,6 +3,7 @@ import type { HostList, SavedHost } from '../../../shared/hosts'
 import type { Result } from '../../../shared/result'
 import type { SavedPassword, VaultState } from '../../../shared/vault'
 import { PrimaryButton } from '../controls/PrimaryButton'
+import { ChangeMasterPassword } from './ChangeMasterPassword'
 import { MasterPasswordFields } from './MasterPasswordFields'
 import { SavedPasswordRow } from './SavedPasswordRow'
 import styles from './SavedPasswords.module.css'
@@ -71,6 +72,7 @@ export function SavedPasswords(props: SavedPasswordsProps): React.JSX.Element {
           There are none. You can save one with a host, or when you sign in to a saved host.
         </p>
       )}
+      {(state === 'open' || state === 'closed') && <ChangeMasterPassword />}
       <VaultProblem state={state} />
     </section>
   )

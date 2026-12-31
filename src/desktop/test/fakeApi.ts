@@ -348,6 +348,8 @@ export function installFakeApi(): void {
         fake.vault === 'open' ? { ok: true, value: fake.passwords } : { ok: false, code: 1018 },
       create: async (masterPassword) => openVault('createVault', masterPassword),
       unlock: async (masterPassword) => openVault('unlockVault', masterPassword),
+      changeMasterPassword: async (current, wanted) =>
+        openVault('changeMasterPassword', current, wanted),
       renamePassword: async (id, name) =>
         changeVault(
           () => {

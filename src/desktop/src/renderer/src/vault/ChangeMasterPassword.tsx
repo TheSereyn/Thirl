@@ -1,0 +1,123 @@
+import { useEffect, useId, useRef, useState } from 'react'
+import { errorCodes } from '../../../shared/result'
+import { longestMasterPassword } from '../../../shared/vault'
+import { PrimaryButton } from '../controls/PrimaryButton'
+import { NewMasterPasswordFields } from './NewMasterPasswordFields'
+import styles from './SavedPasswords.module.css'
+import { useVaultChange } from './useVaultChange'
+
+/** Puts another master password in the place of the current one, which the user has to know. */
+export function ChangeMasterPassword(): React.JSX.Element {
+  const [isAsking, setAsking] = useState(false)
+  const [isDone, setDone] = useState(false)
+  const button = useRef<HTMLButtonElement>(null)
+
+  /** The field that had the focus goes away. */
+  const finish = (isChanged: boolean): void => {
+    setAsking(false)
+    setDone(isChanged)
+    button.current?.focus()
+  }
+
+  return (
+    <>
+      <div>
+        <button
+          ref={button}
+          aria-expanded={isAsking}
+          onClick={() => {
+            setAsking(true)
+            setDone(false)
+          }}
+        >
+          Change the master password
+        </button>
+      </div>
+      {isAsking && <ChangeForm onDone={() => finish(true)} onCancel={() => finish(false)} />}
+      <p role="status">
+        {isDone &&
+          'The master password is changed. Older copies of the vault file still open with the old one.'}
+      </p>
+    </>
+  )
+}
+
+interface ChangeFormProps {
+  onDone: () => void
+  onCancel: () => void
+}
+
+function ChangeForm({ onDone, onCancel }: ChangeFormProps): React.JSX.Element {
+  // They are in no state of the page.
+  const current = useRef<HTMLInputElement>(null)
+  const wanted = useRef<HTMLInputElement>(null)
+  const { problem, code, isWorking, run } = useVaultChange(
+    'Thirl could not change the master password. The old one still counts.'
+  )
+  const isTooShort = code === errorCodes.masterPasswordTooShort
+  const id = useId()
+
+  useEffect(() => current.current?.focus(), [])
+
+  const change = async (): Promise<void> => {
+    if (!current.current || !wanted.current || isWorking) return
+    // Read once and cleared, so that the page keeps no copy.
+    const typed = [current.current.value, wanted.current.value] as const
+    current.current.form?.reset()
+    const result = await run(() => window.api.vault.changeMasterPassword(...typed))
+    if (result.ok) onDone()
+    else current.current?.focus()
+  }
+
+  return (
+    <form
+      className={`stack ${styles.form}`}
+      onSubmit={(event) => {
+        event.preventDefault()
+        void change()
+      }}
+    >
+      <label className={styles.field}>
+        Current master password
+        <input
+          ref={current}
+          type="password"
+          autoComplete="off"
+          required
+          maxLength={longestMasterPassword}
+          aria-invalid={!!problem && !isTooShort}
+          aria-describedby={`${id}-problem`}
+        />
+      </label>
+      <NewMasterPasswordFields
+        label="New master password"
+        masterPassword={wanted}
+        isWrong={isTooShort}
+        describedBy={`${id}-about`}
+      />
+      <p id={`${id}-about`}>
+        <strong>Nobody can recover it. If you forget it, your saved passwords are lost.</strong>{' '}
+        Older copies of the vault file, such as those in a backup, still open with the old master
+        password. If somebody else can know that, also change the passwords on your hosts.
+      </p>
+      {problem && (
+        <p id={`${id}-problem`} className={styles.problem} role="alert">
+          {problem}
+        </p>
+      )}
+      <p role="status">{isWorking && 'Changing the master password…'}</p>
+      <div className="cluster">
+        <PrimaryButton>Change</PrimaryButton>
+        <button
+          type="button"
+          onClick={() => {
+            // The user would not hear what becomes of a change that is under way.
+            if (!isWorking) onCancel()
+          }}
+        >
+          Cancel
+        </button>
+      </div>
+    </form>
+  )
+}

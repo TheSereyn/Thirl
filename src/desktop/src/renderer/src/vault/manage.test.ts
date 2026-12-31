@@ -236,3 +236,68 @@ test('the list is not there while the engine is not', async () => {
   await section.getByText('The engine is not running.').waitFor()
   expect(await section.getByRole('button').count()).toBe(0)
 })
+
+async function openChange(page: Page): Promise<Locator> {
+  const section = await openPasswords(page)
+  await section.getByRole('button', { name: 'Change the master password' }).click()
+  await focused(section.getByLabel('Current master password'))
+  return section
+}
+
+async function change(section: Locator, page: Page, again = 'staple battery'): Promise<void> {
+  await section.getByLabel('Current master password').fill('correct horse')
+  await section.getByLabel('New master password', { exact: true }).fill('staple battery')
+  await section.getByLabel('New master password again').fill(again)
+  await page.keyboard.press('Enter')
+}
+
+test.each(['open', 'closed'] as const)(
+  'the master password can be changed while the vault is %s, and old copies keep the old one',
+  async (state) => {
+    const page = await openReady()
+    await page.evaluate((state) => (window.fake.vault = state), state)
+    const section = await openChange(page)
+    await section.getByText('Older copies of the vault file').waitFor()
+
+    await change(section, page)
+
+    await section
+      .getByRole('status')
+      .filter({
+        hasText: 'is changed. Older copies of the vault file still open with the old one.'
+      })
+      .waitFor()
+    expect(await section.getByLabel('Current master password').count()).toBe(0)
+    expect(await calls(page, 'changeMasterPassword')).toEqual([
+      ['changeMasterPassword', 'correct horse', 'staple battery']
+    ])
+  }
+)
+
+test('a new master password has to be typed twice in the same way', async () => {
+  const page = await openReady(fill)
+  const section = await openChange(page)
+
+  await change(section, page, 'staple batteri')
+
+  await focused(section.getByLabel('New master password again'))
+  expect(await calls(page, 'changeMasterPassword')).toEqual([])
+})
+
+test('a wrong current master password changes nothing, and the page keeps no copy', async () => {
+  const page = await openReady(fill)
+  const section = await openChange(page)
+  await page.evaluate(() => (window.fake.vaultRefusal = 1024))
+
+  await change(section, page)
+
+  await section.getByRole('alert').filter({ hasText: 'not the master password' }).waitFor()
+  const current = section.getByLabel('Current master password')
+  await focused(current)
+  expect(await current.getAttribute('aria-invalid')).toBe('true')
+  for (const field of await section.locator('input').all()) {
+    expect(await field.inputValue()).toBe('')
+  }
+  await section.getByRole('button', { name: 'Cancel' }).click()
+  await focused(section.getByRole('button', { name: 'Change the master password' }))
+})

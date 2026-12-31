@@ -192,4 +192,24 @@ public sealed class VaultTests : VaultScenario
         await Assert.That((await PasswordsAsync(engine, cancellationToken)).GetArrayLength()).IsEqualTo(0);
         await Assert.That(await File.ReadAllTextAsync(HostsPath, cancellationToken)).IsEqualTo("{");
     }
+
+    [Test]
+    public async Task TheMasterPassword_CanBeChanged_WithTheCurrentOne(CancellationToken cancellationToken)
+    {
+        const string NewMaster = "staple battery horse";
+        var passwordId = await SaveAsync("admin@switch-1.example.com", "s3cret", cancellationToken);
+        await using (var engine = new EngineClient(DataFolder))
+        {
+            await Assert.That(await engine.RefusalAsync("vault/changeMasterPassword", new { current = "not the right one", wanted = NewMaster }, cancellationToken)).IsEqualTo(ErrorCodes.WrongMasterPassword);
+            await Assert.That(await engine.RefusalAsync("vault/changeMasterPassword", new { current = Master, wanted = "short" }, cancellationToken)).IsEqualTo(ErrorCodes.MasterPasswordTooShort);
+            await Assert.That(await engine.RefusalAsync("vault/changeMasterPassword", new { current = Master, wanted = new string('x', 1025) }, cancellationToken)).IsEqualTo(InvalidParams);
+            await engine.CallAsync("vault/changeMasterPassword", new { current = Master, wanted = NewMaster }, cancellationToken);
+            await Assert.That(await StateAsync(engine, cancellationToken)).IsEqualTo("open");
+        }
+
+        await using var second = new EngineClient(DataFolder);
+        await Assert.That(await second.RefusalAsync("vault/unlock", new { masterPassword = Master }, cancellationToken)).IsEqualTo(ErrorCodes.WrongMasterPassword);
+        await second.CallAsync("vault/unlock", new { masterPassword = NewMaster }, cancellationToken);
+        await Assert.That(IdOf((await PasswordsAsync(second, cancellationToken))[0])).IsEqualTo(passwordId);
+    }
 }

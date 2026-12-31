@@ -48,7 +48,8 @@ public sealed record ReplacePasswordRequest(string Id, string Password)
 }
 
 /// <summary>Deletes a saved password. The answer is the list of hosts, in which nothing refers to it any more.</summary>
-public sealed record DeletePasswordRequest(string Id);
+/// <param name="Hosts">How many hosts the user was told that use it. Left out when the list could not be read.</param>
+public sealed record DeletePasswordRequest(string Id, int? Hosts = null);
 
 /// <summary>Makes a vault with a master password that nobody can recover, and opens it.</summary>
 public sealed record CreateVaultRequest(string MasterPassword)

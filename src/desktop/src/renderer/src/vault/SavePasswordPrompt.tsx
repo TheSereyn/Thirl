@@ -30,7 +30,8 @@ export function SavePasswordPrompt(props: SavePasswordPromptProps): React.JSX.El
     // Read once and cleared, so that the page keeps no copy.
     const masterPassword = field.current.value
     field.current.form?.reset()
-    if (await run(() => openVault(vault, masterPassword))) return
+    const result = await run(() => openVault(vault, masterPassword))
+    if (result.ok) return
     field.current?.focus()
     onRefused()
   }

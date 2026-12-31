@@ -357,7 +357,7 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings, Hos
     [JsonRpcMethod("vault/deletePassword", UseSingleObjectParameterDeserialization = true)]
     public Task<HostListInfo> DeletePasswordAsync(DeletePasswordRequest request, CancellationToken cancellationToken)
     {
-        return SaveHostsAsync(() => _hostPasswords.DeleteAsync(request.Id, cancellationToken));
+        return SaveHostsAsync(() => _hostPasswords.DeleteAsync(request.Id, request.Hosts, cancellationToken));
     }
 
     [JsonRpcMethod("settings/read")]

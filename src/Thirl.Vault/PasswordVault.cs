@@ -155,6 +155,7 @@ public sealed class PasswordVault : ISavedPasswords, IDisposable
                 id = contents.Add(name, password.Copy(), host);
             },
             cancellationToken);
+        _changed();
         return id;
     }
 
@@ -189,6 +190,8 @@ public sealed class PasswordVault : ISavedPasswords, IDisposable
     /// <exception cref="VaultException">Nothing was saved.</exception>
     public async Task RenameAsync(string id, string name, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(id);
+        ArgumentNullException.ThrowIfNull(name);
         await ChangeAsync(
             contents =>
             {
@@ -213,6 +216,7 @@ public sealed class PasswordVault : ISavedPasswords, IDisposable
     {
         ArgumentNullException.ThrowIfNull(password);
         var isCurrent = false;
+        var number = 0;
         var refusals = 0;
         try
         {
@@ -233,17 +237,26 @@ public sealed class PasswordVault : ISavedPasswords, IDisposable
                         }
 
                         // What a host refuses from now on, or refused a moment ago, was the old one.
-                        _replacements[id] = _replacements.GetValueOrDefault(id) + 1;
+                        _replacements[id] = number = _replacements.GetValueOrDefault(id) + 1;
                         _refused.Remove(id, out refusals);
                     }
                 },
                 cancellationToken);
         }
-        catch when (refusals > 0)
+        catch when (number > 0)
         {
+            // The old one is still there, and what hosts say of it counts.
             lock (_lock)
             {
-                _refused[id] = _refused.GetValueOrDefault(id) + refusals;
+                if (_replacements[id] == number)
+                {
+                    _replacements[id]--;
+                }
+
+                if (refusals > 0)
+                {
+                    _refused[id] = _refused.GetValueOrDefault(id) + refusals;
+                }
             }
 
             throw;

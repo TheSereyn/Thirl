@@ -2,40 +2,45 @@ import { useState } from 'react'
 import { errorCodes, type Result } from '../../../shared/result'
 import { describeVaultProblem } from './words'
 
-interface VaultChange {
+export interface VaultChange {
   /** Why the last change was not made. */
   problem: string | undefined
   isWorking: boolean
-  /** Makes a change. Returns whether it was made. Only one goes on at a time. */
-  run: (change: () => Promise<Result<unknown>>) => Promise<boolean>
+  /** Makes a change. Only one can go on at a time. */
+  run: (change: () => Promise<Result<unknown>>) => Promise<Result<unknown>>
+  /** The problem does not matter any more. */
+  dismiss: () => void
 }
 
 /**
  * For a form that changes the vault.
  *
  * @param otherwise What to say when nothing better is known.
+ * @param more What to say for codes that are not about the vault itself.
  */
-export function useVaultChange(otherwise: string): VaultChange {
+export function useVaultChange(
+  otherwise: string,
+  more: Partial<Record<number, string>> = {}
+): VaultChange {
   const [problem, setProblem] = useState<string>()
   const [isWorking, setWorking] = useState(false)
 
-  const run = async (change: () => Promise<Result<unknown>>): Promise<boolean> => {
-    if (isWorking) return false
+  const run = async (change: () => Promise<Result<unknown>>): Promise<Result<unknown>> => {
     setWorking(true)
     setProblem(undefined)
-    let code: number = errorCodes.engineUnavailable
+    let result: Result<unknown> = { ok: false, code: errorCodes.engineUnavailable }
     try {
-      const result = await change()
-      if (result.ok) return true
-      code = result.code
+      result = await change()
     } catch (error) {
       console.error('The vault could not be changed:', error)
     } finally {
       setWorking(false)
     }
-    setProblem(describeVaultProblem(code) ?? otherwise)
-    return false
+    if (!result.ok) {
+      setProblem(more[result.code] ?? describeVaultProblem(result.code) ?? otherwise)
+    }
+    return result
   }
 
-  return { problem, isWorking, run }
+  return { problem, isWorking, run, dismiss: () => setProblem(undefined) }
 }

@@ -24,7 +24,10 @@ export interface SavedPasswordsProps {
 /** What is in the vault, by name, to keep tidy. No password ever shows. */
 export function SavedPasswords(props: SavedPasswordsProps): React.JSX.Element {
   const { ready, hosts, onHosts, say } = props
-  const { state, passwords } = useVault(ready)
+  const vault = useVault(ready)
+  // Without the engine, what it said last does not count.
+  const state = ready ? vault.state : undefined
+  const { passwords, refresh } = vault
   const title = useRef<HTMLHeadingElement>(null)
   const titleId = useId()
   const wasClosed = useRef(false)
@@ -40,6 +43,9 @@ export function SavedPasswords(props: SavedPasswordsProps): React.JSX.Element {
       <h3 ref={title} id={titleId} className={styles.title} tabIndex={-1}>
         Saved passwords
       </h3>
+      {state === undefined && (
+        <p role="status">{ready ? 'Looking for the vault…' : 'The engine is not running.'}</p>
+      )}
       {state === 'closed' && <Unlock vault={state} />}
       {state === 'open' && passwords.length > 0 && (
         <ul className={styles.list}>
@@ -49,10 +55,12 @@ export function SavedPasswords(props: SavedPasswordsProps): React.JSX.Element {
               password={password}
               hosts={hosts?.filter(({ passwordId }) => passwordId === password.id)}
               onHosts={onHosts}
-              onDeleted={(text) => {
+              onGone={(text) => {
+                refresh()
                 say(text)
                 title.current?.focus()
               }}
+              onRefused={refresh}
               say={say}
             />
           ))}
@@ -92,7 +100,8 @@ function Unlock({ vault }: { vault: VaultState }): React.JSX.Element {
     // Read once and cleared, so that the page keeps no copy.
     const masterPassword = field.current.value
     field.current.form?.reset()
-    if (!(await run(() => openVault(vault, masterPassword)))) field.current?.focus()
+    const result = await run(() => openVault(vault, masterPassword))
+    if (!result.ok) field.current?.focus()
   }
 
   if (!isAsking) {

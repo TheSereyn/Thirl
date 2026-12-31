@@ -155,9 +155,9 @@ const api = {
     /** Puts another password in the place of a saved one, for all hosts that use it. */
     replacePassword: (id: string, password: string): Promise<Result<void>> =>
       ipcRenderer.invoke('vault:replacePassword', id, password),
-    /** Deletes a saved password. Returns the hosts, which do not use it any more. */
-    deletePassword: (id: string): Promise<Result<HostList>> =>
-      ipcRenderer.invoke('vault:deletePassword', id),
+    /** Deletes a saved password, unless that is not the number of hosts that the user was told use it. Returns the hosts, which do not use it any more. */
+    deletePassword: (id: string, hosts?: number): Promise<Result<HostList>> =>
+      ipcRenderer.invoke('vault:deletePassword', id, hosts),
     /** Calls back when read() or listPasswords() can have another answer. Returns a function that stops it. */
     onChange: (callback: () => void): (() => void) => {
       const listener = (): void => callback()

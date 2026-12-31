@@ -14,13 +14,16 @@ internal sealed class SavedPasswordTries(TimeProvider time)
     private readonly ConcurrentDictionary<string, Tries> _tries = new();
 
     /// <summary>Waits until the session may try it. The caller has to end that.</summary>
-    public async Task<Turn> BeginAsync(string id, CancellationToken cancellationToken)
+    /// <param name="id">Which password.</param>
+    /// <param name="isCurrent">Whether the password is still the one that a host accepted. Another one in its place can be wrong.</param>
+    /// <param name="cancellationToken">Stops the wait.</param>
+    public async Task<Turn> BeginAsync(string id, Func<SavedPasswordVersion, bool> isCurrent, CancellationToken cancellationToken)
     {
         var tries = _tries.GetOrAdd(id, _ => new Tries());
-        if (!IsTrusted(tries))
+        if (!IsTrusted(tries, isCurrent))
         {
             await tries.Free.WaitAsync(cancellationToken);
-            if (!IsTrusted(tries))
+            if (!IsTrusted(tries, isCurrent))
             {
                 return new Turn(this, tries, isAlone: true);
             }
@@ -31,11 +34,11 @@ internal sealed class SavedPasswordTries(TimeProvider time)
         return new Turn(this, tries, isAlone: false);
     }
 
-    private bool IsTrusted(Tries tries)
+    private bool IsTrusted(Tries tries, Func<SavedPasswordVersion, bool> isCurrent)
     {
         lock (tries)
         {
-            return tries.Accepted is { } accepted && time.GetElapsedTime(accepted) < _trust;
+            return tries.Accepted is var (version, at) && time.GetElapsedTime(at) < _trust && isCurrent(version);
         }
     }
 
@@ -46,13 +49,14 @@ internal sealed class SavedPasswordTries(TimeProvider time)
     internal sealed class Turn(SavedPasswordTries owner, Tries tries, bool isAlone)
     {
         /// <param name="isAccepted">What the host said, or null when that is not known.</param>
-        public void End(bool? isAccepted)
+        /// <param name="version">What it said that about.</param>
+        public void End(bool? isAccepted, SavedPasswordVersion? version = null)
         {
             if (isAccepted is not null)
             {
                 lock (tries)
                 {
-                    tries.Accepted = isAccepted.Value ? owner.Now : null;
+                    tries.Accepted = isAccepted.Value && version is not null ? (version, owner.Now) : null;
                 }
             }
 
@@ -67,8 +71,8 @@ internal sealed class SavedPasswordTries(TimeProvider time)
     {
         public SemaphoreSlim Free { get; } = new(1);
 
-        /// <summary>When a host accepted it last, unless one refused it after that.</summary>
-        public long? Accepted { get; set; }
+        /// <summary>What a host accepted last, and when, unless one refused it after that.</summary>
+        public (SavedPasswordVersion Version, long At)? Accepted { get; set; }
     }
 
     private long Now => time.GetTimestamp();

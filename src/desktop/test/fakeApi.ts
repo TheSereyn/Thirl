@@ -368,13 +368,16 @@ export function installFakeApi(): void {
           id,
           password
         ),
-      deletePassword: async (id) => {
+      deletePassword: async (id, hosts) => {
+        const users = fake.hosts.filter(({ passwordId }) => passwordId === id).length
+        if (hosts !== undefined && hosts !== users) return { ok: false, code: 1032 }
         const result = changeVault(
           () => {
             fake.passwords = fake.passwords.filter((it) => it.id !== id)
           },
           'deletePassword',
-          id
+          id,
+          hosts
         )
         if (!result.ok) return result
         return changeHosts(({ hosts, folders }) => ({

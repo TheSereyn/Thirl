@@ -43,7 +43,14 @@ export function checkText(value: unknown, maxLength: number): string {
   return value
 }
 
-/** The id of a saved host, a folder or a saved password. */
+/** The id of a saved host, a folder or a saved password. Any short text, because the engine knows what there is. */
 export function checkId(value: unknown): string {
   return checkText(value, 100)
+}
+
+export function checkCount(value: unknown): number {
+  if (!Number.isSafeInteger(value) || Number(value) < 0) {
+    throw new Error('Invalid value from the page')
+  }
+  return Number(value)
 }

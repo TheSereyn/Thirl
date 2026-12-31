@@ -180,3 +180,59 @@ test.each([
   await section.getByText(text).waitFor()
   expect(await section.getByRole('button').count()).toBe(0)
 })
+
+test('nothing counts as deleted when the engine did not answer', async () => {
+  const page = await openReady(fill)
+  const section = await openPasswords(page)
+  await section.getByRole('button', { name: 'Delete Lab' }).click()
+  await page.evaluate(() => (window.fake.vaultRefusal = -1))
+  const remove = section.getByRole('button', { name: 'Delete', exact: true })
+
+  await remove.click()
+
+  await section.getByRole('alert').filter({ hasText: 'could not save the change' }).waitFor()
+  await focused(remove)
+  expect(await section.getByRole('listitem').count()).toBe(2)
+})
+
+test('nothing is deleted when more hosts use it than the user was told', async () => {
+  const page = await openReady(fill)
+  const section = await openPasswords(page)
+  await section.getByRole('button', { name: 'Delete Lab' }).click()
+  await page.evaluate(() => {
+    window.fake.hosts = window.fake.hosts.map((host) => ({ ...host, passwordId: 'p1' }))
+  })
+
+  await section.getByRole('button', { name: 'Delete', exact: true }).click()
+
+  await section.getByRole('alert').filter({ hasText: 'nothing was deleted' }).waitFor()
+  await section.getByText('3 hosts use it').waitFor()
+  expect(await calls(page, 'deletePassword')).toEqual([])
+})
+
+test('a saved password that another copy of Thirl deleted goes from the list', async () => {
+  const page = await openReady(fill)
+  const section = await openPasswords(page)
+  await section.getByRole('button', { name: 'Rename Lab' }).click()
+  await page.evaluate(() => {
+    window.fake.passwords = window.fake.passwords.filter(({ id }) => id !== 'p1')
+    window.fake.vaultRefusal = 1031
+  })
+  await section.getByLabel('New name').fill('Rack')
+  await page.keyboard.press('Enter')
+
+  await expect.poll(() => section.getByRole('listitem').count()).toBe(1)
+  await focused(section.getByRole('heading'))
+  await page.getByText('Lab is no longer in the vault.').waitFor({ state: 'attached' })
+})
+
+test('the list is not there while the engine is not', async () => {
+  const page = await openReady(fill)
+  const section = await openPasswords(page)
+  await expect.poll(() => section.getByRole('listitem').count()).toBe(2)
+
+  await page.evaluate(() => window.fake.changeStatus({ state: 'starting' }))
+
+  await section.getByText('The engine is not running.').waitFor()
+  expect(await section.getByRole('button').count()).toBe(0)
+})

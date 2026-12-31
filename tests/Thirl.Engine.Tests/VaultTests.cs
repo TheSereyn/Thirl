@@ -168,7 +168,10 @@ public sealed class VaultTests : VaultScenario
         await engine.CallAsync("hosts/add", new { name = "Second", kind = "ssh", address = "admin@switch-2.example.com", notes = "", passwordId }, cancellationToken);
         await engine.CallAsync("hosts/add", Host("admin@switch-3.example.com", "other"), cancellationToken);
 
-        var list = await engine.CallAsync("vault/deletePassword", new { id = passwordId }, cancellationToken);
+        // The user was told of one host.
+        await Assert.That(await engine.RefusalAsync("vault/deletePassword", new { id = passwordId, hosts = 1 }, cancellationToken)).IsEqualTo(ErrorCodes.HostChanged);
+
+        var list = await engine.CallAsync("vault/deletePassword", new { id = passwordId, hosts = 2 }, cancellationToken);
 
         var left = (await PasswordsAsync(engine, cancellationToken)).EnumerateArray().Select(IdOf).ToList();
         await Assert.That(left).HasSingleItem();

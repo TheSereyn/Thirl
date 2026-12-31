@@ -8,7 +8,7 @@ import {
   type SavedPassword,
   type VaultState
 } from '../shared/vault'
-import { callsTo, checkId, checkText, nothing, type Call } from './calls'
+import { callsTo, checkCount, checkId, checkText, nothing, type Call } from './calls'
 import { parseHostList, parsePasswords, parseVaultState } from './messages'
 
 /** The calls about the vault that the page can make. No answer ever holds a password. */
@@ -47,9 +47,14 @@ export class VaultCalls {
     return this.#call('vault/replacePassword', request, nothing)
   }
 
-  /** Returns the hosts, which do not use it any more. */
-  deletePassword(id: unknown): Promise<Result<HostList>> {
-    return this.#call('vault/deletePassword', { id: checkId(id) }, parseHostList)
+  /**
+   * Returns the hosts, which do not use it any more.
+   *
+   * @param hosts How many hosts the user was told that use it, if that is known.
+   */
+  deletePassword(id: unknown, hosts?: unknown): Promise<Result<HostList>> {
+    const request = { id: checkId(id), ...(hosts !== undefined && { hosts: checkCount(hosts) }) }
+    return this.#call('vault/deletePassword', request, parseHostList)
   }
 }
 

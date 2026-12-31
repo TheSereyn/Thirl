@@ -130,12 +130,21 @@ internal sealed class HostPasswords(HostListFile hosts, PasswordVault vault)
     }
 
     /// <summary>Deletes a saved password. The hosts that use it have none after that, so Thirl asks each time.</summary>
+    /// <param name="passwordId">Which one.</param>
+    /// <param name="users">How many hosts the user was told that use it, or null when the list could not be read.</param>
+    /// <param name="cancellationToken">Stops the wait for the files, until the password is gone.</param>
     /// <exception cref="VaultException">Nothing was deleted.</exception>
+    /// <exception cref="HostChangedException">Likewise, because another number of hosts uses it.</exception>
     /// <exception cref="IOException">It is deleted, but the hosts still refer to it. Thirl then says at the sign-in that it is not in the vault, and asks.</exception>
     /// <exception cref="UnauthorizedAccessException">Likewise.</exception>
     /// <exception cref="FormatException">Likewise, because the list of hosts is damaged.</exception>
-    public async Task<HostList> DeleteAsync(string passwordId, CancellationToken cancellationToken)
+    public async Task<HostList> DeleteAsync(string passwordId, int? users, CancellationToken cancellationToken)
     {
+        if (users is not null && users != (await hosts.ReadAsync(cancellationToken)).List.Hosts.Count(host => host.Details.PasswordId == passwordId))
+        {
+            throw new HostChangedException();
+        }
+
         await vault.DeleteAsync(passwordId, cancellationToken);
 
         // The password is gone, so nothing may stop this any more.

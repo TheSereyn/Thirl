@@ -8,12 +8,16 @@ internal sealed class TestDevice : IDisposable
 {
     private const int ReadWrite = 2;
     private const int NoControllingTerminal = 0x100;
+
+    /// <summary>Otherwise a program that another test starts meanwhile gets the device too, and holds on to it when it is unplugged.</summary>
+    private const int CloseInOtherPrograms = 0x80000;
+
     private readonly SafeFileHandle _file;
     private readonly FileStream _device;
 
     public TestDevice()
     {
-        var file = posix_openpt(ReadWrite | NoControllingTerminal);
+        var file = posix_openpt(ReadWrite | NoControllingTerminal | CloseInOtherPrograms);
         if (file < 0 || grantpt(file) != 0 || unlockpt(file) != 0)
         {
             throw new InvalidOperationException("There is no pseudo-terminal.");

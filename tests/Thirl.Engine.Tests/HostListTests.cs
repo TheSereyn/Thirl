@@ -421,6 +421,72 @@ public sealed class HostListTests : IDisposable
     }
 
     [Test]
+    public async Task MoveFolder_IntoAnotherOrToTheTop_TakesAllThatIsInIt(CancellationToken cancellationToken)
+    {
+        await using (var engine = new EngineClient(_dataFolder))
+        {
+            var site = await AddFolderAsync(engine, "Site", null, cancellationToken);
+            var row = await AddFolderAsync(engine, "Row", null, cancellationToken);
+            var rack = await AddFolderAsync(engine, "Rack", row, cancellationToken);
+            var store = await AddFolderAsync(engine, "Store", site, cancellationToken);
+            await engine.CallAsync("hosts/add", new { name = "", kind = "ssh", address = "switch-1", notes = "", folderId = rack }, cancellationToken);
+
+            await engine.CallAsync("hosts/moveFolder", new { id = row, parentId = site }, cancellationToken);
+            await engine.CallAsync("hosts/moveFolder", new { id = store }, cancellationToken);
+            // To where it is already.
+            await engine.CallAsync("hosts/moveFolder", new { id = rack, parentId = row }, cancellationToken);
+        }
+
+        await Assert.That(await DescribeTreeAsync(cancellationToken)).IsEquivalentTo(["Site/", "Site/Row/", "Site/Row/Rack/", "Site/Row/Rack/switch-1", "Store/"]);
+    }
+
+    [Test]
+    public async Task MoveFolder_IntoItselfOrToANameThatIsTaken_IsRefusedAndChangesNothing(CancellationToken cancellationToken)
+    {
+        await using (var engine = new EngineClient(_dataFolder))
+        {
+            var site = await AddFolderAsync(engine, "Site", null, cancellationToken);
+            var row = await AddFolderAsync(engine, "Row", site, cancellationToken);
+            var rack = await AddFolderAsync(engine, "Rack", row, cancellationToken);
+            var other = await AddFolderAsync(engine, "RACK", null, cancellationToken);
+            foreach (var (id, parentId, code) in new[]
+            {
+                (site, site, ErrorCodes.FolderInsideItself),
+                (site, rack, ErrorCodes.FolderInsideItself),
+                (other, row, ErrorCodes.FolderNameTaken),
+                (rack, null, ErrorCodes.FolderNameTaken),
+                (rack, "gone", ErrorCodes.UnknownHost),
+                ("gone", row, ErrorCodes.UnknownHost),
+            })
+            {
+                await Assert.That(await engine.RefusalAsync("hosts/moveFolder", new { id, parentId }, cancellationToken)).IsEqualTo(code);
+            }
+        }
+
+        await Assert.That(await DescribeTreeAsync(cancellationToken)).IsEquivalentTo(["Site/", "Site/Row/", "Site/Row/Rack/", "RACK/"]);
+    }
+
+    [Test]
+    public async Task MoveFolder_CountsTheLevelsInside_AndAllowsTen(CancellationToken cancellationToken)
+    {
+        await using var engine = new EngineClient(_dataFolder);
+        string? eighth = null;
+        string? seventh = null;
+        for (var level = 1; level <= 8; level++)
+        {
+            seventh = eighth;
+            eighth = await AddFolderAsync(engine, $"Level {level}", eighth, cancellationToken);
+        }
+
+        var row = await AddFolderAsync(engine, "Row", null, cancellationToken);
+        var rack = await AddFolderAsync(engine, "Rack", row, cancellationToken);
+        await AddFolderAsync(engine, "Shelf", rack, cancellationToken);
+
+        await Assert.That(await engine.RefusalAsync("hosts/moveFolder", new { id = row, parentId = eighth }, cancellationToken)).IsEqualTo(ErrorCodes.FolderTooDeep);
+        await engine.CallAsync("hosts/moveFolder", new { id = row, parentId = seventh }, cancellationToken);
+    }
+
+    [Test]
     public async Task DeleteFolder_WithOthersInside_DeletesWhatTheyHoldAndNothingElse(CancellationToken cancellationToken)
     {
         await using (var engine = new EngineClient(_dataFolder))

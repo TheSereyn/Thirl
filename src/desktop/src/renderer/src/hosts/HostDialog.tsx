@@ -15,7 +15,8 @@ import { SerialPortField } from '../session/SerialPortField'
 import { useDestination } from '../session/useDestination'
 import { kindNames } from '../session/words'
 import styles from './HostDialog.module.css'
-import type { FolderPlace } from './tree'
+import { PlaceField } from './PlaceField'
+import { existing, type FolderPlace } from './tree'
 import type { Change } from './useHosts'
 import { useSave } from './useSave'
 
@@ -55,10 +56,8 @@ function HostForm(props: HostDialogProps): React.JSX.Element {
   const close = useContext(CloseDialog)
   const [name, setName] = useState(host?.name ?? '')
   const [notes, setNotes] = useState(host?.notes ?? '')
-  /** Empty at the top. */
   const [wanted, setWanted] = useState(host ? host.folderId : props.folderId)
-  // Something else can have deleted it.
-  const folderId = folders.some(({ folder }) => folder.id === wanted) ? wanted : ''
+  const folderId = existing(folders, wanted)
   const input = useDestination(host ?? session ?? { kind: 'ssh', address: '' })
   const { kind, address, port, line, destination } = input
   const { problem, isSaving, save } = useSave()
@@ -144,18 +143,13 @@ function HostForm(props: HostDialogProps): React.JSX.Element {
       )}
       {isAddressWrong && reason}
       {folders.length > 0 && (
-        <SelectField
+        <PlaceField
           label="Folder"
-          value={folderId}
-          onChange={(event) => setWanted(event.target.value)}
-        >
-          <option value="">None</option>
-          {folders.map(({ folder, path }) => (
-            <option key={folder.id} value={folder.id}>
-              {path}
-            </option>
-          ))}
-        </SelectField>
+          top="None"
+          folders={folders}
+          folderId={folderId}
+          onChange={setWanted}
+        />
       )}
       <label className={styles.field}>
         Notes (optional)

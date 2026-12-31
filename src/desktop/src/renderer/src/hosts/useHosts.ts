@@ -23,6 +23,8 @@ export interface HostsState {
   remove: (id: string) => Change
   addFolder: (name: string, parentId?: string) => Change
   renameFolder: (id: string, name: string) => Change
+  /** @param parentId The folder to put it in. Without it, it goes to the top. */
+  moveFolder: (id: string, parentId?: string) => Change
   /** @param place What the user agreed to delete. */
   removeFolder: (place: FolderPlace) => Change
 }
@@ -88,6 +90,7 @@ export function useHosts(engine: EngineStatus['state']): HostsState {
     remove: (id) => take(window.api.hosts.delete(id)),
     addFolder: (name, parentId) => take(window.api.hosts.addFolder(name, parentId)),
     renameFolder: (id, name) => take(window.api.hosts.renameFolder(id, name)),
+    moveFolder: (id, parentId) => take(window.api.hosts.moveFolder(id, parentId)),
     removeFolder: (place) =>
       take(
         window.api.hosts.deleteFolder(place.folder.id, countHosts(place), foldersIn(place).length)

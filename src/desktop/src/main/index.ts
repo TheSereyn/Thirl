@@ -86,6 +86,7 @@ function start(): void {
   handle('hosts:delete', (id) => hosts.delete(id))
   handle('hosts:addFolder', (name, parentId) => hosts.addFolder(name, parentId))
   handle('hosts:renameFolder', (id, name) => hosts.renameFolder(id, name))
+  handle('hosts:moveFolder', (id, parentId) => hosts.moveFolder(id, parentId))
   handle('hosts:deleteFolder', (id, inside, folders) => hosts.deleteFolder(id, inside, folders))
   handle('settings:read', () => settings.read())
   handle('settings:change', (changes) => settings.change(changes))

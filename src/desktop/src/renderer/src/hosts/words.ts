@@ -12,7 +12,7 @@ export function titleOf({ name, address }: Pick<SavedHost, 'name' | 'address'>):
 export interface SaveProblem {
   text: string
   /** Where the user can correct it. */
-  field?: 'address' | 'folderName'
+  field?: 'address' | 'folderName' | 'place'
 }
 
 /** @param code The code of the engine's refusal. */
@@ -34,7 +34,12 @@ export function saveProblemOf(code: number): SaveProblem {
         text: 'Thirl does not save a username with a colon, because a password can follow the colon, and saved hosts are plain text. Type only the username before the @, such as admin@switch-1. Thirl asks for the password when you connect.'
       }
     case errorCodes.folderTooDeep:
-      return { text: 'Folders can be at most 10 levels deep.' }
+      return { field: 'place', text: 'Folders can be at most 10 levels deep.' }
+    case errorCodes.folderInsideItself:
+      return {
+        field: 'place',
+        text: 'A folder cannot move into itself, or into a folder inside it. Choose another place.'
+      }
   }
   const failure = openFailureOf(code)
   if (failure !== 'unavailable') {

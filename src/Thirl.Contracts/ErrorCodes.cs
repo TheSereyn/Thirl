@@ -50,4 +50,7 @@ public static class ErrorCodes
 
     /// <summary>The username in the address has a colon, so a password can follow it. A saved host may not have one.</summary>
     public const int PasswordInAddress = 1016;
+
+    /// <summary>A folder cannot move into itself, or into a folder inside it.</summary>
+    public const int FolderInsideItself = 1017;
 }

@@ -132,12 +132,14 @@ test('refuses a change or a deletion that names no host, and sends nothing', () 
   expect(sent).toEqual([])
 })
 
-test('sends which folder to make, rename or delete, and where', async () => {
+test('sends which folder to make, rename, move or delete, and where', async () => {
   const { hosts, sent } = hostsThatAnswer(() => ({ hosts: [], folders: [] }))
 
   await hosts.addFolder('Site')
   await hosts.addFolder('Rack', 'a')
   await hosts.renameFolder('a', 'Site B')
+  await hosts.moveFolder('a', 'b')
+  await hosts.moveFolder('a')
   await hosts.deleteFolder('a', 2, 1)
   await hosts.add({ ...ssh, folderId: 'a' })
 
@@ -145,6 +147,8 @@ test('sends which folder to make, rename or delete, and where', async () => {
     ['hosts/addFolder', { name: 'Site' }],
     ['hosts/addFolder', { name: 'Rack', parentId: 'a' }],
     ['hosts/renameFolder', { id: 'a', name: 'Site B' }],
+    ['hosts/moveFolder', { id: 'a', parentId: 'b' }],
+    ['hosts/moveFolder', { id: 'a' }],
     ['hosts/deleteFolder', { id: 'a', hosts: 2, folders: 1 }],
     ['hosts/add', { ...ssh, folderId: 'a' }]
   ])
@@ -153,11 +157,13 @@ test('sends which folder to make, rename or delete, and where', async () => {
     expect(() => hosts.renameFolder('a', name)).toThrow('Invalid value from the page')
   }
   expect(() => hosts.addFolder('Rack', 1)).toThrow('Invalid value from the page')
+  expect(() => hosts.moveFolder(1, 'b')).toThrow('Invalid value from the page')
+  expect(() => hosts.moveFolder('a', null)).toThrow('Invalid value from the page')
   expect(() => hosts.deleteFolder(null, 0, 0)).toThrow('Invalid value from the page')
   expect(() => hosts.deleteFolder('a', -1, 0)).toThrow('Invalid value from the page')
   expect(() => hosts.deleteFolder('a', 0, '1')).toThrow('Invalid value from the page')
   expect(() => hosts.add({ ...ssh, folderId: 1 })).toThrow('Invalid value from the page')
-  expect(sent).toHaveLength(5)
+  expect(sent).toHaveLength(7)
 })
 
 test('gives the page the code when a host is refused', async () => {

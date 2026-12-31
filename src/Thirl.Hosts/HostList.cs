@@ -109,6 +109,24 @@ public sealed class HostList
         return problem;
     }
 
+    /// <summary>Puts a folder, with all that is in it, into another one, or at the top.</summary>
+    /// <exception cref="KeyNotFoundException">There is no folder with this id, or the one to put it in is not there.</exception>
+    public FolderProblem? MoveFolder(string id, string? parentId, out HostList? list)
+    {
+        CheckFolder(id);
+        CheckFolder(parentId);
+        var moved = _folders[id] with { ParentId = parentId };
+        List<Folder> around = parentId is null ? [] : [.. PathOf(_folders[parentId])];
+        // Its own level, and those inside it.
+        var levels = Folders.Select(PathOf).Where(path => path.Any(folder => folder.Id == id)).Max(path => path.TakeWhile(folder => folder.Id != id).Count()) + 1;
+        FolderProblem? problem = around.Any(folder => folder.Id == id) ? FolderProblem.InsideItself
+            : IsNameTaken(moved) ? FolderProblem.NameTaken
+            : around.Count + levels > MostLevels ? FolderProblem.TooDeep
+            : null;
+        list = problem is null ? new HostList(Hosts, Folders.Select(folder => folder.Id == id ? moved : folder)) : null;
+        return problem;
+    }
+
     /// <summary>Deletes a folder with every host and folder in it, when those are as many as the user agreed to.</summary>
     /// <exception cref="KeyNotFoundException">There is no folder with this id.</exception>
     public FolderProblem? DeleteFolder(string id, int hosts, int folders, out HostList? list)

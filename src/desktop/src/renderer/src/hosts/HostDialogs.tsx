@@ -1,5 +1,6 @@
 import type { HostDetails, SavedHost } from '../../../shared/hosts'
 import type { Destination } from '../../../shared/session'
+import { destinationOf, isSameSession, type HostLink } from '../session/sessionView'
 import { DeleteDialog } from './DeleteDialog'
 import { focusHosts, rowOf } from './focusHosts'
 import { FolderDialog } from './FolderDialog'
@@ -19,7 +20,7 @@ export type HostTask =
   | {
       type: 'save'
       session: Destination
-      onSaved: (host: { id: string; name: string }) => void
+      onSaved: (host: HostLink) => void
     }
   | { type: 'edit'; host: SavedHost }
   | { type: 'delete'; host: SavedHost; next: string | undefined }
@@ -33,6 +34,8 @@ interface HostDialogsProps {
   tree: Place
   /** Opens a folder, and those around it, so that the user sees what comes there. */
   onReveal: (folder: string) => void
+  /** Gets a host that the user changed in a way that an open session cannot take over. */
+  onEdited: (host: SavedHost) => void
   /** Whether the engine is there. */
   ready: boolean
   /** Tells a screen reader what was saved. */
@@ -44,7 +47,7 @@ interface HostDialogsProps {
 
 /** The dialog for what the user does with the list. */
 export function HostDialogs(props: HostDialogsProps): React.JSX.Element {
-  const { task, state, tree, onReveal, ready, say, children, onClose } = props
+  const { task, state, tree, onReveal, onEdited, ready, say, children, onClose } = props
 
   /** The browser gives the focus back to the row that the task was about, unless that has gone or moved. */
   const close = (id: string, next?: string): void => {
@@ -91,7 +94,10 @@ export function HostDialogs(props: HostDialogsProps): React.JSX.Element {
             // With another address, it is not where the session is.
             const { kind, address } = task.session
             const isSame = host?.kind === kind && host.address === address
-            if (isSame) task.onSaved({ id: host.id, name: host.name })
+            if (isSame) {
+              const details = destinationOf(task.session)
+              task.onSaved({ id: host.id, name: host.name, details })
+            }
             return result
           }}
           onClose={onClose}
@@ -106,7 +112,12 @@ export function HostDialogs(props: HostDialogsProps): React.JSX.Element {
           host={host}
           folders={foldersIn(tree)}
           ready={ready}
-          onSave={(details) => placing(state.change(host.id, details), details)}
+          onSave={async (details) => {
+            const result = await placing(state.change(host.id, details), details)
+            const saved = result.ok && result.value.hosts.find(({ id }) => id === host.id)
+            if (saved && !isSameSession(host, saved)) onEdited(saved)
+            return result
+          }}
           onClose={() => close(host.id)}
         >
           {children}

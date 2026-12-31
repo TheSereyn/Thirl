@@ -11,7 +11,7 @@ A remote machine or device that Thirl connects to.
 _Avoid_: Server, target; also never the .NET process
 
 **Saved host**:
-An entry in the host list that says how to reach one host over SSH or Telnet, or one serial port. Its name is optional and need not be unique. Changing or deleting it does not affect how its running sessions work.
+An entry in the host list that says how to reach one host over SSH or Telnet, or one serial port. Its name is optional and need not be unique. A change that needs a new session applies to a running one only when the user restarts that. Deleting it leaves its running sessions as they are.
 _Avoid_: Connection (its name in older decisions), profile, bookmark, saved session, trusted host
 
 **Host list**:

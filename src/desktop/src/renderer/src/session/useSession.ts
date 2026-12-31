@@ -5,12 +5,14 @@ import { SessionRunner } from './sessionRunner'
 import { destinationOf, type SessionView, type LinkedDestination } from './sessionView'
 import { countLines, describePasteEnd } from './words'
 
-interface SessionControl {
+export interface SessionControl {
   /** Gives the session its terminal, or takes it away. */
   attach: (screen: Screen | null) => void
   open: (destination: LinkedDestination) => void
   /** Opens a new session with the last destination, below the old output. */
   reconnect: () => void
+  /** Ends the session that is there, if any, and opens another in its place, below the old output. */
+  replace: (destination: LinkedDestination) => void
   /** Makes the session that of a saved host. */
   link: (host: LinkedDestination['host']) => void
   /** Opens the last address again, for a user that it did not name. */
@@ -87,6 +89,7 @@ export function useSession(
     link,
     open: (destination) => run((current) => current.open(destination)),
     reconnect: () => run((current) => current.reconnect()),
+    replace: (destination) => run((current) => current.replace(destination)),
     openAs: (username) => run((current) => current.openAs(username)),
     backToAddress: () => onView(({ host, ...last }) => ({ ...destinationOf(last), host })),
     answerHostKey: (answer) => run((current) => current.answerHostKey(answer)),

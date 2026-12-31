@@ -29,6 +29,11 @@
     overflow-wrap: anywhere;
 }
 
+.earlier {
+    padding: var(--space-2xs) var(--space-xs);
+    border: var(--border-width) dashed var(--color-text-muted);
+}
+
 /* In a narrow window the state breaks into two lines before the bar does. */
 @container tab (inline-size < 48rem) {
     .state {

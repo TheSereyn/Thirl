@@ -122,9 +122,17 @@ export function describeProgress(view: SessionView): string {
   return isNotEncrypted(view) ? `${progress}, not encrypted` : progress
 }
 
+/** For a session that goes on after its host was changed. */
+const EARLIER = 'earlier details'
+
+/** The state of a session in the list, and whether it uses details from before its host was changed. */
+export function describeRow(view: SessionView, isEarlier: boolean): string {
+  return isEarlier ? `${describeProgress(view)}, ${EARLIER}` : describeProgress(view)
+}
+
 /** The name and state of a tab in a few words. */
-export function describeTab(view: SessionView): string {
-  return `${nameOf(view)}, ${describeProgress(view)}`
+export function describeTab(view: SessionView, isEarlier = false): string {
+  return `${nameOf(view)}, ${describeRow(view, isEarlier)}`
 }
 
 /** What a kind of session is called. */

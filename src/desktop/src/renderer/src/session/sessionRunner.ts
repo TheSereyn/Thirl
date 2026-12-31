@@ -40,6 +40,8 @@ export class SessionRunner {
   /** Set from the first shell until the terminal is cleared. */
   #hasOutput = false
   #opening = false
+  /** Completes when the last call to open a session is over. */
+  #opened: Promise<void> = Promise.resolve()
   /** Set when the user cancels before the engine has said which session it opened. */
   #endOnceOpen = false
   #current?: Current
@@ -65,12 +67,25 @@ export class SessionRunner {
     await this.#open(this.#destination, false)
   }
 
-  async #open(wanted: LinkedDestination, clear: boolean): Promise<void> {
-    if (this.#opening || (this.#current && !this.#current.ended)) return
+  /** Ends the session that is there, if any, and then opens one below what it printed. */
+  async replace(destination: LinkedDestination): Promise<void> {
+    // Before that, nobody knows which session to end.
+    if (this.#opening) await this.#opened
+    await this.#open(destination, false, true)
+  }
+
+  async #open(wanted: LinkedDestination, clear: boolean, replace = false): Promise<void> {
+    const isBusy = this.#current && !this.#current.ended
+    if (this.#opening || (isBusy && !replace)) return
+    this.#opening = true
+    this.#opened = this.#start(wanted, clear)
+    await this.#opened
+  }
+
+  async #start(wanted: LinkedDestination, clear: boolean): Promise<void> {
     const destination = { ...wanted, address: wanted.address.trim() }
     // The last session can still be drawing its output.
-    if (this.#current) this.#release(this.#current)
-    this.#opening = true
+    const closing = this.#current && this.#release(this.#current)
     this.#endOnceOpen = false
     this.#destination = destination
     if (clear) {
@@ -78,6 +93,8 @@ export class SessionRunner {
       this.#hasOutput = false
     }
     this.#show({ state: 'connecting' })
+    // It can hold the serial port that the next one needs. When it cannot be closed, opening says why.
+    await closing?.catch(() => undefined)
 
     const result = await sessionChanges.open(
       destinationOf(destination),
@@ -147,9 +164,10 @@ export class SessionRunner {
   /** Changes the wait after each pasted line, for this session and when it is opened again. */
   async setPasteWait(pasteWaitMilliseconds: number): Promise<void> {
     const { line } = this.#destination
-    if (!line || !this.#current) return
+    if (!line) return
     this.#destination = { ...this.#destination, line: { ...line, pasteWaitMilliseconds } }
-    await window.api.sessions.setPasteWait(this.#current.id, pasteWaitMilliseconds)
+    if (this.#current)
+      await window.api.sessions.setPasteWait(this.#current.id, pasteWaitMilliseconds)
   }
 
   // Both are refused only when the session has just moved on, and then the engine reports that.
@@ -172,7 +190,7 @@ export class SessionRunner {
 
   async dispose(): Promise<void> {
     this.#endOnceOpen = this.#opening
-    if (this.#current) this.#release(this.#current)
+    if (this.#current) await this.#release(this.#current)
   }
 
   #onStatus(session: Current, status: SessionStatus): void {
@@ -181,7 +199,7 @@ export class SessionRunner {
     if (status.state === 'ended') {
       session.ended = true
       // With a shell, the session is released once all its output is on screen.
-      if (session.printing === 0) this.#release(session)
+      if (session.printing === 0) void this.#release(session)
     }
     this.#show(status, hadShell)
   }
@@ -243,16 +261,18 @@ export class SessionRunner {
     if (this.#current === session) this.#screen.release()
     session.printing--
     // The output can end before the engine says why the session did.
-    if (session.ended && session.printing === 0) this.#release(session)
+    if (session.ended && session.printing === 0) void this.#release(session)
   }
 
-  /** Lets the engine forget a session that has ended. */
-  #release(session: Current): void {
+  /** Lets the engine forget a session, which ends when it has not. */
+  async #release(session: Current): Promise<void> {
     if (this.#current !== session) return
     this.#current = undefined
     sessionChanges.forget(session.id)
     session.stopTyping?.()
-    void window.api.sessions.close(session.id)
+    // What still runs there cannot give the screen back.
+    if (!session.ended && session.hadShell) this.#screen.release()
+    await window.api.sessions.close(session.id)
   }
 
   #show(status: SessionStatus, hadShell = false): void {

@@ -32,13 +32,14 @@ test('saves a host, opens it with a click, still has it after a restart, and cha
     const again = await readablePage(second)
     await listed(again, 'Access switch').click()
     await expect(again.locator('.xterm-rows')).toContainText('Switch>')
-    // Changing the host leaves its session alone, and is still there for the next one.
+    // Another name shows at once, without a question.
     await again.getByRole('button', { name: 'Actions for Access switch' }).click()
     await again.getByRole('menuitem', { name: 'Edit' }).click()
     await again.getByLabel('Name').fill('Rack switch')
     await again.getByRole('button', { name: 'Save' }).click()
     await expect(listed(again, 'Rack switch')).toBeVisible()
-    await expect(again.getByRole('tab', { name: 'Access switch, connected' })).toBeVisible()
+    await expect(again.getByRole('tab', { name: 'Rack switch, connected' })).toBeVisible()
+    await expect(again.getByRole('dialog')).toHaveCount(0)
     // A second click goes to the open session, and the menu opens one more.
     await listed(again, 'Rack switch').click()
     await expect(again.getByRole('tab')).toHaveCount(1)

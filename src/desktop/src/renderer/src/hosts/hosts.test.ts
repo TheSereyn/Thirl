@@ -449,11 +449,15 @@ test('a running session goes on as it is when its host is changed or deleted', a
   await page.getByLabel('Address').fill('gamma.example.com')
   await page.getByLabel('Name').fill('gamma')
   await page.getByRole('button', { name: 'Save' }).click()
+  await page.getByRole('button', { name: 'Keep current session' }).click()
   await pick(page, 'beta', 'Delete')
   await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
 
   await expect.poll(() => listed(page)).toEqual(['gamma | Telnet · gamma.example.com | , open'])
-  expect(await tabs(page)).toEqual(open)
+  expect(await tabs(page)).toEqual([
+    'gamma, connected, not encrypted, earlier details',
+    'beta, connected, not encrypted'
+  ])
   expect(await calls(page, 'close')).toEqual([])
   await page.getByRole('tab', { name: 'beta' }).click()
   await expectFocus(page, TERMINAL)

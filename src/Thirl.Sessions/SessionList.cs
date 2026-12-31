@@ -13,7 +13,8 @@ public sealed record Transports(ISshTransport Ssh, ITelnetTransport Telnet, ISer
 /// <param name="onPaste">Gets how far a paste into a serial port is, if it takes a while, and null at its end.</param>
 /// <param name="time">The clock for the waits before a session connects again, and in a paste.</param>
 /// <param name="passwords">Whether and how sessions keep their password for that.</param>
-public sealed class SessionList(Transports transports, TrustedHosts trustedHosts, Action<Session, SessionStatus> onChange, Action<Session, PasteProgress?> onPaste, TimeProvider time, PasswordKeeping passwords) : IAsyncDisposable
+/// <param name="savedPasswords">The passwords that the user saved.</param>
+public sealed class SessionList(Transports transports, TrustedHosts trustedHosts, Action<Session, SessionStatus> onChange, Action<Session, PasteProgress?> onPaste, TimeProvider time, PasswordKeeping passwords, ISavedPasswords savedPasswords) : IAsyncDisposable
 {
     private readonly Retries _retries = new(time);
 
@@ -33,9 +34,14 @@ public sealed class SessionList(Transports transports, TrustedHosts trustedHosts
     }
 
     /// <summary>Starts to connect over SSH, and returns at once. Changes tell how it goes.</summary>
-    public Session Open(HostAddress address, TerminalSize size)
+    /// <param name="address">The host and the user.</param>
+    /// <param name="size">The size of the terminal.</param>
+    /// <param name="savedPasswordId">The saved password to sign in with, or null to ask the user.</param>
+    public Session Open(HostAddress address, TerminalSize size, string? savedPasswordId = null)
     {
-        return Open(session => new SshLink(session, transports.Ssh, trustedHosts, passwords, address), size);
+        ArgumentNullException.ThrowIfNull(address);
+        var saved = new SessionSavedPassword(savedPasswords, savedPasswordId, address.Place);
+        return Open(session => new SshLink(session, transports.Ssh, trustedHosts, passwords, saved, address), size);
     }
 
     /// <summary>Starts to connect over Telnet, likewise.</summary>

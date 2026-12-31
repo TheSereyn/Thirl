@@ -18,11 +18,17 @@ public abstract record SessionStatus
     /// <summary>A trusted host offered another key. The user keeps it blocked, or replaces the key.</summary>
     public sealed record HostKeyChanged(HostKey Key, IReadOnlyList<HostKey> Trusted) : SessionStatus;
 
+    /// <summary>The saved password of the host is needed, and the user has to unlock it or to type the password.</summary>
+    public sealed record AwaitingUnlock : SessionStatus;
+
     /// <param name="Again">The host refused the last password.</param>
-    public sealed record AwaitingPassword(bool Again) : SessionStatus;
+    /// <param name="Saved">Why the saved password did not sign the session in, if there is one.</param>
+    public sealed record AwaitingPassword(bool Again, SavedPasswordProblem? Saved = null) : SessionStatus;
 
     /// <summary>The host asks questions of its own.</summary>
-    public sealed record AwaitingAnswers(HostQuestions Asked) : SessionStatus;
+    /// <param name="Asked">The questions.</param>
+    /// <param name="Saved">Why the saved password did not answer them, if they ask for it.</param>
+    public sealed record AwaitingAnswers(HostQuestions Asked, SavedPasswordProblem? Saved = null) : SessionStatus;
 
     /// <param name="Protection">What protects it on its way to the host.</param>
     /// <param name="CanBreak">Whether it can send a break.</param>

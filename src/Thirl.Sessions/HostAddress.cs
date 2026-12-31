@@ -54,6 +54,8 @@ public sealed record HostAddress
 
     public int Port { get; }
 
+    public HostPlace Place => new(Host, Port);
+
     /// <summary>
     /// Reads an address such as <c>deploy@web-01</c>, <c>deploy@web-01:2222</c>, <c>deploy@::1</c> or
     /// <c>deploy@[::1]:2222</c>.

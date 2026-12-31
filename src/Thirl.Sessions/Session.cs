@@ -80,6 +80,13 @@ public sealed class Session : IAsyncDisposable
         Ssh.AnswerPassword(password);
     }
 
+    /// <summary>The user types the password of the host, instead of unlocking the saved one.</summary>
+    /// <exception cref="WrongStateException">The session does not wait for that.</exception>
+    public void SkipSavedPassword()
+    {
+        Ssh.SkipSavedPassword();
+    }
+
     /// <summary>The user's answers to the host's questions, in their order.</summary>
     /// <exception cref="WrongStateException">The host asked nothing, or asked another number of questions.</exception>
     public void AnswerQuestions(IReadOnlyList<string> answers)

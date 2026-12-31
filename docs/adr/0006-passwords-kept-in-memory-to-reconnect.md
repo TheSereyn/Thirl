@@ -10,7 +10,7 @@ When a session drops, it signs in again with the password that worked, so that a
 - **Answers to a host's own questions are not kept,** because they are often one-time codes. A host that asks for the password that way asks again after a drop.
 - **Reading the engine from outside:** on Linux the engine marks itself as not dumpable, which stops core dumps and other programs of the user. Windows has no such mark. On both, a packaged Thirl starts it with .NET's diagnostics and crash dumps switched off, through environment variables, because .NET has no other switch for them.
 - **Only typed passwords:** a session that signed in with a saved password takes it from the vault again after a drop, and keeps no copy here ([ADR 0007](0007-saved-passwords-are-tied-to-hosts.md)).
-- **While Thirl is locked,** they stay in memory, encrypted, but nothing uses them until the user unlocks. Forgetting them would make every such session ask again after the computer slept. Continuing without the vault forgets them ([ADR 0008](0008-the-engine-enforces-the-lock.md)).
+- **While Thirl is locked** (a plan that is on hold, so nothing locks yet), they stay in memory, encrypted, but nothing uses them until the user unlocks. Forgetting them would make every such session ask again after the computer slept. Continuing without the vault forgets them ([ADR 0008](0008-the-engine-enforces-the-lock.md)).
 
 ## Limits
 

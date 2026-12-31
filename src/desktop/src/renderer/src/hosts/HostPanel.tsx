@@ -30,6 +30,8 @@ interface HostPanelProps {
   onClosed: (closed: ReadonlySet<string>) => void
   /** The tabs that have or had one. */
   sessions: TabState[]
+  /** The ids of those that use details from before their host was changed. */
+  earlier: ReadonlySet<string>
   /** The id of the tab that shows. */
   current: string
   /** Whether the engine is ready to connect. */
@@ -42,7 +44,7 @@ interface HostPanelProps {
 
 /** What is open and the saved hosts, at the left of the sessions. */
 export function HostPanel(props: HostPanelProps): React.JSX.Element {
-  const { state, tree, closed, onClosed, sessions, current, ready } = props
+  const { state, tree, closed, onClosed, sessions, earlier, current, ready } = props
   const { takesFocus, dispatch, onTask } = props
   const { list, problem, removal } = state
   const isEmpty = tree.folders.length + tree.hosts.length === 0
@@ -208,6 +210,7 @@ export function HostPanel(props: HostPanelProps): React.JSX.Element {
                   key={session.id}
                   id={session.id}
                   view={session.view}
+                  isEarlier={earlier.has(session.id)}
                   isCurrent={session.id === current}
                   isStop={session.id === stop}
                   onReach={onReach}

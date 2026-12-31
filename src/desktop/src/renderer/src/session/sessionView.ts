@@ -1,3 +1,4 @@
+import type { SavedHost } from '../../../shared/hosts'
 import { errorCodes } from '../../../shared/result'
 import type { Destination, PasteProgress, SessionStatus } from '../../../shared/session'
 
@@ -32,8 +33,15 @@ export function openFailureOf(code: number): OpenFailure {
 
 /** Where to connect to, with the saved host that it came from. */
 export interface LinkedDestination extends Destination {
-  /** With the name that it had when the user opened it, or saved the session. */
-  host?: { id: string; name: string }
+  host?: HostLink
+}
+
+/** The saved host that a session belongs to. */
+export interface HostLink {
+  id: string
+  name: string
+  /** How to reach it, as it was saved when the session started. The user can have added a username to that. */
+  details: Destination
 }
 
 /** What the interface shows about the session with the last destination that the user connected to. */
@@ -55,6 +63,30 @@ export interface SessionView extends LinkedDestination {
 /** Only where to connect, of a view or a saved host, which know more. */
 export function destinationOf({ kind, address, line }: Destination): Destination {
   return { kind, address, line }
+}
+
+export function linkedTo({ id, name, ...host }: SavedHost): LinkedDestination {
+  const details = destinationOf(host)
+  return { ...details, host: { id, name, details } }
+}
+
+/** The host was changed since the session started, in a way that only a new session can use. */
+export function usesEarlierDetails(view: SessionView, saved: Destination | undefined): boolean {
+  if (!saved || !view.host) return false
+  return !isSameSession(view.host.details, saved) && !isSameSession(view, saved)
+}
+
+/** Whether a session with the one would be the same with the other. The wait in a paste can change in a session. */
+export function isSameSession(one: Destination, other: Destination): boolean {
+  const fixed = ({ kind, address, line }: Destination): string =>
+    JSON.stringify([
+      kind,
+      address.trim(),
+      Object.entries(line ?? {})
+        .filter(([name]) => name !== 'pasteWaitMilliseconds')
+        .toSorted(([name], [other]) => name.localeCompare(other))
+    ])
+  return fixed(one) === fixed(other)
 }
 
 /** A session that has not ended, or that waits for a username before it can start. */

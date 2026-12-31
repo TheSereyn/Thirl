@@ -57,3 +57,47 @@ test('gets a working shell again after the connection is cut, and asks only when
   await expect(page.locator('.xterm-helper-textarea:focus')).toBeAttached()
   await run('echo $((8 * 9))', '72')
 })
+
+test('keeps a session after its host is changed, and asks for the password again when it restarts', async () => {
+  const [user] = server.address.split('@')
+  const other = await startRelay(Number(server.address.split(':')[1]))
+  const change = async (address: string): Promise<void> => {
+    await page.getByRole('button', { name: 'Actions for Core' }).click()
+    await page.getByRole('menuitem', { name: 'Edit' }).click()
+    await page.getByRole('dialog').getByLabel('Address').fill(address)
+    await page.keyboard.press('Enter')
+  }
+  try {
+    await expect(page.locator('.xterm-rows:visible')).toContainText('ready>')
+    await run('echo $((6 * 7))', '42')
+    await page.getByRole('button', { name: 'Save host' }).click()
+    await page.getByRole('dialog').getByLabel('Name').fill('Core')
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('tab', { name: 'Core, connected' })).toBeVisible()
+
+    await change(`${user}@127.0.0.1:${other.port}`)
+    await expect(page.getByRole('button', { name: 'Keep current session' })).toBeFocused()
+    await page.keyboard.press('Enter')
+    const kept = page.getByRole('tab', { name: 'Core, connected, earlier details' })
+    await expect(kept).toBeVisible()
+    relay.cut()
+    // To the earlier address, where the password belongs, so nothing asks.
+    await expect(page.getByText('Trying again', { exact: false }).first()).toBeVisible()
+    await expect(kept).toBeVisible()
+    await page.locator('.xterm-screen:visible').click()
+    await run('echo $((7 * 8))', '56')
+
+    await change(`${user}@localhost:${other.port}`)
+    await page.getByRole('button', { name: 'Restart session' }).click()
+    await expect(page.getByRole('dialog')).toContainText('SHA256:')
+    await page.getByRole('dialog').getByRole('button', { name: 'Trust and connect' }).click()
+    await answerPassword(page, server.password)
+    await expect(page.getByRole('tab', { name: 'Core, connected', exact: true })).toBeVisible()
+    await expect(page.getByRole('tab')).toHaveCount(1)
+    await run('echo $((8 * 9))', '72')
+    // Below what the last session printed.
+    await expect(page.locator('.xterm-rows:visible')).toContainText('56')
+  } finally {
+    await other.stop()
+  }
+})

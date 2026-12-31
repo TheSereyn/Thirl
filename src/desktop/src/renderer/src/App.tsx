@@ -1,10 +1,14 @@
 import { useCallback, useMemo, useReducer, useRef, useState } from 'react'
+import type { SavedHost } from '../../shared/hosts'
 import styles from './App.module.css'
 import { useEngineStatus } from './engine/useEngineStatus'
 import { HostDialogs, type HostTask } from './hosts/HostDialogs'
 import { HostPanel } from './hosts/HostPanel'
 import { pathTo, treeOf } from './hosts/tree'
 import { useHosts } from './hosts/useHosts'
+import { titleOf } from './hosts/words'
+import { RestartDialog } from './hosts/RestartDialog'
+import { isOpen, usesEarlierDetails } from './session/sessionView'
 import { SettingsDialog } from './settings/SettingsDialog'
 import { SettingsNotice } from './settings/SettingsNotice'
 import { useSettings } from './settings/useSettings'
@@ -14,7 +18,13 @@ import { Announcements } from './workspace/Announcements'
 import { Attention } from './workspace/Attention'
 import { TabStrip } from './workspace/TabStrip'
 import { useShortcuts } from './workspace/useShortcuts'
-import { changeWorkspace, emptyWorkspace, sessionsOf } from './workspace/workspace'
+import {
+  changeWorkspace,
+  earlierSessionsOf,
+  emptyWorkspace,
+  sessionsOf,
+  type TabState
+} from './workspace/workspace'
 
 export function App(): React.JSX.Element {
   const engine = useEngineStatus()
@@ -24,7 +34,7 @@ export function App(): React.JSX.Element {
   const tree = useMemo(() => treeOf(list ?? { hosts: [], folders: [] }), [list])
   /** The folders that the user closed. They all start open. */
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set())
-  const saved = useMemo(() => new Set(list?.hosts.map(({ id }) => id)), [list])
+  const saved = useMemo(() => new Map(list?.hosts.map((host) => [host.id, host])), [list])
   const reveal = (folder: string): void => {
     const path = new Set(pathTo(tree, folder))
     setClosed((last) => last.difference(path))
@@ -32,8 +42,17 @@ export function App(): React.JSX.Element {
   const forScreenReader = settings.screenReaderMode
   const [workspace, dispatch] = useReducer(changeWorkspace, emptyWorkspace)
   const { tabs, current, turn } = workspace
+  const savedOf = ({ view }: TabState): SavedHost | undefined =>
+    view.host && saved.get(view.host.id)
+  const earlier = new Set(
+    tabs
+      .filter((tab) => isOpen(tab.view) && usesEarlierDetails(tab.view, savedOf(tab)))
+      .map(({ id }) => id)
+  )
   const strip = useRef<HTMLElement>(null)
   const [dialog, setDialog] = useState<'settings' | HostTask>()
+  /** A host that the user changed, and how many of its sessions need a restart to use that. */
+  const [edited, setEdited] = useState<{ host: SavedHost; sessions: number }>()
   const isSetting = dialog === 'settings'
   /** It shows from the start, and takes the focus only when the user asks for it. */
   const [hostPanel, setHostPanel] = useState<'shown' | 'askedFor' | 'hidden'>('shown')
@@ -75,7 +94,7 @@ export function App(): React.JSX.Element {
         >
           Hosts
         </button>
-        <TabStrip tabs={tabs} current={current} dispatch={dispatch} />
+        <TabStrip tabs={tabs} earlier={earlier} current={current} dispatch={dispatch} />
         <button
           className={styles.newTab}
           title="Ctrl+Shift+T"
@@ -118,6 +137,7 @@ export function App(): React.JSX.Element {
             takesFocus={hostPanel === 'askedFor'}
             onTask={setDialog}
             sessions={sessionsOf(workspace)}
+            earlier={earlier}
             current={current}
             dispatch={dispatch}
           />
@@ -131,7 +151,8 @@ export function App(): React.JSX.Element {
                 turn={tab.id === current ? turn : 0}
                 engine={engine}
                 forScreenReader={forScreenReader}
-                canSave={!!list && !(tab.view.host && saved.has(tab.view.host.id))}
+                saved={savedOf(tab)}
+                canSave={!!list && !savedOf(tab)}
                 onTask={setDialog}
                 dispatch={dispatch}
                 onLeave={leaveTerminal}
@@ -159,6 +180,10 @@ export function App(): React.JSX.Element {
           state={hosts}
           tree={tree}
           onReveal={reveal}
+          onEdited={(host) => {
+            const sessions = earlierSessionsOf(workspace, host).length
+            if (sessions > 0) setEdited({ host, sessions })
+          }}
           ready={engine.state === 'running'}
           say={(text) => dispatch({ type: 'say', text })}
           onClose={() => {
@@ -170,7 +195,17 @@ export function App(): React.JSX.Element {
           {announcements}
         </HostDialogs>
       )}
-      {!dialog && announcements}
+      {!dialog && edited && (
+        <RestartDialog
+          name={titleOf(edited.host)}
+          sessions={edited.sessions}
+          onRestart={() => dispatch({ type: 'restart', host: edited.host })}
+          onClose={() => setEdited(undefined)}
+        >
+          {announcements}
+        </RestartDialog>
+      )}
+      {!dialog && !edited && announcements}
     </div>
   )
 }

@@ -7,6 +7,8 @@ import { nameId, type TabState, type WorkspaceAction } from './workspace'
 
 interface TabStripProps {
   tabs: TabState[]
+  /** The ids of those that use details from before their host was changed. */
+  earlier: ReadonlySet<string>
   current: string
   dispatch: (action: WorkspaceAction) => void
 }
@@ -15,7 +17,7 @@ interface TabStripProps {
  * The tabs. With the arrows the user moves along them, and Enter goes to one. So passing a tab does not
  * throw the focus into its terminal.
  */
-export function TabStrip({ tabs, current, dispatch }: TabStripProps): React.JSX.Element {
+export function TabStrip({ tabs, earlier, current, dispatch }: TabStripProps): React.JSX.Element {
   const strip = useRef<HTMLDivElement>(null)
 
   // Also when the strip gets less room, because the counts or a narrower window take it.
@@ -49,7 +51,7 @@ export function TabStrip({ tabs, current, dispatch }: TabStripProps): React.JSX.
     <div ref={strip} className={styles.strip} role="tablist" aria-label="Sessions">
       {tabs.map(({ id, view }) => {
         const name = nameOf(view)
-        const label = describeTab(view)
+        const label = describeTab(view, earlier.has(id))
         return (
           <div key={id} className={styles.tab} role="presentation" data-current={id === current}>
             <button

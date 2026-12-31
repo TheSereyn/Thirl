@@ -117,6 +117,26 @@ public sealed class EndedTests(OpenSshServer server)
     }
 
     [Test]
+    public async Task Open_InPlaceOfAClosedSession_NeverUsesItsPassword(CancellationToken cancellationToken)
+    {
+        await using var other = new Relay(server.Port);
+        await using var engine = new EngineClient();
+        var earlier = await engine.ConnectAsync(server, cancellationToken);
+        await engine.CallAsync("session/close", new { sessionId = earlier }, cancellationToken);
+
+        string[] addresses = [$"someone-else@127.0.0.1:{server.Port}", $"{server.User}@127.0.0.1:{other.Port}"];
+        foreach (var address in addresses)
+        {
+            var session = await engine.OpenAsync(address, cancellationToken);
+            await engine.WaitForAsync(session, "awaitingHostKey", cancellationToken);
+            await engine.CallAsync("session/answerHostKey", new { sessionId = session, answer = "once" }, cancellationToken);
+            await engine.WaitForAsync(session, "awaitingPassword", cancellationToken);
+        }
+
+        await Assert.That(server.Log).DoesNotContain("Failed password");
+    }
+
+    [Test]
     public async Task Session_ThatDropped_WhenTheSettingsCannotBeRead_AsksTheUser(CancellationToken cancellationToken)
     {
         var dataFolder = Directory.CreateTempSubdirectory("thirl-");

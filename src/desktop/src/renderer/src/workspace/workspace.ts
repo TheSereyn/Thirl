@@ -1,10 +1,11 @@
 import type { SavedHost } from '../../../shared/hosts'
 import {
-  destinationOf,
   isOpen,
   isReconnecting,
+  linkedTo,
   progressOf,
   showsTerminal,
+  usesEarlierDetails,
   type Progress,
   type SessionView,
   type LinkedDestination
@@ -34,7 +35,7 @@ export interface Workspace {
 export interface TabState {
   id: string
   view: SessionView
-  /** It is about to open a session with this by itself. */
+  /** It is about to open a session with this by itself, in place of the one that it has. */
   connectTo?: LinkedDestination
   /** Not 0 while the user searches its output. Goes up when they ask for that again. */
   searching: number
@@ -56,6 +57,10 @@ export type WorkspaceAction =
    * current tab when that has none that is open, or else in a new one.
    */
   | { type: 'connect'; host: SavedHost; another?: boolean }
+  /** Ends the open sessions that use earlier details of a host, and starts them again as it is now. */
+  | { type: 'restart'; host: SavedHost }
+  /** A tab opens the session that it was about to. */
+  | { type: 'connecting'; tab: string }
   | { type: 'select'; tab: string }
   /** Goes to the next tab, or to the one before. The first follows the last. */
   | { type: 'step'; by: 1 | -1 }
@@ -123,6 +128,10 @@ function change(last: Workspace, action: WorkspaceAction): Workspace {
     }
     case 'connect':
       return connect(last, action.host, action.another ?? false)
+    case 'restart':
+      return restart(last, action.host)
+    case 'connecting':
+      return changeTab(last, action.tab, { connectTo: undefined })
     case 'select':
       return goTo(last, action.tab)
     case 'step': {
@@ -166,6 +175,13 @@ export function sessionsOf({ tabs }: Workspace): TabState[] {
   return tabs.filter(({ view }) => view.status !== undefined || isOpen(view))
 }
 
+/** The open sessions of a saved host that use details from before it was changed. */
+export function earlierSessionsOf({ tabs }: Workspace, host: SavedHost): TabState[] {
+  return tabs.filter(
+    ({ view }) => view.host?.id === host.id && isOpen(view) && usesEarlierDetails(view, host)
+  )
+}
+
 /** How the first open session of each saved host is doing, for those that have one. */
 export function progressByHost(sessions: TabState[]): Map<string, Progress> {
   const progress = new Map<string, Progress>()
@@ -183,12 +199,20 @@ function connect(last: Workspace, host: SavedHost, another: boolean): Workspace 
     tabs.find(({ connectTo }) => connectTo?.host?.id === host.id) ??
     tabs.find(({ view }) => view.host?.id === host.id && isOpen(view))
   if (open && !another) return goTo(last, open.id)
-  const connectTo = { ...destinationOf(host), host: { id: host.id, name: host.name } }
   const tab = tabInUse(last)
   // Output that is still there is worth keeping.
   const isFree = !isOpen(tab.view) && !tab.view.hasOutput && !tab.connectTo
   const next = isFree ? goTo(last, tab.id) : change(last, { type: 'open' })
-  return changeTab(next, next.current, { connectTo })
+  return changeTab(next, next.current, { connectTo: linkedTo(host) })
+}
+
+function restart(last: Workspace, host: SavedHost): Workspace {
+  const tabs = earlierSessionsOf(last, host).map(({ id }) => id)
+  if (tabs.length === 0) return last
+  const connectTo = linkedTo(host)
+  const next = tabs.reduce((all, id) => changeTab(all, id, { connectTo }), last)
+  // To one that starts again, because it can need the user.
+  return goTo(next, tabs.includes(last.current) ? last.current : tabs[0])
 }
 
 function newTab(number: number): TabState {
@@ -266,17 +290,18 @@ function show(last: Workspace, id: string, change: (last: SessionView) => Sessio
   if (!tab) return last
   const before = tab.view
   const view = change(before)
+  // Such as when its host got another name.
+  const isSameState = view.status === before.status && view.openFailure === before.openFailure
   const next = changeTab(last, id, {
     view,
     // That goes at once when it is the tab in use.
-    hasUnseenEnd: endedUnexpectedly(view),
-    connectTo: undefined,
+    hasUnseenEnd: isSameState ? tab.hasUnseenEnd : endedUnexpectedly(view),
     // The next session has nothing to search yet.
     searching: showsTerminal(view) ? tab.searching : 0,
     // There is nothing to ask any more once the session has ended by itself.
     asksToClose: tab.asksToClose && isConnected(view)
   })
-  if (view.status === before.status && !view.openFailure) return next
+  if (isSameState) return next
   if (id === last.current) {
     const text = describeCurrent(before, view)
     return text ? say(next, text) : next

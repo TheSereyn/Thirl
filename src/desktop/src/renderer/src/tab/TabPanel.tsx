@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useEffectEvent, useRef } from 'react'
 import type { EngineStatus } from '../../../shared/engineStatus'
+import type { SavedHost } from '../../../shared/hosts'
 import type { Destination } from '../../../shared/session'
 import type { HostTask } from '../hosts/HostDialogs'
 import { ChangedKeyPrompt } from '../session/ChangedKeyPrompt'
@@ -18,7 +19,10 @@ import {
   destinationOf,
   isNotEncrypted,
   isReconnecting,
+  linkedTo,
+  type LinkedDestination,
   showsTerminal,
+  usesEarlierDetails,
   type SessionView
 } from '../session/sessionView'
 import { UsernamePrompt } from '../session/UsernamePrompt'
@@ -31,6 +35,7 @@ import { ClosePrompt } from './ClosePrompt'
 import { SearchButton } from './SearchButton'
 import styles from './TabPanel.module.css'
 import { TabTurn, useTabFocus } from './tabFocus'
+import { useSavedChanges } from './useSavedChanges'
 
 interface TabPanelProps {
   tab: TabState
@@ -38,6 +43,8 @@ interface TabPanelProps {
   turn: number
   engine: EngineStatus
   forScreenReader: boolean
+  /** The host that the session belongs to, as it is saved now. */
+  saved: SavedHost | undefined
   /** The session is not that of a saved host, and can become that. */
   canSave: boolean
   onTask: (task: HostTask) => void
@@ -51,7 +58,8 @@ interface TabPanelProps {
  * one shows, so that it loses no output.
  */
 export const TabPanel = memo(function TabPanel(props: TabPanelProps): React.JSX.Element {
-  const { tab, turn, engine, forScreenReader, canSave, onTask, dispatch, onLeave } = props
+  const { tab, turn, engine, forScreenReader, saved, canSave } = props
+  const { onTask, dispatch, onLeave } = props
   const { id, view, connectTo, searching, asksToClose } = tab
   const { address, status, openFailure } = view
   const onView = useCallback(
@@ -62,19 +70,31 @@ export const TabPanel = memo(function TabPanel(props: TabPanelProps): React.JSX.
   const session = useSession(onView, say)
   const { attach, open, answerHostKey, answerPassword, end } = session
 
+  useSavedChanges(view, saved, session)
+
   // The address that is still the one of the saved host stays its session.
   const connectTyped = (typed: Destination): void => {
     const isSame = typed.kind === view.kind && typed.address.trim() === address
     open({ ...typed, host: isSame ? view.host : undefined })
   }
 
-  const connect = useEffectEvent(open)
+  const connect = useEffectEvent((destination: LinkedDestination) => {
+    dispatch({ type: 'connecting', tab: id })
+    session.replace(destination)
+  })
   useEffect(() => {
     if (!connectTo) return
     // Later, because React can take the terminal away and make it again at first.
     const timer = setTimeout(() => connect(connectTo))
     return () => clearTimeout(timer)
   }, [connectTo])
+
+  const isEarlier = usesEarlierDetails(view, saved)
+  /** The changed details of a saved host count from its next session on. */
+  const reconnect = (): void => {
+    if (saved && isEarlier) session.replace(linkedTo(saved))
+    else session.reconnect()
+  }
 
   const live = status && status.state !== 'ended'
   const connected = status?.state === 'connected'
@@ -121,6 +141,14 @@ export const TabPanel = memo(function TabPanel(props: TabPanelProps): React.JSX.
           {live ? (
             <>
               <span className={styles.state}>{describeState(view)}</span>
+              {isEarlier && (
+                <span
+                  className={styles.earlier}
+                  title="The host was changed after this session started. The changes apply to its next session."
+                >
+                  Uses earlier details
+                </span>
+              )}
               {(connected || isNotEncrypted(view)) && (
                 <ProtectionBadge
                   protection={connected ? status.protection : { kind: 'notEncrypted' }}
@@ -177,7 +205,8 @@ export const TabPanel = memo(function TabPanel(props: TabPanelProps): React.JSX.
             engine={engine}
             urgent={turn > 0}
             takesFocus={!searching}
-            onReconnect={session.reconnect}
+            changedTo={isEarlier ? saved?.address : undefined}
+            onReconnect={reconnect}
           />
         )}
         {connected && view.paste && view.line && (

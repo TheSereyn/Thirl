@@ -4,9 +4,9 @@ import type { Terminal } from '@xterm/xterm'
 let isFast: boolean | undefined
 
 /**
- * Draws a terminal with WebGL, which is much faster with a graphics card. Without one, or when the page
- * can have no more contexts, xterm.js goes on drawing with ordinary elements. Returns a function that goes back to those and
- * gives the context back.
+ * Draws a terminal with WebGL, which is much faster with a graphics card. Without one, or when the page can have no
+ * more contexts, xterm.js goes on drawing with ordinary elements. Returns a function that goes back to those and gives
+ * the context back.
  */
 export function drawWithWebgl(terminal: Terminal): () => void {
   isFast ??= hasFastWebgl()

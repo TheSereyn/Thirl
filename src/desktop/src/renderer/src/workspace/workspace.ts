@@ -41,7 +41,7 @@ export interface TabState {
   /** Its session ended unexpectedly, and the user has not been here since. */
   hasUnseenEnd: boolean
   /** The user is asked whether to close it, because its session is connected. */
-  isClosing: boolean
+  asksToClose: boolean
 }
 
 export interface Message {
@@ -133,9 +133,9 @@ function change(last: Workspace, action: WorkspaceAction): Workspace {
     case 'close':
       return close(last, action.tab ?? last.current)
     case 'confirm':
-      return tabOf(last, action.tab)?.isClosing ? drop(last, action.tab) : last
+      return tabOf(last, action.tab)?.asksToClose ? drop(last, action.tab) : last
     case 'keep':
-      return goTo(changeTab(last, action.tab, { isClosing: false }), action.tab)
+      return goTo(changeTab(last, action.tab, { asksToClose: false }), action.tab)
     case 'search': {
       const { id, view, searching } = tabInUse(last)
       return showsTerminal(view) ? changeTab(last, id, { searching: searching + 1 }) : last
@@ -197,7 +197,7 @@ function newTab(number: number): TabState {
     view: { kind: 'ssh', address: '' },
     searching: 0,
     hasUnseenEnd: false,
-    isClosing: false
+    asksToClose: false
   }
 }
 
@@ -248,7 +248,7 @@ function close(last: Workspace, id: string): Workspace {
   const tab = tabOf(last, id)
   if (!tab) return last
   if (!isConnected(tab.view)) return drop(last, id)
-  return goTo(changeTab(last, id, { isClosing: true }), id)
+  return goTo(changeTab(last, id, { asksToClose: true }), id)
 }
 
 function drop(last: Workspace, id: string): Workspace {
@@ -274,7 +274,7 @@ function show(last: Workspace, id: string, change: (last: SessionView) => Sessio
     // The next session has nothing to search yet.
     searching: showsTerminal(view) ? tab.searching : 0,
     // There is nothing to ask any more once the session has ended by itself.
-    isClosing: tab.isClosing && isConnected(view)
+    asksToClose: tab.asksToClose && isConnected(view)
   })
   if (view.status === before.status && !view.openFailure) return next
   if (id === last.current) {

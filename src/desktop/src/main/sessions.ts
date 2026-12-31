@@ -6,19 +6,17 @@ import {
   isBaudRate,
   isPasteWait,
   parities,
+  sessionKinds,
   type Destination,
   type HostKeyAnswer,
   type LineSettings,
   type OutputBatch,
   type SessionChange,
-  type SessionKind,
   type SessionStatus,
   type TerminalSize
 } from '../shared/session'
-import { callsTo, invalid, nothing, type Call } from './calls'
+import { callsTo, checkText, invalid, nothing, type Call } from './calls'
 import { parseOutput, parsePorts, parseSessionId } from './messages'
-
-const kinds: SessionKind[] = ['ssh', 'telnet', 'serial']
 
 const hostKeyAnswers: HostKeyAnswer[] = ['cancel', 'once', 'trust', 'replace']
 
@@ -147,20 +145,15 @@ export class Sessions {
   }
 }
 
-function checkText(value: unknown, maxLength: number): string {
-  if (typeof value !== 'string' || value.length > maxLength) throw invalid()
-  return value
-}
-
 function checkId(value: unknown): string {
   return checkText(value, 64)
 }
 
-function checkDestination(value: unknown): Destination {
+export function checkDestination(value: unknown): Destination {
   if (typeof value !== 'object' || value === null || !('kind' in value) || !('address' in value)) {
     throw invalid()
   }
-  const kind = kinds.find((known) => known === value.kind)
+  const kind = sessionKinds.find((known) => known === value.kind)
   if (!kind) throw invalid()
   const address = checkText(value.address, 1024)
   return kind === 'serial'

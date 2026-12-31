@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { freeMemoryOf } from '../shared/freeMemory'
 import type { EngineStatus } from '../shared/engineStatus'
+import type { HostDetails, SavedHost, StoredHosts } from '../shared/hosts'
 import type { Result } from '../shared/result'
 import type {
   ControlLine,
@@ -87,6 +88,12 @@ const api = {
   serial: {
     /** The names of the ports that this computer has now. */
     listPorts: (): Promise<Result<string[]>> => ipcRenderer.invoke('serial:listPorts')
+  },
+  hosts: {
+    read: (): Promise<Result<StoredHosts>> => ipcRenderer.invoke('hosts:read'),
+    /** Saves a host. Returns every host, with the new one. */
+    add: (details: HostDetails): Promise<Result<SavedHost[]>> =>
+      ipcRenderer.invoke('hosts:add', details)
   },
   settings: {
     read: (): Promise<Result<StoredSettings>> => ipcRenderer.invoke('settings:read'),

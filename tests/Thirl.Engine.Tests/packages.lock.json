@@ -282,10 +282,17 @@
         "dependencies": {
           "StreamJsonRpc": "[2.26.154, )",
           "Thirl.Contracts": "[1.0.0, )",
+          "Thirl.Hosts": "[1.0.0, )",
           "Thirl.Serial": "[1.0.0, )",
           "Thirl.Sessions": "[1.0.0, )",
           "Thirl.Ssh": "[1.0.0, )",
           "Thirl.Telnet": "[1.0.0, )"
+        }
+      },
+      "thirl.hosts": {
+        "type": "Project",
+        "dependencies": {
+          "Thirl.Sessions": "[1.0.0, )"
         }
       },
       "thirl.serial": {

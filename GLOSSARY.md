@@ -1,6 +1,6 @@
 # Thirl
 
-A terminal client that keeps many SSH, serial and Telnet sessions open in one window, organises saved connections, and types to several sessions at once.
+A terminal client that keeps many SSH, serial and Telnet sessions open in one window, organises saved hosts, and types to several sessions at once.
 
 ## Language
 
@@ -10,33 +10,33 @@ A terminal client that keeps many SSH, serial and Telnet sessions open in one wi
 A remote machine or device that Thirl connects to.
 _Avoid_: Server, target; also never the .NET process
 
-**Connection**:
-A saved entry in the library that says how to reach one host over SSH or Telnet, or one serial port. Its name is optional and need not be unique. Changing or deleting it does not affect how its running sessions work.
-_Avoid_: Profile, host, bookmark, saved session
+**Saved host**:
+An entry in the host list that says how to reach one host over SSH or Telnet, or one serial port. Its name is optional and need not be unique. Changing or deleting it does not affect how its running sessions work.
+_Avoid_: Connection (its name in older decisions), profile, bookmark, saved session, trusted host
 
-**Library**:
-All of the user's connections, with their folders, tags and broadcast groups.
-_Avoid_: Connection store, address book
+**Host list**:
+All of the user's saved hosts, with their folders, tags and broadcast groups. The interface calls it "Hosts".
+_Avoid_: Library (its name in older decisions), address book
 
 **Folder**:
-A place in the library that holds connections and other folders. A connection is in one folder, or at the top level.
+A place in the host list that holds saved hosts and other folders. A saved host is in one folder, or at the top level.
 _Avoid_: Group
 
 **Tag**:
-A word that the user puts on connections to find them across folders. A connection can have several, and a tag exists only while a connection uses it.
+A word that the user puts on saved hosts to find them across folders. A saved host can have several, and a tag exists only while a saved host uses it.
 _Avoid_: Label, category
 
 **Quick connect**:
-Opening a session from a typed address or a chosen serial port, without saving a connection. The session can be saved as a connection afterwards.
+Opening a session from a typed address or a chosen serial port, without saving a host. The session can be saved as a host afterwards.
 
 **Trusted host**:
 A host whose key the user chose to remember. Thirl blocks it when it offers another key.
-_Avoid_: Saved host, and known host except for OpenSSH's `known_hosts` format
+_Avoid_: Known host, except for OpenSSH's `known_hosts` format
 
 ### Working
 
 **Session**:
-One live link to a host or serial port. It can start from a connection or a quick connect, and one connection can have several sessions.
+One live link to a host or serial port. It can start from a saved host or a quick connect, and one saved host can have several sessions.
 _Avoid_: Connection, terminal, shell
 
 **Pane**:
@@ -44,7 +44,7 @@ The part of a tab that shows one session.
 _Avoid_: Split, window
 
 **Tab**:
-One or more panes shown together, or the editor of one connection.
+One or more panes shown together, or the editor of one saved host.
 
 ### Broadcast
 
@@ -57,17 +57,17 @@ A session that currently gets the broadcast input. A session that drops stops re
 _Avoid_: Target, member
 
 **Broadcast group**:
-A saved set of connections that can be ticked together for a broadcast.
+A saved set of hosts that can be ticked together for a broadcast.
 _Avoid_: Named group, saved group, folder
 
 ### Protecting
 
 **Vault**:
-The encrypted store of the user's saved secrets: passwords, private keys and key passphrases. It does not hold the library. Creating one is optional until the user saves a secret.
+The encrypted store of the user's saved secrets: passwords, private keys and key passphrases. It does not hold the host list. Creating one is optional until the user saves a secret.
 _Avoid_: Keychain, credential store
 
 **Saved password**:
-A named password in the vault that one or more connections use to sign in. It holds no username, and goes only to the hosts that the user allowed for it.
+A named password in the vault that one or more saved hosts use to sign in. It holds no username, and goes only to the hosts that the user allowed for it.
 _Avoid_: Credential, login, and stored password
 
 **Master password**:
@@ -86,7 +86,7 @@ The state in which the vault is closed and the lock screen hides every session. 
 Leaving a password screen without unlocking. From the lock screen it ends every session and closes their tabs, after the user confirms. Saved secrets stay unavailable until the vault is unlocked.
 
 **Backup**:
-One encrypted file that holds the library and the vault, protected by the master password, or by a password chosen for the file when there is no vault.
+One encrypted file that holds the host list and the vault, protected by the master password, or by a password chosen for the file when there is no vault.
 _Avoid_: Export, vault copy
 
 ### Starting
@@ -102,5 +102,5 @@ _Avoid_: Run, launch
 ### Inside the app
 
 **Engine**:
-The part of Thirl that holds every session, the library and the vault, separate from the interface.
+The part of Thirl that holds every session, the host list and the vault, separate from the interface.
 _Avoid_: Host, sidecar, backend

@@ -1,15 +1,22 @@
-import type {
-  ControlLines,
-  EndReason,
-  HostKey,
-  HostQuestion,
-  KeyExchange,
-  OutputBatch,
-  PasteChange,
-  PortGroup,
-  Protection,
-  SessionChange,
-  SessionStatus
+import type { SavedHost, StoredHosts } from '../shared/hosts'
+import {
+  flowControls,
+  isBaudRate,
+  isPasteWait,
+  parities,
+  sessionKinds,
+  type ControlLines,
+  type EndReason,
+  type HostKey,
+  type HostQuestion,
+  type KeyExchange,
+  type LineSettings,
+  type OutputBatch,
+  type PasteChange,
+  type PortGroup,
+  type Protection,
+  type SessionChange,
+  type SessionStatus
 } from '../shared/session'
 import {
   isFontName,
@@ -33,6 +40,42 @@ export function parseOutput(value: unknown): OutputBatch {
 
 export function parsePorts(value: unknown): string[] {
   return asArray(asRecord(value).ports).map(asString)
+}
+
+export function parseStoredHosts(value: unknown): StoredHosts {
+  return { hosts: parseHosts(value), isDamaged: asBoolean(asRecord(value).isDamaged) }
+}
+
+export function parseHosts(value: unknown): SavedHost[] {
+  return asArray(asRecord(value).hosts).map(parseHost)
+}
+
+function parseHost(value: unknown): SavedHost {
+  const { id, name, kind, address, notes, line } = asRecord(value)
+  return {
+    id: asString(id),
+    name: asString(name),
+    kind: asOneOf(sessionKinds, kind),
+    address: asString(address),
+    notes: asString(notes),
+    ...(isThere(line) && { line: parseLine(line) })
+  }
+}
+
+function parseLine(value: unknown): LineSettings {
+  const line = asRecord(value)
+  const { baudRate, pasteWaitMilliseconds } = line
+  if (!isBaudRate(baudRate) || !isPasteWait(pasteWaitMilliseconds)) throw unexpected()
+  return {
+    baudRate,
+    dataBits: asCount(line.dataBits),
+    parity: asOneOf(parities, line.parity),
+    stopBits: asCount(line.stopBits),
+    flowControl: asOneOf(flowControls, line.flowControl),
+    dtr: asBoolean(line.dtr),
+    rts: asBoolean(line.rts),
+    pasteWaitMilliseconds
+  }
 }
 
 export function parseChange(value: unknown): SessionChange {
@@ -213,6 +256,12 @@ function isThere(value: unknown): boolean {
 function asRecord(value: unknown): Record<string, unknown> {
   if (typeof value !== 'object' || value === null) throw unexpected()
   return { ...value }
+}
+
+function asOneOf<T>(known: readonly T[], value: unknown): T {
+  const found = known.find((one) => one === value)
+  if (found === undefined) throw unexpected()
+  return found
 }
 
 function asString(value: unknown): string {

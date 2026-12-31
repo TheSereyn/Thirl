@@ -29,6 +29,7 @@ h3 {
 
 input,
 select,
+textarea,
 button {
     padding: var(--space-2xs) var(--space-sm);
     border: var(--border-width) solid var(--color-control);

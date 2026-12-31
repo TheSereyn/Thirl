@@ -37,3 +37,8 @@ export function nothing(): void {
 export function invalid(): Error {
   return new Error('Invalid value from the page')
 }
+
+export function checkText(value: unknown, maxLength: number): string {
+  if (typeof value !== 'string' || value.length > maxLength) throw invalid()
+  return value
+}

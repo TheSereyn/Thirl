@@ -1,5 +1,6 @@
-import { memo, useCallback, useRef, type CSSProperties } from 'react'
+import { memo, useCallback, useEffect, useEffectEvent, useRef, type CSSProperties } from 'react'
 import type { EngineStatus } from '../../../shared/engineStatus'
+import type { Destination } from '../../../shared/session'
 import { ChangedKeyPrompt } from '../session/ChangedKeyPrompt'
 import { ControlLineButtons } from '../session/ControlLineButtons'
 import { EndedNotice } from '../session/EndedNotice'
@@ -36,6 +37,8 @@ interface PaneProps {
   /** The id of its tab. */
   tab: string
   view: SessionView
+  /** What to open a session with, without waiting for the user. */
+  connectTo?: Destination
   /** Where it is in its tab. */
   place: Place
   /** Its tab has other panes. */
@@ -62,7 +65,19 @@ interface PaneProps {
  * while another tab shows, so that it loses no output.
  */
 export const Pane = memo(function Pane(props: PaneProps): React.JSX.Element {
-  const { id, tab, view, place, isSplit, isShown, searching, ending, isTabClosing, turn } = props
+  const {
+    id,
+    tab,
+    view,
+    connectTo,
+    place,
+    isSplit,
+    isShown,
+    searching,
+    ending,
+    isTabClosing,
+    turn
+  } = props
   const { engine, forScreenReader, dispatch, onLeave } = props
   const closing = ending > 0
   const { address, status, openFailure } = view
@@ -78,6 +93,14 @@ export const Pane = memo(function Pane(props: PaneProps): React.JSX.Element {
     if (!turn) dispatch({ type: 'enter', pane: id })
   }
   const { attach, open, answerHostKey, answerPassword, end } = session
+
+  const connect = useEffectEvent(open)
+  useEffect(() => {
+    if (!connectTo) return
+    // Later, because React can take the terminal away and make it again at first.
+    const timer = setTimeout(() => connect(connectTo))
+    return () => clearTimeout(timer)
+  }, [connectTo])
 
   const live = status && status.state !== 'ended'
   const connected = status?.state === 'connected'

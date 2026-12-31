@@ -1,6 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme } from 'electron'
 import { join } from 'node:path'
 import { Engine } from './engine'
+import { HostCalls } from './hosts'
 import { parseChange, parsePasteChange } from './messages'
 import { Sessions } from './sessions'
 import { SettingsCalls } from './settings'
@@ -39,6 +40,7 @@ const engine = new Engine({
 })
 const sessions = new Sessions(() => engine.connection)
 const settings = new SettingsCalls(() => engine.connection)
+const hosts = new HostCalls(() => engine.connection)
 
 /** Set once Thirl is on its way out, so that nothing asks any more. */
 let quitting = false
@@ -78,6 +80,8 @@ function start(): void {
   handle('session:reconnectNow', (id) => sessions.reconnectNow(id))
   handle('session:stopRetrying', (id) => sessions.stopRetrying(id))
   handle('session:close', (id) => sessions.close(id))
+  handle('hosts:read', () => hosts.read())
+  handle('hosts:add', (details) => hosts.add(details))
   handle('settings:read', () => settings.read())
   handle('settings:change', (changes) => settings.change(changes))
 

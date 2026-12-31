@@ -336,6 +336,7 @@ test('Ctrl+F6 leaves the terminal, and Tab stays with the host', async () => {
     'New tab',
     'Screen reader mode',
     'Settings',
+    'Add host',
     'End session',
     'Search',
     'Split right',

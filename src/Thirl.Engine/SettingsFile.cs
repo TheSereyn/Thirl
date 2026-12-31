@@ -24,10 +24,6 @@ internal sealed class SettingsFile(string dataFolder) : IAsyncDisposable
     private static readonly JsonSerializerOptions _format = new() { WriteIndented = true };
 
     private readonly PrivateTextFile _file = new(dataFolder, "settings.json");
-    private readonly Lock _gate = new();
-
-    /// <summary>Completes once every change so far is saved or has failed.</summary>
-    private Task _changes = Task.CompletedTask;
 
     /// <summary>Never fails on the file, because Thirl must start without it.</summary>
     public async Task<ReadSettingsResponse> ReadAsync(CancellationToken cancellationToken)
@@ -63,20 +59,13 @@ internal sealed class SettingsFile(string dataFolder) : IAsyncDisposable
             throw new ArgumentException("The height of a line is not valid.", nameof(request));
         }
 
-        var change = WriteAsync(request, cancellationToken);
-        lock (_gate)
-        {
-            _changes = Task.WhenAll(_changes, change);
-        }
-
-        return change;
+        return WriteAsync(request, cancellationToken);
     }
 
-    /// <summary>Waits for the changes that are under way, so that closing Thirl right after one does not lose it.</summary>
+    /// <summary>Waits for the changes that are under way.</summary>
     public async ValueTask DisposeAsync()
     {
-        // Whoever asked for a change already knows that it failed.
-        await _changes.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        await _file.WaitForChangesAsync();
     }
 
     private Task WriteAsync(ChangeSettingsRequest request, CancellationToken cancellationToken)

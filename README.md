@@ -1,10 +1,10 @@
 # Thirl
 
-Thirl is an open-source, dark-themed terminal client for SSH, serial console and Telnet on Windows and Linux. Keep many sessions open in tabs and split panes, organise saved connections in a searchable library, type once to broadcast to many hosts, and store credentials in an encrypted vault.
+Thirl is an open-source, dark-themed terminal client for SSH, serial console and Telnet on Windows and Linux. Keep many sessions open in tabs and split panes, organise saved hosts in a searchable list, type once to broadcast to many hosts, and store credentials in an encrypted vault.
 
 It is for people who look after many servers, network devices and serial consoles, and want them all in one window.
 
-> **Status:** early development. The app connects to hosts over SSH, with a password or a code, over Telnet, and to serial ports. Sessions open in tabs and split panes, and connect again when they drop, except on a serial port. It remembers the hosts you trust. There is nothing to download yet.
+> **Status:** early development. The app connects to hosts over SSH, with a password or a code, over Telnet, and to serial ports. Sessions open in tabs and split panes, and connect again when they drop, except on a serial port. It remembers the hosts you trust, and keeps a list of hosts to open with one click. There is nothing to download yet.
 
 ## Getting started
 
@@ -89,7 +89,9 @@ The result is `src/desktop/dist/thirl-<version>-x86_64.AppImage`. It includes .N
 
 The keys of the hosts you trust are in `known_hosts`, in OpenSSH's format, in `~/.config/Thirl` on Linux and `%APPDATA%\Thirl` on Windows. Thirl understands plain entries only. If the file has wildcards, hashed names or markers such as `@revoked`, or is damaged, Thirl connects to nothing until it is corrected.
 
-Its settings, such as the colours, font and line spacing of the terminal, are in `settings.json` in the same folder. If that file is damaged, Thirl says so and starts with the defaults. The next setting you change starts a new file, and a copy of the damaged one stays beside it as `settings.json.damaged`.
+Its settings, such as the colours, font and line spacing of the terminal, are in `settings.json` in the same folder. If that file is damaged, Thirl says so and starts with the defaults. The next setting you change starts a new file, and a copy of the damaged one stays beside it as `settings.json.damaged` (then `.damaged-2`, and so on).
+
+The hosts you save are in `hosts.json` in the same folder, as plain text that only you can read. It has no place for passwords, so keep them out of the notes too. If any part of the file is damaged, Thirl says so and shows an empty list. The next change to the list then starts a new file, and a copy of the damaged one stays beside it, as for the settings.
 
 ## Architecture
 
@@ -104,6 +106,7 @@ src/
 │       └── renderer/       # React interface
 ├── Thirl.Engine/           # .NET process: message handling, composition root
 ├── Thirl.Sessions/         # Sessions: addresses, trusted hosts, status and output. No infrastructure
+├── Thirl.Hosts/            # The saved hosts and their rules
 ├── Thirl.Ssh/              # The SSH connection behind a session, with SSH.NET
 ├── Thirl.Serial/           # The serial port behind a session, with System.IO.Ports
 ├── Thirl.Telnet/           # The Telnet connection behind a session, with a client of our own

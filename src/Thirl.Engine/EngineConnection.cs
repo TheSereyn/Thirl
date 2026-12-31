@@ -32,6 +32,7 @@ internal sealed class EngineConnection : IAsyncDisposable
     private readonly Channel<(string Method, object Change)> _changes = Channel.CreateUnbounded<(string Method, object Change)>();
     private readonly SessionList _sessions;
     private readonly SettingsFile _settings;
+    private readonly HostListFile _hosts;
     private readonly JsonRpc _rpc;
     private readonly Task _sending;
 
@@ -39,6 +40,7 @@ internal sealed class EngineConnection : IAsyncDisposable
     {
         var trustedHosts = new TrustedHosts(new TrustedHostsFile(dataFolder));
         _settings = new SettingsFile(dataFolder);
+        _hosts = new HostListFile(dataFolder);
         var passwords = new PasswordKeeping(new KeyGuard(), IsKeepingWantedAsync);
         var transports = new Transports(new SshTransport(stepLimit, heartBeat), new TelnetTransport(stepLimit, heartBeat), new SerialTransport());
         _sessions = new SessionList(
@@ -48,7 +50,7 @@ internal sealed class EngineConnection : IAsyncDisposable
             (session, progress) => _changes.Writer.TryWrite(("session/pasteChanged", Messages.ToChange(session.Id, progress))),
             TimeProvider.System,
             passwords);
-        _rpc = Create(output, input, new EngineApi(_sessions, _settings));
+        _rpc = Create(output, input, new EngineApi(_sessions, _settings, _hosts));
         _rpc.StartListening();
         _sending = SendChangesAsync();
     }
@@ -72,6 +74,7 @@ internal sealed class EngineConnection : IAsyncDisposable
         _changes.Writer.TryComplete();
         await _sending;
         await _settings.DisposeAsync();
+        await _hosts.DisposeAsync();
         _rpc.Dispose();
     }
 

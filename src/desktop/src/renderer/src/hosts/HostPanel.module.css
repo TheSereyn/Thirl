@@ -1,0 +1,75 @@
+.panel {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    inline-size: var(--size-panel);
+    /* A small window needs its room for the terminal. */
+    max-inline-size: 28%;
+    border-inline-end: var(--border-width) solid var(--color-border);
+}
+
+.header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-block-size: var(--size-bar);
+    padding: var(--space-2xs) var(--space-sm);
+    border-block-end: var(--border-width) solid var(--color-border);
+}
+
+.title {
+    font-size: var(--font-size-body);
+}
+
+.hint,
+.problem {
+    padding: var(--space-sm);
+}
+
+.hint {
+    color: var(--color-text-muted);
+}
+
+.problem {
+    border-block-end: var(--border-width) solid var(--color-danger);
+    background-color: var(--color-surface-raised);
+}
+
+.list {
+    flex: 1;
+    min-block-size: 0;
+    overflow-y: auto;
+    padding: var(--space-2xs) 0;
+    list-style: none;
+}
+
+.host {
+    display: grid;
+    inline-size: 100%;
+    padding: var(--space-2xs) var(--space-sm);
+    border: none;
+    background: none;
+    text-align: start;
+}
+
+.host:hover {
+    background-color: var(--color-surface-raised);
+}
+
+/* Inside, because the list cuts off what is outside it. */
+.host:focus-visible {
+    outline-offset: calc(-1 * var(--focus-width));
+}
+
+.name,
+.details {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.details {
+    color: var(--color-text-muted);
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-body);
+}

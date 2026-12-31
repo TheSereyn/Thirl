@@ -1,6 +1,6 @@
 # Thirl
 
-Thirl is an open-source, dark-themed terminal client for SSH, serial console and Telnet on Windows and Linux. Keep many sessions open in tabs and split panes, organise saved connections in a searchable library, type once to broadcast to many hosts, and store credentials in an encrypted vault.
+Thirl is an open-source, dark-themed terminal client for SSH, serial console and Telnet on Windows and Linux. Keep many sessions open in tabs and split panes, organise saved hosts in a searchable list, type once to broadcast to many hosts, and store credentials in an encrypted vault.
 
 ## Project profile
 

@@ -11,7 +11,8 @@ beforeAll(async () => {
 afterEach(async () => {
   await Promise.all(pages.splice(0).map((page) => page.close()))
 })
-afterAll(() => browser.close())
+// The first browser that closes on a new Windows machine at GitHub can need more than the usual ten seconds.
+afterAll(() => browser.close(), 60_000)
 
 /**
  * Opens the interface in a real browser, with a fake preload API. A real browser gives the tests

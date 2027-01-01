@@ -317,29 +317,6 @@ public sealed class PasswordVault : ISavedPasswords, IDisposable
         return isCurrent;
     }
 
-    /// <summary>Lets a password go to one more host, because the user chose it for that.</summary>
-    /// <exception cref="VaultException">Nothing was saved.</exception>
-    public Task AllowHostAsync(string id, HostPlace host, CancellationToken cancellationToken)
-    {
-        return AllowHostAsync(id, host, isRight: false, cancellationToken);
-    }
-
-    /// <summary>Lets a password go to the new address of a saved host, but only when it could go to the old one.</summary>
-    /// <exception cref="VaultException">Nothing was saved.</exception>
-    public Task MoveHostAsync(string id, HostPlace from, HostPlace to, CancellationToken cancellationToken)
-    {
-        return ChangeAsync(
-            contents =>
-            {
-                if (contents.Find(id) is { } entry && entry.Hosts.Contains(from) && !entry.Hosts.Contains(to))
-                {
-                    // The old address stays, because another saved host can have it.
-                    contents.Replace(entry with { Hosts = [.. entry.Hosts, to] });
-                }
-            },
-            cancellationToken);
-    }
-
     /// <summary>Deletes a password, if it is there.</summary>
     /// <exception cref="VaultException">Nothing was deleted.</exception>
     public async Task DeleteAsync(string id, CancellationToken cancellationToken)
@@ -372,7 +349,7 @@ public sealed class PasswordVault : ISavedPasswords, IDisposable
             var wasRefused = WasRefused(entry);
             var version = new SavedPasswordVersion(id, entry.Name, number);
             return isOtherHost || wasRefused
-                ? new SavedPasswordAnswer(null, Question: new SavedPasswordQuestion(entry.Name, isOtherHost, wasRefused), Version: version)
+                ? new SavedPasswordAnswer(null, Question: new SavedPasswordQuestion(entry.Name, host, isOtherHost, wasRefused), Version: version)
                 : new SavedPasswordAnswer(entry.Password.Copy(), Version: version);
         }
         catch (VaultException error)

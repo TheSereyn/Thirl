@@ -142,12 +142,13 @@ public sealed class SavedPasswordTests : SessionScenario
     public async Task ForAnotherHost_IsSentOnceTheUserAgrees_AndTheNextTimeAtOnce(CancellationToken cancellationToken)
     {
         var (session, attempt) = await ConnectToSignInAsync(cancellationToken, savedPasswordId: Id, address: Other);
-        await Assert.That(session.UseSavedPassword).Throws<WrongStateException>();
+        await Assert.That(() => session.UseSavedPassword(isHostConfirmed: true)).Throws<WrongStateException>();
         var asked = attempt.AskPasswordAsync();
-        await Assert.That((await NextAsync<SessionStatus.AwaitingSavedPassword>(cancellationToken)).Question).IsEqualTo(new SavedPasswordQuestion(Id, IsOtherHost: true, WasRefused: false));
+        await Assert.That((await NextAsync<SessionStatus.AwaitingSavedPassword>(cancellationToken)).Question).IsEqualTo(new SavedPasswordQuestion(Id, Address(Other).Place, IsOtherHost: true, WasRefused: false));
+        await Assert.That(() => session.UseSavedPassword(isHostConfirmed: false)).Throws<WrongStateException>();
         await Assert.That(SavedPasswords.Taken).IsEqualTo(0);
 
-        session.UseSavedPassword();
+        session.UseSavedPassword(isHostConfirmed: true);
 
         await NextAsync<SessionStatus.Connecting>(cancellationToken);
         await Assert.That(await TextOfAsync(asked)).IsEqualTo(Password);
@@ -188,7 +189,7 @@ public sealed class SavedPasswordTests : SessionScenario
         var (second, secondAttempt) = await ConnectToSignInAsync(cancellationToken, savedPasswordId: Id, address: Other);
         _ = secondAttempt.AskPasswordAsync();
         await NextAsync<SessionStatus.AwaitingSavedPassword>(cancellationToken);
-        first.UseSavedPassword();
+        first.UseSavedPassword(isHostConfirmed: true);
         await NextAsync<SessionStatus.Connecting>(cancellationToken);
 
         second.SkipSavedPassword();
@@ -288,7 +289,7 @@ public sealed class SavedPasswordTests : SessionScenario
         _ = attempt.AskPasswordAsync();
         await NextAsync<SessionStatus.AwaitingSavedPassword>(cancellationToken);
 
-        session.UseSavedPassword();
+        session.UseSavedPassword(isHostConfirmed: true);
 
         await NextAsync<SessionStatus.Connecting>(cancellationToken);
         await Assert.That((await NextAsync<SessionStatus.AwaitingPassword>(cancellationToken)).Saved).IsEqualTo(SavedPasswordProblem.Unavailable);
@@ -302,7 +303,7 @@ public sealed class SavedPasswordTests : SessionScenario
         _ = attempt.AskPasswordAsync();
         await NextAsync<SessionStatus.AwaitingUnlock>(cancellationToken);
 
-        await Assert.That(session.UseSavedPassword).Throws<WrongStateException>();
+        await Assert.That(() => session.UseSavedPassword(isHostConfirmed: true)).Throws<WrongStateException>();
     }
 
     [Test]
@@ -317,9 +318,9 @@ public sealed class SavedPasswordTests : SessionScenario
         var (session, second) = await ConnectToSignInAsync(cancellationToken, savedPasswordId: Id, address: Other);
         var asked = second.AskPasswordAsync();
 
-        await Assert.That((await NextAsync<SessionStatus.AwaitingSavedPassword>(cancellationToken)).Question).IsEqualTo(new SavedPasswordQuestion(Id, IsOtherHost: false, WasRefused: true));
+        await Assert.That((await NextAsync<SessionStatus.AwaitingSavedPassword>(cancellationToken)).Question).IsEqualTo(new SavedPasswordQuestion(Id, Address(Other).Place, IsOtherHost: false, WasRefused: true));
         await Assert.That(SavedPasswords.Taken).IsEqualTo(1);
-        session.UseSavedPassword();
+        session.UseSavedPassword(isHostConfirmed: false);
         await NextAsync<SessionStatus.Connecting>(cancellationToken);
         await Assert.That(await TextOfAsync(asked)).IsEqualTo(Password);
         await Assert.That(SavedPasswords.IsRefused(Id)).IsFalse();

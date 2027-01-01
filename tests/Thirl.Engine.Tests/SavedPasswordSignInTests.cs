@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Thirl.Contracts;
+using Thirl.Sessions;
 
 namespace Thirl.Engine.Tests;
 
@@ -80,14 +81,16 @@ public sealed class SavedPasswordSignInTests(OpenSshServer server) : VaultScenar
         await Assert.That(asked.GetProperty("isOtherHost").GetBoolean()).IsTrue();
         await Assert.That(asked.GetProperty("wasRefused").GetBoolean()).IsFalse();
 
-        // The next edit of that host does not allow it either, because the address before it was not allowed.
+        // An edit of that host does not allow it either.
         await engine.CallAsync("hosts/change", new { id = IdOf(host), name = "", kind = "ssh", address = "admin@localhost:22", notes = "", passwordId = PasswordIdOf(host) }, cancellationToken);
         await engine.CallAsync("hosts/change", new { id = IdOf(host), name = "", kind = "ssh", address = server.Address, notes = "", passwordId = PasswordIdOf(host) }, cancellationToken);
         var second = await OpenAsync(engine, server.Address, PasswordIdOf(host), cancellationToken);
         await engine.WaitForAsync(second, "awaitingSavedPassword", cancellationToken);
 
-        // Only the user does, and once is enough.
-        await engine.CallAsync("session/useSavedPassword", new { sessionId = second }, cancellationToken);
+        // Only the user does, outside the page, and once is enough.
+        await Assert.That(asked.GetProperty("host").GetString()).IsEqualTo(HostPlace.Of(server.Address)!.ToString());
+        await Assert.That(await engine.RefusalAsync("session/useSavedPassword", new { sessionId = second, isHostConfirmed = false }, cancellationToken)).IsEqualTo(ErrorCodes.WrongState);
+        await engine.CallAsync("session/useSavedPassword", new { sessionId = second, isHostConfirmed = true }, cancellationToken);
         await engine.WaitForAsync(second, "connected", cancellationToken);
         await engine.WaitForAsync(await OpenAsync(engine, server.Address, PasswordIdOf(host), cancellationToken), "connected", cancellationToken);
     }
@@ -106,11 +109,11 @@ public sealed class SavedPasswordSignInTests(OpenSshServer server) : VaultScenar
         await using var second = await UnlockedAsync(cancellationToken);
         var sessionId = await OpenAsync(second, server.Address, passwordId, cancellationToken);
         var asked = (await second.WaitForAsync(sessionId, "awaitingSavedPassword", cancellationToken)).GetProperty("passwordQuestion");
-        await Assert.That(asked.GetProperty("isOtherHost").GetBoolean()).IsFalse();
+        await Assert.That(asked.GetProperty("isOtherHost").GetBoolean()).IsTrue();
         await Assert.That(asked.GetProperty("wasRefused").GetBoolean()).IsTrue();
         await Assert.That((await PasswordsAsync(second, cancellationToken))[0].GetProperty("wasRefused").GetBoolean()).IsTrue();
 
-        await second.CallAsync("session/useSavedPassword", new { sessionId }, cancellationToken);
+        await second.CallAsync("session/useSavedPassword", new { sessionId, isHostConfirmed = true }, cancellationToken);
         await second.WaitForAsync(sessionId, "connected", cancellationToken);
         await Assert.That((await PasswordsAsync(second, cancellationToken))[0].GetProperty("wasRefused").GetBoolean()).IsFalse();
     }
@@ -131,14 +134,19 @@ public sealed class SavedPasswordSignInTests(OpenSshServer server) : VaultScenar
     }
 
     [Test]
-    public async Task AChangedAddress_KeepsThePassword_WhenTheVaultIsOpen(CancellationToken cancellationToken)
+    [Arguments("hosts/add")]
+    [Arguments("hosts/change")]
+    public async Task APasswordChosenOrKeptForANewAddress_IsNotSentThere_BeforeTheUserConfirms(string method, CancellationToken cancellationToken)
     {
         var passwordId = await SaveAsync($"{server.User}@switch-1.example.com", server.Password, cancellationToken);
         await using var engine = await UnlockedAsync(cancellationToken);
         var host = (await engine.CallAsync("hosts/read", null, cancellationToken)).GetProperty("hosts")[0];
 
-        await engine.CallAsync("hosts/change", new { id = IdOf(host), name = "", kind = "ssh", address = server.Address, notes = "", passwordId }, cancellationToken);
+        var details = new { name = "", kind = "ssh", address = server.Address, notes = "", passwordId };
+        await engine.CallAsync(method, method == "hosts/add" ? details : new { id = IdOf(host), details.name, details.kind, details.address, details.notes, details.passwordId }, cancellationToken);
 
-        await engine.WaitForAsync(await OpenAsync(engine, server.Address, passwordId, cancellationToken), "connected", cancellationToken);
+        var sessionId = await OpenAsync(engine, server.Address, passwordId, cancellationToken);
+        await engine.WaitForAsync(sessionId, "awaitingSavedPassword", cancellationToken);
+        await Assert.That(engine.StatesOf(sessionId)).DoesNotContain("connected");
     }
 }

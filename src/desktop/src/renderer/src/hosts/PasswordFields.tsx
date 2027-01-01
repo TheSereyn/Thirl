@@ -86,7 +86,7 @@ function ExistingPasswordFields(props: PasswordFieldsProps): React.JSX.Element {
         value={isThere ? chosenId : ''}
         required
         aria-invalid={isWrong}
-        aria-describedby={isWrong ? `${id}-problem` : undefined}
+        aria-describedby={`${id}-first${isWrong ? ` ${id}-problem` : ''}`}
         onChange={(event) => onChosenId(event.target.value)}
       >
         <option value="" disabled>
@@ -98,6 +98,9 @@ function ExistingPasswordFields(props: PasswordFieldsProps): React.JSX.Element {
           </option>
         ))}
       </SelectField>
+      <p id={`${id}-first`} className={styles.hint}>
+        Thirl asks you before it sends the password to this host for the first time.
+      </p>
       {isWrong && (
         <p id={`${id}-problem`} className={styles.problem} role="alert">
           {problem.text}

@@ -12,7 +12,10 @@ interface SavedPasswordPromptProps {
   onSkip: () => void
 }
 
-/** Asks whether a saved password may go to a host that it was not chosen for, or after a host refused it. */
+/**
+ * Asks whether a saved password may go to a host for the first time, or after a host refused it. For a new host, the main process asks
+ * again in a window of the system.
+ */
 export function SavedPasswordPrompt(props: SavedPasswordPromptProps): React.JSX.Element {
   const { address, question, afterDrop, onUse, onSkip } = props
   const { name, isOtherHost, wasRefused } = question
@@ -23,7 +26,7 @@ export function SavedPasswordPrompt(props: SavedPasswordPromptProps): React.JSX.
       afterDrop={afterDrop}
       actions={
         <>
-          <PrimaryButton>Send it</PrimaryButton>
+          <PrimaryButton>{isOtherHost ? 'Send it…' : 'Send it'}</PrimaryButton>
           <button type="button" onClick={onSkip}>
             Type the host’s password instead
           </button>
@@ -34,8 +37,8 @@ export function SavedPasswordPrompt(props: SavedPasswordPromptProps): React.JSX.
     >
       {isOtherHost && (
         <p>
-          The saved password “{name}” was not chosen for {address}. If you send it, that host learns
-          the password. Thirl then uses it there from now on.
+          Thirl has not sent the saved password “{name}” to {address} before. If you send it, that
+          host learns the password. Thirl then uses it there from now on.
         </p>
       )}
       {wasRefused && (

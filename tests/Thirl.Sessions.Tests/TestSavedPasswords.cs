@@ -87,7 +87,7 @@ internal sealed class TestSavedPasswords : ISavedPasswords
         var isOther = !saved.Hosts.Contains(host);
         if (isOther || saved.IsRefused)
         {
-            return new SavedPasswordAnswer(null, Question: new SavedPasswordQuestion(id, isOther, saved.IsRefused), Version: version);
+            return new SavedPasswordAnswer(null, Question: new SavedPasswordQuestion(id, host, isOther, saved.IsRefused), Version: version);
         }
 
         Taken++;

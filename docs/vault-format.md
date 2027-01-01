@@ -60,7 +60,7 @@ JSON in UTF-8, followed by spaces up to a multiple of 4,096 bytes, so that the s
 
 An unknown, missing or repeated member, an id or a name that occurs twice, or a value that is not as above makes the file damaged. Before Thirl writes a file, it reads the new bytes in the same way, so it never saves a vault that it would refuse to open.
 
-A host gets on the list in three ways. The user saves or chooses the password for it, or agrees when Thirl asks whether to send it there, or changes the address of a saved host in Thirl while the vault is open. The last counts only if the address before the change was on the list and the saved host keeps the same password. Otherwise somebody who changed `hosts.json` could wait for the user's next edit.
+A host gets on the list in two ways. The user saves a new password for it, or agrees in a window of the system when Thirl asks whether to send the password there. Choosing a saved password for a host, or changing the address of a host, does not count. Otherwise somebody who changed `hosts.json`, or took over the interface, could send the password to another host.
 
 ## Reading it
 
@@ -100,6 +100,6 @@ Every change starts from the file as it is under the lock, and never from what T
 - **A deleted file,** or one that was damaged on purpose. Then the passwords are gone, but nobody has read them.
 - **A weak master password,** or one that is used elsewhere too.
 - **Malware that runs as the user,** or an administrator, while the vault is open.
-- **An interface that has been taken over.** The engine never gives it a password. But it can do what the user can do in Thirl, which includes using saved passwords and seeing what is typed.
+- **An interface that has been taken over.** The engine never gives it a password. But it can do what the user can do in Thirl, which includes using saved passwords at the hosts on their lists and seeing what is typed. To send one to another host, it needs the user's answer in a window of the system.
 - **A trusted host that is not itself.** `known_hosts` is a plain file too. Somebody who changes it and also controls the network can receive a password that is meant for a host on the list.
 - The size of the file tells roughly how many passwords it holds, and `hosts.json` tells which hosts use one.

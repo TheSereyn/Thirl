@@ -38,9 +38,10 @@ public sealed record SavedPasswordVersion(string Id, string Name, int Number);
 
 /// <summary>Whether to send a saved password to a host. At least one of the two is the reason to ask.</summary>
 /// <param name="Name">What the user calls the password.</param>
-/// <param name="IsOtherHost">The user did not choose it for this host.</param>
+/// <param name="Host">Where it would go.</param>
+/// <param name="IsOtherHost">The user neither saved it for this host nor agreed to send it there.</param>
 /// <param name="WasRefused">A host refused it, and another wrong try can lock the user out.</param>
-public sealed record SavedPasswordQuestion(string Name, bool IsOtherHost, bool WasRefused);
+public sealed record SavedPasswordQuestion(string Name, HostPlace Host, bool IsOtherHost, bool WasRefused);
 
 /// <summary>Why a saved password cannot sign a session in.</summary>
 public enum SavedPasswordProblem

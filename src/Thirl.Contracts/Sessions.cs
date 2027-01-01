@@ -70,7 +70,9 @@ public sealed record AnswerPasswordRequest(string SessionId, string Password, bo
 public sealed record SkipSavedPasswordRequest(string SessionId);
 
 /// <summary>The user wants the saved password sent to the host, in <see cref="SessionPhase.AwaitingSavedPassword"/>. The vault remembers it.</summary>
-public sealed record UseSavedPasswordRequest(string SessionId);
+/// <param name="SessionId">Which session.</param>
+/// <param name="IsHostConfirmed">The user agreed to the host in a window of the system, which the page cannot do. Needed when <see cref="PasswordQuestionInfo.IsOtherHost"/> is set.</param>
+public sealed record UseSavedPasswordRequest(string SessionId, bool IsHostConfirmed);
 
 /// <summary>The answers to the questions in <see cref="SessionPhase.AwaitingAnswers"/>, in their order.</summary>
 /// <param name="Save">The user wants to save the only answer, likewise. Only when the session says that it can be saved.</param>
@@ -185,9 +187,10 @@ public sealed record RefusedPasswordInfo(string Id, string Name);
 
 /// <summary>Whether to send a saved password to the host.</summary>
 /// <param name="Name">What the user calls it.</param>
-/// <param name="IsOtherHost">It was not chosen for this host.</param>
+/// <param name="Host">Where it would go, with the port.</param>
+/// <param name="IsOtherHost">The user neither saved it for this host nor agreed to send it there.</param>
 /// <param name="WasRefused">A host refused it.</param>
-public sealed record PasswordQuestionInfo(string Name, bool IsOtherHost, bool WasRefused);
+public sealed record PasswordQuestionInfo(string Name, string Host, bool IsOtherHost, bool WasRefused);
 
 /// <param name="Text">The question, in the words of the host.</param>
 /// <param name="IsVisible">Whether the answer may show while the user types it.</param>

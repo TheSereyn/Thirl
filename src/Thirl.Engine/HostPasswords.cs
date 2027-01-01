@@ -18,7 +18,7 @@ internal sealed record NewPassword(string Text, string? Name)
 
 /// <summary>
 /// Saves hosts together with their passwords. The vault changes first, so that the list never points to a password that
-/// was not saved, or that may not go to the host.
+/// was not saved. Choosing a saved password for a host does not let it go there: the session asks the user.
 /// </summary>
 internal sealed class HostPasswords(HostListFile hosts, PasswordVault vault)
 {
@@ -28,16 +28,13 @@ internal sealed class HostPasswords(HostListFile hosts, PasswordVault vault)
     {
         if (newPassword is null)
         {
-            await AllowAsync(details, cancellationToken);
+            await CheckThereAsync(details, cancellationToken);
         }
 
         return await WithPasswordAsync(details, newPassword, saved => hosts.ChangeAsync(list => list.Add(saved), cancellationToken, startAgain: true), cancellationToken);
     }
 
-    /// <summary>
-    /// Changes a host, with a new password or another one that the user chose for it. A saved password that it keeps may
-    /// also go to the new address, when the vault is open.
-    /// </summary>
+    /// <summary>Changes a host, with a new password or another one that the user chose for it.</summary>
     /// <exception cref="VaultException">The vault was not changed, and so the host was not either.</exception>
     /// <exception cref="ArgumentException">Something else gave the host another password in the meantime.</exception>
     public async Task<HostList> ChangeAsync(string id, HostDetails details, NewPassword? newPassword, CancellationToken cancellationToken)
@@ -45,29 +42,22 @@ internal sealed class HostPasswords(HostListFile hosts, PasswordVault vault)
         var isChosen = newPassword is null && details.PasswordId is not null && await PasswordOfAsync(id, cancellationToken) != details.PasswordId;
         if (isChosen)
         {
-            await AllowAsync(details, cancellationToken);
+            await CheckThereAsync(details, cancellationToken);
         }
 
-        HostDetails? before = null;
-        var changed = await WithPasswordAsync(
+        return await WithPasswordAsync(
             details,
             newPassword,
             saved => hosts.ChangeAsync(
                 list =>
                 {
-                    before = list.Hosts.FirstOrDefault(host => host.Id == id)?.Details;
+                    var before = list.Hosts.FirstOrDefault(host => host.Id == id)?.Details;
                     return !isChosen && details.PasswordId is not null && before is not null && before.PasswordId != details.PasswordId
                         ? throw new ArgumentException("The host does not have this password.", nameof(details))
                         : list.Change(id, saved);
                 },
                 cancellationToken),
             cancellationToken);
-        if (newPassword is null && !isChosen)
-        {
-            await FollowAddressAsync(before, details, cancellationToken);
-        }
-
-        return changed;
     }
 
     /// <summary>Puts the password that a user typed in the place of the saved one that a host refused, for all hosts that use that.</summary>
@@ -170,12 +160,12 @@ internal sealed class HostPasswords(HostListFile hosts, PasswordVault vault)
         return Find((await hosts.ReadAsync(cancellationToken)).List, id).PasswordId;
     }
 
-    /// <summary>Lets the password in the details go to the host in them.</summary>
-    private async Task AllowAsync(HostDetails details, CancellationToken cancellationToken)
+    /// <summary>Checks that the vault has the password in the details.</summary>
+    private async Task CheckThereAsync(HostDetails details, CancellationToken cancellationToken)
     {
-        if (details is { PasswordId: { } id, Place: { } host })
+        if (details.PasswordId is { } id && !(await vault.ListAsync(cancellationToken)).Any(saved => saved.Id == id))
         {
-            await vault.AllowHostAsync(id, host, cancellationToken);
+            throw new VaultException(VaultProblem.UnknownPassword);
         }
     }
 
@@ -202,24 +192,6 @@ internal sealed class HostPasswords(HostListFile hosts, PasswordVault vault)
         {
             await DeleteUnusedAsync(id);
             throw;
-        }
-    }
-
-    private async Task FollowAddressAsync(HostDetails? before, HostDetails after, CancellationToken cancellationToken)
-    {
-        if (after.PasswordId is not { } id || before?.Place is not { } from || after.Place is not { } to || from == to)
-        {
-            return;
-        }
-
-        try
-        {
-            await vault.MoveHostAsync(id, from, to, cancellationToken);
-        }
-        catch (VaultException error)
-        {
-            // The host is saved. Its password then does not go to the new address, and the user is told so at the sign-in.
-            Report($"A saved password was not allowed for a new address: {error.Message}");
         }
     }
 

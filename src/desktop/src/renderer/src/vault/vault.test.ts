@@ -290,14 +290,14 @@ test('nobody without saved passwords is offered to choose one', async () => {
 })
 
 test.each([
-  [true, false, ['was not chosen for admin@switch-1']],
+  [true, false, ['“Lab” to admin@switch-1 before']],
   [false, true, ['did not accept the saved password “Lab”']],
-  [true, true, ['was not chosen for admin@switch-1', 'did not accept the saved password “Lab”']]
+  [true, true, ['“Lab” to admin@switch-1 before', 'did not accept the saved password “Lab”']]
 ])('asks before it sends a saved password: %s, %s', async (isOtherHost, wasRefused, texts) => {
   const page = await openWithSaved()
   await change(page, {
     state: 'awaitingSavedPassword',
-    question: { name: 'Lab', isOtherHost, wasRefused }
+    question: { name: 'Lab', host: 'switch-1:22', isOtherHost, wasRefused }
   })
   const prompt = page.getByRole('dialog', { name: 'Send the saved password to this host?' })
   for (const text of texts) await prompt.getByText(text).waitFor()
@@ -307,7 +307,7 @@ test.each([
   // Nothing that was typed before the question answers it.
   await page.keyboard.press('Enter')
   expect(await calls(page, 'useSavedPassword')).toEqual([])
-  await prompt.getByRole('button', { name: 'Send it' }).click()
+  await prompt.getByRole('button', { name: /^Send it/ }).click()
   await expect
     .poll(() => calls(page, 'useSavedPassword'))
     .toEqual([['useSavedPassword', 'session-1']])
@@ -318,7 +318,7 @@ test('the user can type the password instead of sending the saved one', async ()
   const page = await openWithSaved()
   await change(page, {
     state: 'awaitingSavedPassword',
-    question: { name: 'Lab', isOtherHost: true, wasRefused: false }
+    question: { name: 'Lab', host: 'switch-1:22', isOtherHost: true, wasRefused: false }
   })
   await page.getByRole('button', { name: 'Type the host’s password instead' }).click()
 

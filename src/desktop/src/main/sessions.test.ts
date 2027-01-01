@@ -1,17 +1,20 @@
 import { ResponseError, type MessageConnection } from 'vscode-jsonrpc/node'
 import { expect, test } from 'vitest'
-import { defaultLine, type SessionStatus } from '../shared/session'
+import { defaultLine, type PasswordQuestion, type SessionStatus } from '../shared/session'
 import { Sessions } from './sessions'
 
 /** Sessions on a connection that records what it is asked, and answers each request the same way. */
-function sessionsThatAnswer(answer: () => unknown): { sessions: Sessions; sent: unknown[][] } {
+function sessionsThatAnswer(
+  answer: () => unknown,
+  confirmHost: (question: PasswordQuestion) => Promise<boolean> = async () => false
+): { sessions: Sessions; sent: unknown[][] } {
   const sent: unknown[][] = []
   const sendRequest = async (...request: unknown[]): Promise<unknown> => {
     sent.push(request)
     return answer()
   }
   const connection = { sendRequest } as unknown as MessageConnection
-  return { sessions: new Sessions(() => connection), sent }
+  return { sessions: new Sessions(() => connection, confirmHost), sent }
 }
 
 const ssh = { kind: 'ssh', address: 'deploy@web-01' }
@@ -46,6 +49,7 @@ test.each<[string, (sessions: Sessions) => unknown]>([
   ['a wait that is text', (s) => s.setPasteWait('id', '50')],
   ['a stop without a session', (s) => s.stopPaste(undefined)],
   ['an unknown control line', (s) => s.setControlLine('id', 'cts', true)],
+  ['a saved password without a session', (s) => s.useSavedPassword(undefined)],
   ['a control line without a state', (s) => s.setControlLine('id', 'dtr', undefined)],
   ['a break without a session', (s) => s.sendBreak(null)],
   ['a size of zero', (s) => s.resize('id', { columns: 0, rows: 24 })],
@@ -132,4 +136,64 @@ test('knows how many sessions have a shell, and ends every session when the engi
   ])
   expect(sessions.shellCount).toBe(0)
   expect(sessions.endAll()).toEqual([])
+})
+
+const newHost = { name: 'Lab', host: 'switch-1:22', isOtherHost: true, wasRefused: false }
+
+function asks(sessions: Sessions, question: PasswordQuestion): void {
+  sessions.follow({ sessionId: 'id', status: { state: 'awaitingSavedPassword', question } })
+}
+
+test('sends a saved password to a new host only once the user confirmed that outside the page', async () => {
+  const shown: PasswordQuestion[] = []
+  const answers = [false, true]
+  const { sessions, sent } = sessionsThatAnswer(
+    () => null,
+    async (question) => {
+      shown.push(question)
+      return answers.shift()!
+    }
+  )
+  asks(sessions, newHost)
+
+  expect(await sessions.useSavedPassword('id')).toEqual({ ok: true, value: undefined })
+  expect(sent).toEqual([])
+
+  await sessions.useSavedPassword('id')
+  expect(shown).toEqual([newHost, newHost])
+  expect(sent).toEqual([['session/useSavedPassword', { sessionId: 'id', isHostConfirmed: true }]])
+})
+
+test('asks about a new host once at a time, and not for a question that is over', async () => {
+  const answers: ((isConfirmed: boolean) => void)[] = []
+  const { sessions, sent } = sessionsThatAnswer(
+    () => null,
+    () => new Promise((resolve) => answers.push(resolve))
+  )
+  asks(sessions, newHost)
+  const first = sessions.useSavedPassword('id')
+  await sessions.useSavedPassword('id')
+  expect(answers).toHaveLength(1)
+
+  asks(sessions, { ...newHost, host: 'switch-2:22' })
+  answers[0]!(true)
+  await first
+
+  expect(sent).toEqual([])
+})
+
+test('a host that the password may go to needs no confirmation, and never claims one', async () => {
+  const { sessions, sent } = sessionsThatAnswer(
+    () => null,
+    () => Promise.reject(new Error('Asked'))
+  )
+  asks(sessions, { ...newHost, isOtherHost: false, wasRefused: true })
+
+  await sessions.useSavedPassword('id')
+  await sessions.useSavedPassword('unknown')
+
+  expect(sent).toEqual([
+    ['session/useSavedPassword', { sessionId: 'id', isHostConfirmed: false }],
+    ['session/useSavedPassword', { sessionId: 'unknown', isHostConfirmed: false }]
+  ])
 })

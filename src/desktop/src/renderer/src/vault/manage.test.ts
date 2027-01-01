@@ -37,7 +37,33 @@ test('the settings list the saved passwords by name, with the hosts that use eac
   expect(await rows.nth(0).textContent()).toContain('Lab (refused by a host)')
   expect(await rows.nth(0).textContent()).toContain('Used by Core, admin@switch-2')
   expect(await rows.nth(1).textContent()).toContain('Office')
-  expect(await rows.nth(1).textContent()).toContain('No host uses it.')
+})
+
+test('the settings keep the saved passwords that no host uses apart, to clean them up', async () => {
+  const page = await openReady(fill)
+  const section = await openPasswords(page)
+  const unused = section.getByRole('list', { name: 'Not used by any host (1)' })
+  await unused.getByRole('listitem').filter({ hasText: 'Office' }).waitFor()
+  expect(await unused.getByRole('listitem').count()).toBe(1)
+
+  await unused.getByRole('button', { name: 'Delete Office' }).click()
+  await section.getByRole('form', { name: /No host uses it/ }).waitFor()
+  await section.getByRole('button', { name: 'Delete', exact: true }).click()
+  await expect.poll(() => unused.count()).toBe(0)
+
+  expect(await section.getByRole('listitem').count()).toBe(1)
+  expect(await section.textContent()).not.toContain('Not used')
+})
+
+test('no saved password counts as unused while the hosts are not known', async () => {
+  const page = await openReady((fake) => {
+    fake.vault = 'open'
+    fake.passwords = [{ id: 'p1', name: 'Lab', wasRefused: false }]
+    fake.areHostsDamaged = true
+  })
+  const section = await openPasswords(page)
+  await section.getByRole('listitem').filter({ hasText: 'Lab' }).waitFor()
+  expect(await section.textContent()).not.toContain('Not used')
 })
 
 test('a saved password that many hosts use shows them only on demand', async () => {

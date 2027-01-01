@@ -147,8 +147,8 @@ export function SavedPasswordRow(props: SavedPasswordRowProps): React.JSX.Elemen
 const mostShown = 5
 
 function UsedBy({ hosts }: { hosts: SavedHost[] | undefined }): React.JSX.Element | null {
-  if (!hosts) return null
-  if (hosts.length === 0) return <p className={styles.hint}>No host uses it.</p>
+  // Those that no host uses are in a list of their own, which says so.
+  if (!hosts?.length) return null
   const names = hosts.map(titleOf).join(', ')
   if (hosts.length <= mostShown) return <p className={styles.hint}>Used by {names}</p>
   return (

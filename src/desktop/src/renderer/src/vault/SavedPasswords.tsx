@@ -41,6 +41,31 @@ export function SavedPasswords(props: SavedPasswordsProps): React.JSX.Element {
     wasClosed.current = state === 'closed'
   }, [state])
 
+  const sorted = state === 'open' ? passwords.toSorted(byName) : []
+  const hostsOf = ({ id }: SavedPassword): SavedHost[] | undefined =>
+    hosts?.filter(({ passwordId }) => passwordId === id)
+  const unused = sorted.filter((password) => hostsOf(password)?.length === 0)
+  const used = sorted.filter((password) => !unused.includes(password))
+  const rowsOf = (some: SavedPassword[], labelId: string): React.JSX.Element => (
+    <ul className={styles.list} aria-labelledby={labelId}>
+      {some.map((password) => (
+        <SavedPasswordRow
+          key={password.id}
+          password={password}
+          hosts={hostsOf(password)}
+          onHosts={onHosts}
+          onGone={(text) => {
+            refresh()
+            say(text)
+            title.current?.focus()
+          }}
+          onRefused={refresh}
+          say={say}
+        />
+      ))}
+    </ul>
+  )
+
   return (
     <section ref={section} className={`stack ${styles.section}`} aria-labelledby={titleId}>
       <h3 ref={title} id={titleId} className={styles.title} tabIndex={-1}>
@@ -50,24 +75,15 @@ export function SavedPasswords(props: SavedPasswordsProps): React.JSX.Element {
         <p role="status">{ready ? 'Looking for the vault…' : 'The engine is not running.'}</p>
       )}
       {state === 'closed' && <Unlock vault={state} />}
-      {state === 'open' && passwords.length > 0 && (
-        <ul className={styles.list}>
-          {passwords.toSorted(byName).map((password) => (
-            <SavedPasswordRow
-              key={password.id}
-              password={password}
-              hosts={hosts?.filter(({ passwordId }) => passwordId === password.id)}
-              onHosts={onHosts}
-              onGone={(text) => {
-                refresh()
-                say(text)
-                title.current?.focus()
-              }}
-              onRefused={refresh}
-              say={say}
-            />
-          ))}
-        </ul>
+      {used.length > 0 && rowsOf(used, titleId)}
+      {unused.length > 0 && (
+        <>
+          <h4 id={`${titleId}-unused`} className={styles.title}>
+            Not used by any host ({unused.length})
+          </h4>
+          <p className={styles.hint}>Delete the ones that you no longer need.</p>
+          {rowsOf(unused, `${titleId}-unused`)}
+        </>
       )}
       {(state === 'none' || (state === 'open' && passwords.length === 0)) && (
         <p className={styles.hint}>

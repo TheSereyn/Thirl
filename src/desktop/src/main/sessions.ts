@@ -91,9 +91,21 @@ export class Sessions {
     return this.#call('session/useSavedPassword', { sessionId: checkId(sessionId) }, nothing)
   }
 
-  /** Saves the password that the user typed in this session for a saved host. Returns the new list of hosts. */
-  saveTypedPassword(sessionId: unknown, hostId: unknown): Promise<Result<HostList>> {
-    const request = { sessionId: checkId(sessionId), hostId: checkText(hostId, 100) }
+  /**
+   * Saves the password that the user typed in this session for a saved host. Returns the new list of hosts.
+   *
+   * @param forAll Whether it takes the place of the one that the host refused, for all hosts that use that.
+   */
+  saveTypedPassword(
+    sessionId: unknown,
+    hostId: unknown,
+    forAll: unknown
+  ): Promise<Result<HostList>> {
+    const request = {
+      sessionId: checkId(sessionId),
+      hostId: checkText(hostId, 100),
+      forAll: checkFlag(forAll)
+    }
     return this.#call('session/saveTypedPassword', request, parseHostList)
   }
 

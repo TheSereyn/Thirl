@@ -35,6 +35,11 @@ export function App(): React.JSX.Element {
   /** The folders that the user closed. They all start open. */
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set())
   const saved = useMemo(() => new Map(list?.hosts.map((host) => [host.id, host])), [list])
+  /** How many hosts use each saved password. */
+  const sharing = useMemo(
+    () => countBy(list?.hosts.flatMap(({ passwordId }) => passwordId ?? []) ?? []),
+    [list]
+  )
   const reveal = (folder: string): void => {
     const path = new Set(pathTo(tree, folder))
     setClosed((last) => last.difference(path))
@@ -152,6 +157,7 @@ export function App(): React.JSX.Element {
                 engine={engine}
                 forScreenReader={forScreenReader}
                 saved={savedOf(tab)}
+                sharing={sharing.get(savedOf(tab)?.passwordId ?? '') ?? 0}
                 canSave={!!list && !savedOf(tab)}
                 onTask={setDialog}
                 onHosts={hosts.take}
@@ -209,4 +215,10 @@ export function App(): React.JSX.Element {
       {!dialog && !edited && announcements}
     </div>
   )
+}
+
+function countBy(ids: string[]): Map<string, number> {
+  const counts = new Map<string, number>()
+  for (const id of ids) counts.set(id, (counts.get(id) ?? 0) + 1)
+  return counts
 }

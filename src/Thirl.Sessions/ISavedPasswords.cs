@@ -14,8 +14,11 @@ public interface ISavedPasswords
     /// <returns>What is wrong, or null when it is allowed.</returns>
     Task<SavedPasswordProblem?> AllowAsync(string id, HostPlace host, bool knowsOfRefusal, CancellationToken cancellationToken);
 
-    /// <summary>A host refused the password. From this call on, no host gets it until the user has said so. Never fails, and cannot be stopped, because it matters also after the session is closed.</summary>
-    Task RefuseAsync(string id);
+    /// <summary>Whether nothing took the place of the password since.</summary>
+    bool IsCurrent(SavedPasswordVersion version);
+
+    /// <summary>A host refused the password. From this call on, no host gets it until the user has said so. One that was replaced since is left alone. Never fails, and cannot be stopped, because it matters also after the session is closed.</summary>
+    Task RefuseAsync(SavedPasswordVersion refused);
 
     /// <summary>Completes when the user has unlocked them, or at once when they are.</summary>
     Task WaitUntilOpenAsync(CancellationToken cancellationToken);
@@ -24,7 +27,14 @@ public interface ISavedPasswords
 /// <param name="Password">For the caller to dispose. Null when there is a problem or a question.</param>
 /// <param name="Problem">Why there is no password.</param>
 /// <param name="Question">What the user has to decide before it can be sent.</param>
-public sealed record SavedPasswordAnswer(Secret? Password, SavedPasswordProblem? Problem = null, SavedPasswordQuestion? Question = null);
+/// <param name="Version">What the password or the question is about.</param>
+public sealed record SavedPasswordAnswer(Secret? Password, SavedPasswordProblem? Problem = null, SavedPasswordQuestion? Question = null, SavedPasswordVersion? Version = null);
+
+/// <summary>A saved password as it was at one time. The user can put another one in its place while a session still waits for a host.</summary>
+/// <param name="Id">Which one.</param>
+/// <param name="Name">What the user calls it.</param>
+/// <param name="Number">How often it was replaced since Thirl started.</param>
+public sealed record SavedPasswordVersion(string Id, string Name, int Number);
 
 /// <summary>Whether to send a saved password to a host. At least one of the two is the reason to ask.</summary>
 /// <param name="Name">What the user calls the password.</param>

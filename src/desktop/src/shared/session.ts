@@ -172,13 +172,25 @@ export interface PasswordQuestion {
 }
 
 /** Where a session is in its life. */
+/** A saved password that the user can update. */
+export interface RefusedPassword {
+  id: string
+  name: string
+}
+
 export type SessionStatus =
   | { state: 'connecting' }
   | { state: 'awaitingHostKey'; hostKey: HostKey }
   /** A trusted host offered another key. */
   | { state: 'hostKeyChanged'; hostKey: HostKey; trustedKeys: HostKey[] }
   /** `again` when the host refused the last password. */
-  | { state: 'awaitingPassword'; again: boolean; savedPassword?: SavedPasswordProblem }
+  | {
+      state: 'awaitingPassword'
+      again: boolean
+      savedPassword?: SavedPasswordProblem
+      /** The saved password that the host refused, also when a typed one was wrong after that. */
+      refusedPassword?: RefusedPassword
+    }
   /** The saved password is needed, and the vault is closed. */
   | { state: 'awaitingUnlock' }
   /** The user decides whether the saved password goes to this host. */
@@ -190,6 +202,7 @@ export type SessionStatus =
       instruction: string
       questions: HostQuestion[]
       savedPassword?: SavedPasswordProblem
+      refusedPassword?: RefusedPassword
       /** The answer is a password, so the user can save it. */
       canSavePassword?: boolean
     }

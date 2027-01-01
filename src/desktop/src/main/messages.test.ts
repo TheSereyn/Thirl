@@ -54,7 +54,13 @@ test('parseChange keeps only what belongs to the state', () => {
     sessionId: 's',
     status: { ...waiting, delayMilliseconds: 2100 }
   })
-  const asked = { state: 'awaitingAnswers', again: true, instruction: 'Two steps', questions }
+  const asked = {
+    state: 'awaitingAnswers',
+    again: true,
+    instruction: 'Two steps',
+    questions,
+    refusedPassword: { id: 'p1', name: 'Lab' }
+  }
   expect(parseChange({ ...change, ...asked })).toEqual({ sessionId: 's', status: asked })
 })
 

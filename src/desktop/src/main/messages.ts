@@ -14,6 +14,7 @@ import {
   type LineSettings,
   type OutputBatch,
   type PasswordQuestion,
+  type RefusedPassword,
   type PasteChange,
   type PortGroup,
   type Protection,
@@ -178,7 +179,7 @@ function parseStatus(message: Record<string, unknown>): SessionStatus {
       return {
         state: message.state,
         again: asBoolean(message.again),
-        ...parseSavedPassword(message.savedPassword)
+        ...parseSavedPassword(message)
       }
     case 'awaitingUnlock':
       return { state: message.state }
@@ -190,7 +191,7 @@ function parseStatus(message: Record<string, unknown>): SessionStatus {
         again: asBoolean(message.again),
         instruction: asString(message.instruction),
         questions: asArray(message.questions).map(parseQuestion),
-        ...parseSavedPassword(message.savedPassword),
+        ...parseSavedPassword(message),
         ...parseCanSave(message.canSavePassword)
       }
     case 'awaitingHostKey':
@@ -230,12 +231,25 @@ function parseStatus(message: Record<string, unknown>): SessionStatus {
   }
 }
 
-function parseSavedPassword(value: unknown): { savedPassword?: SavedPasswordProblem } {
-  return isThere(value) ? { savedPassword: asOneOf(savedPasswordProblems, value) } : {}
+function parseSavedPassword({ savedPassword, refusedPassword }: Record<string, unknown>): {
+  savedPassword?: SavedPasswordProblem
+  refusedPassword?: RefusedPassword
+} {
+  return {
+    ...(isThere(savedPassword) && {
+      savedPassword: asOneOf(savedPasswordProblems, savedPassword)
+    }),
+    ...(isThere(refusedPassword) && { refusedPassword: parseRefusedPassword(refusedPassword) })
+  }
 }
 
 function parseCanSave(value: unknown): { canSavePassword?: true } {
   return isThere(value) && asBoolean(value) ? { canSavePassword: true } : {}
+}
+
+function parseRefusedPassword(value: unknown): RefusedPassword {
+  const { id, name } = asRecord(value)
+  return { id: asString(id), name: asString(name) }
 }
 
 function parsePasswordQuestion(value: unknown): PasswordQuestion {

@@ -26,13 +26,15 @@ public abstract record SessionStatus
 
     /// <param name="Again">The host refused the last password.</param>
     /// <param name="Saved">Why the saved password did not sign the session in, if there is one.</param>
-    public sealed record AwaitingPassword(bool Again, SavedPasswordProblem? Saved = null) : SessionStatus;
+    /// <param name="Refused">The saved password that the host refused, now or before, and that is still the same.</param>
+    public sealed record AwaitingPassword(bool Again, SavedPasswordProblem? Saved = null, SavedPasswordVersion? Refused = null) : SessionStatus;
 
     /// <summary>The host asks questions of its own.</summary>
     /// <param name="Asked">The questions.</param>
     /// <param name="CanSave">They only ask for the password, so the user can save the answer.</param>
     /// <param name="Saved">Why the saved password did not answer them, if they ask for it.</param>
-    public sealed record AwaitingAnswers(HostQuestions Asked, bool CanSave, SavedPasswordProblem? Saved = null) : SessionStatus;
+    /// <param name="Refused">Likewise, when they only ask for the password.</param>
+    public sealed record AwaitingAnswers(HostQuestions Asked, bool CanSave, SavedPasswordProblem? Saved = null, SavedPasswordVersion? Refused = null) : SessionStatus;
 
     /// <param name="Protection">What protects it on its way to the host.</param>
     /// <param name="CanBreak">Whether it can send a break.</param>

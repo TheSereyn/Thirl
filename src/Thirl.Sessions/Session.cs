@@ -86,7 +86,7 @@ public sealed class Session : IAsyncDisposable
         Ssh.AnswerPassword(password, save);
     }
 
-    /// <summary>The password that the user typed and wants to save. It stays here until <see cref="ForgetPasswordToSave"/>.</summary>
+    /// <summary>The password that the user typed and wants to save. It stays here until <see cref="AdoptSavedPassword"/> or <see cref="ForgetPasswordToSave"/>.</summary>
     /// <returns>For the caller to dispose. Null when this computer cannot protect it in memory.</returns>
     /// <exception cref="WrongStateException">There is none, or the host did not accept it yet.</exception>
     public Secret? ReadPasswordToSave()
@@ -94,7 +94,20 @@ public sealed class Session : IAsyncDisposable
         return Ssh.ReadPasswordToSave();
     }
 
-    /// <summary>The password that the user typed is saved, or the user gave that up.</summary>
+    /// <summary>The saved password that the host refused in this session, which the user can update.</summary>
+    /// <exception cref="WrongStateException">It is not an SSH session.</exception>
+    public SavedPasswordVersion? RefusedPassword => Ssh.RefusedPassword;
+
+    /// <summary>The password that the user typed is saved. The session signs in with that from now on.</summary>
+    /// <param name="id">The saved password that it is in.</param>
+    /// <exception cref="WrongStateException">It is not an SSH session.</exception>
+    public void AdoptSavedPassword(string id)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        Ssh.AdoptSavedPassword(id);
+    }
+
+    /// <summary>The user does not want to save the password that they typed.</summary>
     /// <exception cref="WrongStateException">It is not an SSH session.</exception>
     public void ForgetPasswordToSave()
     {

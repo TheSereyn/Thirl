@@ -84,7 +84,8 @@ public sealed record AnswerQuestionsRequest(string SessionId, IReadOnlyList<stri
 }
 
 /// <summary>Saves the password that the user typed in this session for a saved host. The vault has to be open.</summary>
-public sealed record SaveTypedPasswordRequest(string SessionId, string HostId);
+/// <param name="ForAll">Puts it in the place of the saved password that the host refused, for all hosts that use that. Otherwise this host gets one of its own.</param>
+public sealed record SaveTypedPasswordRequest(string SessionId, string HostId, bool ForAll = false);
 
 /// <summary>The user does not want to save the password that they typed any more.</summary>
 public sealed record ForgetTypedPasswordRequest(string SessionId);
@@ -150,6 +151,7 @@ public sealed record StopRetryingRequest(string SessionId);
 /// <param name="PortGroup">Whose members may use the serial port, when it ended because the user may not and this is known.</param>
 /// <param name="Again">Whether the last answer was wrong, in <see cref="SessionPhase.AwaitingPassword"/> and <see cref="SessionPhase.AwaitingAnswers"/>.</param>
 /// <param name="SavedPassword">Why the saved password did not sign it in, likewise, when it has one. A code, such as <c>refused</c>.</param>
+/// <param name="RefusedPassword">The saved password that the host refused, likewise, also when a typed one was wrong after that.</param>
 /// <param name="CanSavePassword">Whether the answer can be saved, in <see cref="SessionPhase.AwaitingAnswers"/>, or whether a password that the user wants to save was accepted, in <see cref="SessionPhase.Connected"/>.</param>
 /// <param name="PasswordQuestion">What to decide, in <see cref="SessionPhase.AwaitingSavedPassword"/>.</param>
 /// <param name="Instruction">What the host says about its questions, in <see cref="SessionPhase.AwaitingAnswers"/>. Plain text that can be empty.</param>
@@ -169,12 +171,17 @@ public sealed record SessionChanged(
     PortGroupInfo? PortGroup = null,
     bool? Again = null,
     string? SavedPassword = null,
+    RefusedPasswordInfo? RefusedPassword = null,
     bool? CanSavePassword = null,
     PasswordQuestionInfo? PasswordQuestion = null,
     string? Instruction = null,
     IReadOnlyList<HostQuestionInfo>? Questions = null,
     int? Attempt = null,
     int? DelayMilliseconds = null);
+
+/// <summary>A saved password that the user can update.</summary>
+/// <param name="Name">What the user calls it.</param>
+public sealed record RefusedPasswordInfo(string Id, string Name);
 
 /// <summary>Whether to send a saved password to the host.</summary>
 /// <param name="Name">What the user calls it.</param>

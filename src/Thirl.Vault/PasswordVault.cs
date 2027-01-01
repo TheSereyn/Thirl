@@ -21,6 +21,9 @@ public sealed class PasswordVault : ISavedPasswords, IDisposable
     /// </summary>
     private readonly Dictionary<string, int> _refused = [];
 
+    /// <summary>How often each password was replaced since Thirl started.</summary>
+    private readonly Dictionary<string, int> _replacements = [];
+
     private OpenVault? _open;
     private TaskCompletionSource _opened = NewSignal();
     private int _isDeriving;
@@ -165,6 +168,54 @@ public sealed class PasswordVault : ISavedPasswords, IDisposable
         return [.. contents.Entries.Select(entry => new SavedPassword(entry.Id, entry.Name, WasRefused(entry)))];
     }
 
+    /// <summary>Puts another password in the place of a saved one, for all the hosts that use it.</summary>
+    /// <returns>Whether it did. Not when something else took the place of that version already.</returns>
+    /// <exception cref="VaultException">Nothing was saved.</exception>
+    public async Task<bool> UpdateAsync(SavedPasswordVersion old, Secret password, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(old);
+        ArgumentNullException.ThrowIfNull(password);
+        var isCurrent = false;
+        var refusals = 0;
+        try
+        {
+            await ChangeAsync(
+                contents =>
+                {
+                    lock (_lock)
+                    {
+                        isCurrent = IsCurrent(old);
+                        if (!isCurrent)
+                        {
+                            return;
+                        }
+
+                        if (!contents.ChangePassword(old.Id, password.Copy()))
+                        {
+                            throw new VaultException(VaultProblem.UnknownPassword);
+                        }
+
+                        // What a host refuses from now on, or refused a moment ago, was the old one.
+                        _replacements[old.Id] = old.Number + 1;
+                        _refused.Remove(old.Id, out refusals);
+                    }
+                },
+                cancellationToken);
+        }
+        catch when (refusals > 0)
+        {
+            lock (_lock)
+            {
+                _refused[old.Id] = _refused.GetValueOrDefault(old.Id) + refusals;
+            }
+
+            throw;
+        }
+
+        _changed();
+        return isCurrent;
+    }
+
     /// <summary>Lets a password go to one more host, because the user chose it for that.</summary>
     /// <exception cref="VaultException">Nothing was saved.</exception>
     public Task AllowHostAsync(string id, HostPlace host, CancellationToken cancellationToken)
@@ -198,6 +249,13 @@ public sealed class PasswordVault : ISavedPasswords, IDisposable
     [SuppressMessage("Reliability", "CA2000", Justification = "The caller disposes the password.")]
     public async Task<SavedPasswordAnswer> TakeAsync(string id, HostPlace host, CancellationToken cancellationToken)
     {
+        int number;
+        lock (_lock)
+        {
+            // Before the file is read. A refusal of an earlier version is ignored, and one of a later version never is.
+            number = _replacements.GetValueOrDefault(id);
+        }
+
         try
         {
             var stored = Parse(await ReadAsync(cancellationToken));
@@ -210,9 +268,10 @@ public sealed class PasswordVault : ISavedPasswords, IDisposable
 
             var isOtherHost = !entry.Hosts.Contains(host);
             var wasRefused = WasRefused(entry);
+            var version = new SavedPasswordVersion(id, entry.Name, number);
             return isOtherHost || wasRefused
-                ? new SavedPasswordAnswer(null, Question: new SavedPasswordQuestion(entry.Name, isOtherHost, wasRefused))
-                : new SavedPasswordAnswer(entry.Password.Copy());
+                ? new SavedPasswordAnswer(null, Question: new SavedPasswordQuestion(entry.Name, isOtherHost, wasRefused), Version: version)
+                : new SavedPasswordAnswer(entry.Password.Copy(), Version: version);
         }
         catch (VaultException error)
         {
@@ -233,11 +292,26 @@ public sealed class PasswordVault : ISavedPasswords, IDisposable
         }
     }
 
-    public async Task RefuseAsync(string id)
+    public bool IsCurrent(SavedPasswordVersion version)
     {
-        ArgumentNullException.ThrowIfNull(id);
+        ArgumentNullException.ThrowIfNull(version);
         lock (_lock)
         {
+            return _replacements.GetValueOrDefault(version.Id) == version.Number;
+        }
+    }
+
+    public async Task RefuseAsync(SavedPasswordVersion refused)
+    {
+        ArgumentNullException.ThrowIfNull(refused);
+        var id = refused.Id;
+        lock (_lock)
+        {
+            if (!IsCurrent(refused))
+            {
+                return;
+            }
+
             _refused[id] = _refused.GetValueOrDefault(id) + 1;
         }
 

@@ -235,3 +235,93 @@ test('a session of no saved host does not offer to save a password', async () =>
   await expectFocus(page, 'Password for admin@switch-9')
   expect(await page.getByRole('checkbox', box).count()).toBe(0)
 })
+
+const refused = {
+  state: 'awaitingPassword',
+  again: true,
+  savedPassword: 'refused',
+  refusedPassword: { id: 'p1', name: 'Lab' }
+} as const
+
+/** Connects to Core, which refuses the saved password Lab. */
+async function connectAndRefuse(page: Page): Promise<void> {
+  await page.locator('[data-row="a"]').click()
+  await expect.poll(async () => (await calls(page, 'open')).length).toBe(1)
+  await change(page, refused)
+  await page.getByRole('alert').filter({ hasText: 'saved password “Lab”' }).waitFor()
+}
+
+test('a refused password that one host uses is updated once the host accepted the typed one', async () => {
+  const page = await openReady((fake) => {
+    fake.vault = 'open'
+    fake.hosts = [
+      { id: 'a', name: 'Core', kind: 'ssh', address: 'admin@switch-1', notes: '', passwordId: 'p1' }
+    ]
+  })
+  await connectAndRefuse(page)
+  const update = page.getByRole('checkbox', {
+    name: 'Update the saved password “Lab”',
+    exact: true
+  })
+  expect(await update.isChecked()).toBe(false)
+  await update.check()
+  expect(await page.getByLabel('Update it for').count()).toBe(0)
+  await page.getByLabel('Password for admin@switch-1').fill('wrong')
+  await page.keyboard.press('Enter')
+
+  // Still named, and still wanted, after a typing mistake.
+  await change(page, {
+    state: 'awaitingPassword',
+    again: true,
+    refusedPassword: { id: 'p1', name: 'Lab' }
+  })
+  await page.getByRole('alert').filter({ hasText: 'did not accept that password' }).waitFor()
+  expect(await update.isChecked()).toBe(true)
+  expect(await calls(page, 'saveTypedPassword')).toEqual([])
+  await page.getByLabel('Password for admin@switch-1').fill('new')
+  await page.keyboard.press('Enter')
+  await change(page, accepted)
+
+  await expect
+    .poll(() => calls(page, 'saveTypedPassword'))
+    .toEqual([['saveTypedPassword', 'session-1', 'a', 'forAll']])
+})
+
+test.each([
+  ['All 3 hosts', ['forAll']],
+  ['This host only', []]
+])('a refused password that several hosts use is updated for: %s', async (choice, sent) => {
+  const page = await openReady((fake) => {
+    fake.vault = 'open'
+    const host = { kind: 'ssh', notes: '', passwordId: 'p1' } as const
+    fake.hosts = [
+      { ...host, id: 'a', name: 'Core', address: 'admin@switch-1' },
+      { ...host, id: 'b', name: 'Edge', address: 'admin@switch-2' },
+      { ...host, id: 'c', name: 'Lab', address: 'admin@switch-3' }
+    ]
+  })
+  await connectAndRefuse(page)
+  await page
+    .getByRole('checkbox', { name: 'Update the saved password “Lab”, which 3 hosts use' })
+    .check()
+  await page.getByLabel('Update it for').selectOption(choice)
+  await page.getByLabel('Password for admin@switch-1').fill('new')
+  await page.keyboard.press('Enter')
+  await change(page, accepted)
+
+  await expect
+    .poll(() => calls(page, 'saveTypedPassword'))
+    .toEqual([['saveTypedPassword', 'session-1', 'a', ...sent]])
+})
+
+test('a refused password that the host no longer uses is not updated, but the typed one can be saved', async () => {
+  const page = await openReady((fake) => {
+    fake.vault = 'open'
+    fake.hosts = [{ id: 'a', name: 'Core', kind: 'ssh', address: 'admin@switch-1', notes: '' }]
+  })
+  await connectAndRefuse(page)
+
+  await page.getByRole('checkbox', { name: 'Save password' }).check()
+
+  expect(await page.getByRole('checkbox', { name: /^Update/ }).count()).toBe(0)
+})

@@ -38,7 +38,8 @@ export function describeVaultProblem(code: number): string | undefined {
 
 /** Why a password that the user typed was not saved, when that was not their choice. */
 export function describeTypedProblem(code: number): string {
-  if (code === errorCodes.hostChanged) return 'The saved host was changed in the meantime.'
+  if (code === errorCodes.hostChanged)
+    return 'The saved host or its password was changed in the meantime.'
   if (code === errorCodes.unknownHost) return 'The host is no longer in the list.'
   return describeVaultProblem(code) ?? 'Thirl could not save it. Try again the next time.'
 }
@@ -62,11 +63,18 @@ export function describePassword({ name, wasRefused }: SavedPassword): string {
   return wasRefused ? `${name} (refused by a host)` : name
 }
 
-/** Why the user has to type a password that is saved. Undefined when they chose to. */
-export function describeSavedPassword(problem: SavedPasswordProblem): string | undefined {
+/**
+ * Why the user has to type a password that is saved. Undefined when they chose to.
+ *
+ * @param name What they call it, when the host refused it.
+ */
+export function describeSavedPassword(
+  problem: SavedPasswordProblem,
+  name?: string
+): string | undefined {
   switch (problem) {
     case 'refused':
-      return 'The host did not accept the saved password. Type the right one.'
+      return `The host did not accept the saved password${name ? ` “${name}”` : ''}. Type the right one.`
     case 'missing':
       return 'The saved password of this host is not in the vault.'
     case 'unavailable':

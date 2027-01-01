@@ -51,6 +51,8 @@ interface TabPanelProps {
   forScreenReader: boolean
   /** The host that the session belongs to, as it is saved now. */
   saved: SavedHost | undefined
+  /** How many saved hosts have the same saved password, with this one. */
+  sharing: number
   /** The session is not that of a saved host, and can become that. */
   canSave: boolean
   onTask: (task: HostTask) => void
@@ -66,7 +68,7 @@ interface TabPanelProps {
  * one shows, so that it loses no output.
  */
 export const TabPanel = memo(function TabPanel(props: TabPanelProps): React.JSX.Element {
-  const { tab, turn, engine, forScreenReader, saved, canSave } = props
+  const { tab, turn, engine, forScreenReader, saved, sharing, canSave } = props
   const { onTask, onHosts, dispatch, onLeave } = props
   const { id, view, connectTo, searching, asksToClose } = tab
   const { address, status, openFailure } = view
@@ -119,7 +121,7 @@ export const TabPanel = memo(function TabPanel(props: TabPanelProps): React.JSX.
   const reconnecting = isReconnecting(view)
   const isOver = showTerminal && !connected && !reconnecting
 
-  const typed = useTypedPassword({ view, saved, session, onHosts, say })
+  const typed = useTypedPassword({ view, saved, sharing, session, onHosts, say })
   const asksToSave = typed.asks && !asksToClose
 
   const sendBreak = (): void => {
@@ -334,11 +336,12 @@ export const TabPanel = memo(function TabPanel(props: TabPanelProps): React.JSX.
               address={address}
               again={status.again}
               savedPassword={status.savedPassword}
+              refusedPassword={status.refusedPassword}
               afterDrop={view.hadShell === true}
               save={typed.offer(status)}
               onAnswer={(password, save) => {
                 typed.onAnswer(status, save)
-                answerPassword(password, save)
+                answerPassword(password, save !== 'none')
               }}
               onCancel={end}
             />
@@ -351,11 +354,12 @@ export const TabPanel = memo(function TabPanel(props: TabPanelProps): React.JSX.
               questions={status.questions}
               again={status.again}
               savedPassword={status.savedPassword}
+              refusedPassword={status.refusedPassword}
               afterDrop={view.hadShell === true}
               save={status.canSavePassword ? typed.offer(status) : undefined}
               onAnswer={(answers, save) => {
                 if (status.canSavePassword) typed.onAnswer(status, save)
-                session.answerQuestions(answers, save)
+                session.answerQuestions(answers, save !== 'none')
               }}
               onCancel={end}
             />

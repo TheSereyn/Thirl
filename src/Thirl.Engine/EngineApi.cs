@@ -112,8 +112,11 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings, Hos
         return InStateAsync(() => SaveHostsAsync(async () =>
         {
             using var password = session.ReadPasswordToSave() ?? throw new VaultException(VaultProblem.Unprotected);
-            var list = await _hostPasswords.SaveTypedAsync(request.HostId, session.Address, password, cancellationToken);
-            session.ForgetPasswordToSave();
+            var refused = session.RefusedPassword;
+            var (list, passwordId) = request.ForAll
+                ? await _hostPasswords.UpdateAsync(request.HostId, session.Address, password, refused, cancellationToken)
+                : await _hostPasswords.SaveTypedAsync(request.HostId, session.Address, password, refused, cancellationToken);
+            session.AdoptSavedPassword(passwordId);
             return list;
         }));
     }

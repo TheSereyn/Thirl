@@ -78,7 +78,9 @@ function start(): void {
   handle('session:answerQuestions', (id, answers, save) =>
     sessions.answerQuestions(id, answers, save)
   )
-  handle('session:saveTypedPassword', (id, hostId) => sessions.saveTypedPassword(id, hostId))
+  handle('session:saveTypedPassword', (id, hostId, forAll) =>
+    sessions.saveTypedPassword(id, hostId, forAll)
+  )
   handle('session:forgetTypedPassword', (id) => sessions.forgetTypedPassword(id))
   handle('session:write', (id, data) => sessions.write(id, data))
   handle('session:paste', (id, data) => sessions.paste(id, data))

@@ -83,6 +83,49 @@ public sealed class SaveTypedPasswordTests(OpenSshServer server) : VaultScenario
         await Assert.That(PasswordIdOf(host)).IsEqualTo(passwordId);
     }
 
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task ARefusedPassword_IsUpdated_ForAllHostsOrOnlyForThisOne(bool forAll, CancellationToken cancellationToken)
+    {
+        await using var own = await OpenSshServer.StartAsync();
+        var oldId = await SaveAsync(own.Address, "the old one", cancellationToken);
+        await using var engine = await UnlockedAsync(cancellationToken);
+        var list = await engine.CallAsync("hosts/add", new { name = "", kind = "ssh", address = "admin@switch-1.example.com", notes = "", passwordId = oldId }, cancellationToken);
+        var hostId = IdOf(list.GetProperty("hosts").EnumerateArray().Single(host => host.GetProperty("address").GetString() == own.Address));
+        var sessionId = await OpenAsync(engine, own.Address, oldId, cancellationToken);
+        var asked = await engine.WaitForAsync(sessionId, "awaitingPassword", cancellationToken);
+        await Assert.That(asked.GetProperty("refusedPassword").GetProperty("name").GetString()).IsEqualTo(own.Address);
+        await engine.CallAsync("session/answerPassword", new { sessionId, password = own.Password, save = true }, cancellationToken);
+        await engine.WaitForAsync(sessionId, "connected", cancellationToken);
+
+        list = await engine.CallAsync("session/saveTypedPassword", new { sessionId, hostId, forAll }, cancellationToken);
+
+        var ids = list.GetProperty("hosts").EnumerateArray().ToDictionary(IdOf, PasswordIdOf);
+        var others = ids.Where(host => host.Key != hostId).Select(host => host.Value);
+        await Assert.That(others).IsEquivalentTo([oldId]);
+        await Assert.That(ids[hostId] == oldId).IsEqualTo(forAll);
+        var passwords = (await PasswordsAsync(engine, cancellationToken)).EnumerateArray().ToDictionary(IdOf, password => password.GetProperty("wasRefused").GetBoolean());
+        await Assert.That(passwords.Count).IsEqualTo(forAll ? 1 : 2);
+        await Assert.That(passwords[oldId]).IsEqualTo(!forAll);
+        await engine.WaitForAsync(await OpenAsync(engine, own.Address, ids[hostId], cancellationToken), "connected", cancellationToken);
+        await Assert.That(own.Log.Split("Failed password").Length - 1).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task APasswordThatNoHostRefused_CannotBeUpdatedFromASession(CancellationToken cancellationToken)
+    {
+        var passwordId = await SaveAsync(server.Address, "another one", cancellationToken);
+        await using var engine = await UnlockedAsync(cancellationToken);
+        var hostId = IdOf((await engine.CallAsync("hosts/read", null, cancellationToken)).GetProperty("hosts")[0]);
+        var sessionId = await SignInAsync(engine, save: true, cancellationToken);
+        await engine.WaitForAsync(sessionId, "connected", cancellationToken);
+
+        await Assert.That(await engine.RefusalAsync("session/saveTypedPassword", new { sessionId, hostId, forAll = true }, cancellationToken)).IsEqualTo(ErrorCodes.HostChanged);
+
+        await engine.WaitForAsync(await OpenAsync(engine, server.Address, passwordId, cancellationToken), "awaitingPassword", cancellationToken);
+    }
+
     private static bool CanSave(JsonElement change)
     {
         return change.GetProperty("canSavePassword").GetBoolean();

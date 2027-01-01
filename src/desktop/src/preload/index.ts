@@ -34,9 +34,17 @@ const api = {
     /** To save it, the session has to be connected first. It then says that the password can be saved. */
     answerPassword: (sessionId: string, password: string, save: boolean): Promise<Result<void>> =>
       ipcRenderer.invoke('session:answerPassword', sessionId, password, save),
-    /** Saves that password for a saved host, and returns the new list. The vault has to be open. */
-    saveTypedPassword: (sessionId: string, hostId: string): Promise<Result<HostList>> =>
-      ipcRenderer.invoke('session:saveTypedPassword', sessionId, hostId),
+    /**
+     * Saves that password for a saved host, and returns the new list. The vault has to be open.
+     *
+     * @param forAll Puts it in the place of the one that the host refused, for all hosts that use that.
+     */
+    saveTypedPassword: (
+      sessionId: string,
+      hostId: string,
+      forAll: boolean
+    ): Promise<Result<HostList>> =>
+      ipcRenderer.invoke('session:saveTypedPassword', sessionId, hostId, forAll),
     /** The user does not want to save it any more. */
     forgetTypedPassword: (sessionId: string): Promise<Result<void>> =>
       ipcRenderer.invoke('session:forgetTypedPassword', sessionId),

@@ -21,6 +21,12 @@ public sealed class PasswordVault : ISavedPasswords, IDisposable
     /// </summary>
     private readonly Dictionary<string, int> _refused = [];
 
+    /// <summary>What the vault opens with as soon as its file is saved. Null when nothing is on its way.</summary>
+    private OpenVault? _next;
+
+    /// <summary>How often the vault was opened.</summary>
+    private int _openings;
+
     /// <summary>How often each password was replaced since Thirl started.</summary>
     private readonly Dictionary<string, int> _replacements = [];
 
@@ -54,7 +60,7 @@ public sealed class PasswordVault : ISavedPasswords, IDisposable
     {
         try
         {
-            var stored = Parse(await ReadAsync(cancellationToken));
+            var stored = await ReadStoredAsync(cancellationToken);
             return IsOpen(stored) ? VaultState.Open : VaultState.Closed;
         }
         catch (VaultException error)
@@ -82,9 +88,10 @@ public sealed class PasswordVault : ISavedPasswords, IDisposable
             try
             {
                 using var contents = new VaultContents();
-                var bytes = SealedVault.Create(_settings, password, key, contents);
+                var header = SealedVault.CreateHeader(_settings, password, key);
+                var bytes = SealedVault.Create(header, key, contents);
                 // Before anything is saved, because a vault that cannot be opened here is of no use.
-                await OpenAsync(key, bytes, () => ChangeFileAsync(
+                await OpenAsync(key, header, () => ChangeFileAsync(
                     stored =>
                     {
                         CheckNothingThere(stored);
@@ -117,11 +124,55 @@ public sealed class PasswordVault : ISavedPasswords, IDisposable
                     using var check = stored.OpenContents(cipher);
                 }
 
-                await OpenAsync(key, bytes!, () => Task.CompletedTask); // It was parsed.
+                await OpenAsync(key, stored.Header.ToArray(), () => Task.CompletedTask);
             }
             finally
             {
                 CryptographicOperations.ZeroMemory(key);
+            }
+        });
+    }
+
+    /// <summary>
+    /// Puts another master password in the place of the current one, and leaves the vault open. The key of the vault changes as
+    /// well, so that an older copy of the file and its master password do not open what is saved from now on.
+    /// </summary>
+    /// <exception cref="VaultException">Nothing was changed, and the vault still has the current one.</exception>
+    public async Task ChangeMasterPasswordAsync(string current, string wanted, CancellationToken cancellationToken)
+    {
+        var stored = Parse(await ReadAsync(cancellationToken));
+        using var oldPassword = MasterPasswordOf(current);
+        using var newPassword = MasterPassword.Of(wanted);
+        await DeriveAsync(async () =>
+        {
+            var oldKey = SealedVault.NewKey();
+            var newKey = SealedVault.NewKey();
+            try
+            {
+                stored.OpenKey(oldPassword, oldKey);
+                var header = SealedVault.CreateHeader(_settings, newPassword, newKey);
+                await OpenAsync(newKey, header, () => ChangeFileAsync(
+                    bytes =>
+                    {
+                        // The passwords can have changed in the meantime, but not the master password.
+                        var now = Parse(bytes);
+                        if (!now.Header.SequenceEqual(stored.Header))
+                        {
+                            // Closes this vault as well, when it has the earlier key.
+                            _ = IsOpen(now);
+                            throw new VaultException(VaultProblem.Closed);
+                        }
+
+                        using var cipher = new AesGcm(oldKey, AesGcm.TagByteSizes.MaxSize);
+                        using var contents = now.OpenContents(cipher);
+                        return SealedVault.Create(header, newKey, contents);
+                    },
+                    cancellationToken));
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(oldKey);
+                CryptographicOperations.ZeroMemory(newKey);
             }
         });
     }
@@ -163,7 +214,7 @@ public sealed class PasswordVault : ISavedPasswords, IDisposable
     /// <exception cref="VaultException">It cannot be read.</exception>
     public async Task<IReadOnlyList<SavedPassword>> ListAsync(CancellationToken cancellationToken)
     {
-        var stored = Parse(await ReadAsync(cancellationToken));
+        var stored = await ReadStoredAsync(cancellationToken);
         using var cipher = CipherFor(stored);
         using var contents = stored.OpenContents(cipher);
         return [.. contents.Entries.Select(entry => new SavedPassword(entry.Id, entry.Name, WasRefused(entry)))];
@@ -309,7 +360,7 @@ public sealed class PasswordVault : ISavedPasswords, IDisposable
 
         try
         {
-            var stored = Parse(await ReadAsync(cancellationToken));
+            var stored = await ReadStoredAsync(cancellationToken);
             using var cipher = CipherFor(stored);
             using var contents = stored.OpenContents(cipher);
             if (contents.Find(id) is not { } entry)
@@ -403,6 +454,8 @@ public sealed class PasswordVault : ISavedPasswords, IDisposable
             _isDisposed = true;
             _open?.Key.Dispose();
             _open = null;
+            _next?.Key.Dispose();
+            _next = null;
         }
     }
 
@@ -518,16 +571,30 @@ public sealed class PasswordVault : ISavedPasswords, IDisposable
     }
 
     /// <summary>Protects the key, does what has to come before the vault is open, and opens it.</summary>
-    private async Task OpenAsync(byte[] key, byte[] bytes, Func<Task> before)
+    private async Task OpenAsync(byte[] key, byte[] header, Func<Task> before)
     {
         var guarded = _guard.TryProtect(key) ?? throw new VaultException(VaultProblem.Unprotected);
+        var next = new OpenVault(guarded, header);
+        lock (_lock)
+        {
+            _next = next;
+        }
+
         try
         {
             await before();
         }
         catch
         {
-            guarded.Dispose();
+            lock (_lock)
+            {
+                if (_next == next)
+                {
+                    _next = null;
+                    guarded.Dispose();
+                }
+            }
+
             throw;
         }
 
@@ -539,12 +606,26 @@ public sealed class PasswordVault : ISavedPasswords, IDisposable
                 return;
             }
 
-            _open?.Key.Dispose();
-            _open = new OpenVault(guarded, bytes[..SealedVault.HeaderSize]);
-            _opened.TrySetResult();
+            if (_next == next)
+            {
+                UseNext();
+            }
         }
 
         _changed();
+    }
+
+    /// <summary>Opens the vault with the key that is ready for it.</summary>
+    private void UseNext()
+    {
+        lock (_lock)
+        {
+            _open?.Key.Dispose();
+            _open = _next;
+            _next = null;
+            _openings++;
+            _opened.TrySetResult();
+        }
     }
 
     /// <summary>Whether the open vault is this one. Closes it when not, because then its key is of no use.</summary>
@@ -552,6 +633,12 @@ public sealed class PasswordVault : ISavedPasswords, IDisposable
     {
         lock (_lock)
         {
+            if (_next is not null && stored.Header.SequenceEqual(_next.Header))
+            {
+                // It is saved, and whoever does that did not come back from the file yet.
+                UseNext();
+            }
+
             if (_open is null)
             {
                 return false;
@@ -613,6 +700,28 @@ public sealed class PasswordVault : ISavedPasswords, IDisposable
                 return stored.With(contents, cipher);
             },
             cancellationToken);
+    }
+
+    /// <summary>Reads the vault to use it. Again when it was opened in the meantime, because the file can then have another key.</summary>
+    private async Task<SealedVault> ReadStoredAsync(CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            var openings = Openings();
+            var stored = Parse(await ReadAsync(cancellationToken));
+            if (openings == Openings())
+            {
+                return stored;
+            }
+        }
+    }
+
+    private int Openings()
+    {
+        lock (_lock)
+        {
+            return _openings;
+        }
     }
 
     private Task<byte[]?> ReadAsync(CancellationToken cancellationToken)

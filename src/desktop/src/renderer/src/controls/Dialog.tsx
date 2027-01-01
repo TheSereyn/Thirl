@@ -1,6 +1,7 @@
-import { useId, useLayoutEffect, useRef } from 'react'
+import { useCallback, useId, useLayoutEffect, useRef } from 'react'
 import { CloseDialog } from './closeDialog'
 import styles from './Dialog.module.css'
+import { HoldDialog } from './holdDialog'
 
 interface DialogProps {
   title: string
@@ -14,7 +15,13 @@ interface DialogProps {
 export function Dialog({ title, startAt, children, onClose }: DialogProps): React.JSX.Element {
   const dialog = useRef<HTMLDialogElement>(null)
   const titleId = useId()
-  const close = (): void => dialog.current?.close()
+  const isHeld = useRef(false)
+  const hold = useCallback((next: boolean) => {
+    isHeld.current = next
+  }, [])
+  const close = (): void => {
+    if (!isHeld.current) dialog.current?.close()
+  }
 
   useLayoutEffect(() => {
     if (!dialog.current || dialog.current.open) return
@@ -23,7 +30,16 @@ export function Dialog({ title, startAt, children, onClose }: DialogProps): Reac
   }, [startAt])
 
   return (
-    <dialog ref={dialog} className={styles.dialog} aria-labelledby={titleId} onClose={onClose}>
+    <dialog
+      ref={dialog}
+      className={styles.dialog}
+      aria-labelledby={titleId}
+      onCancel={(event) => {
+        // By the Escape key.
+        if (isHeld.current) event.preventDefault()
+      }}
+      onClose={onClose}
+    >
       <div className={`stack ${styles.body}`}>
         <header className={styles.header}>
           <h2 id={titleId} className={styles.title}>
@@ -31,7 +47,9 @@ export function Dialog({ title, startAt, children, onClose }: DialogProps): Reac
           </h2>
           <button onClick={close}>Close</button>
         </header>
-        <CloseDialog value={close}>{children}</CloseDialog>
+        <HoldDialog value={hold}>
+          <CloseDialog value={close}>{children}</CloseDialog>
+        </HoldDialog>
       </div>
     </dialog>
   )

@@ -8,6 +8,7 @@ namespace Thirl.Vault.Tests;
 public sealed class PasswordVaultTests : IDisposable
 {
     private const string Master = "correct horse battery";
+    private const string NewMaster = "staple battery horse";
 
     /// <summary>The master password of version-1.vault, which other software made from docs/vault-format.md.</summary>
     private const string MasterOfStored = "Grüße aus Köln";
@@ -410,6 +411,113 @@ public sealed class PasswordVaultTests : IDisposable
     }
 
     [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task ChangeMasterPassword_KeepsWhatIsSaved_AndOnlyOldCopiesOpenWithTheOldOne(bool isOpen, CancellationToken cancellationToken)
+    {
+        var (first, id) = await CreateWithPasswordAsync(cancellationToken);
+        await first.RefuseAsync(Version(id));
+        var copy = Bytes().ToArray();
+        var vault = isOpen ? first : Open();
+
+        await vault.ChangeMasterPasswordAsync(Master, NewMaster, cancellationToken);
+
+        await Assert.That(await vault.ReadStateAsync(cancellationToken)).IsEqualTo(VaultState.Open);
+        await Assert.That(await TakeAsync(vault, id, _switch, cancellationToken)).IsEqualTo("refused");
+        var changed = Bytes().ToArray();
+        // The salt, and the vault key with its nonce.
+        await Assert.That(changed[22..38]).IsNotEquivalentTo(copy[22..38]);
+        await Assert.That(changed[50..82]).IsNotEquivalentTo(copy[50..82]);
+        var second = Open();
+        await Assert.That(await ProblemAsync(() => second.UnlockAsync(Master, cancellationToken))).IsEqualTo(VaultProblem.WrongMasterPassword);
+        await second.UnlockAsync(NewMaster, cancellationToken);
+        await second.AllowAsync(id, _switch, knowsOfRefusal: true, cancellationToken);
+        await Assert.That(await TakeAsync(second, id, _switch, cancellationToken)).IsEqualTo("s3cret");
+
+        _file.Bytes = copy;
+        await Assert.That(await ProblemAsync(() => second.UnlockAsync(NewMaster, cancellationToken))).IsEqualTo(VaultProblem.WrongMasterPassword);
+        await second.UnlockAsync(Master, cancellationToken);
+    }
+
+    [Test]
+    public async Task ChangeMasterPassword_GivesAKeyThatTheOldFileDoesNotHave(CancellationToken cancellationToken)
+    {
+        var (vault, _) = await CreateWithPasswordAsync(cancellationToken);
+        var copy = Bytes().ToArray();
+        await vault.ChangeMasterPasswordAsync(Master, NewMaster, cancellationToken);
+        var changed = Bytes().ToArray();
+
+        // The start of the old file, which the old master password opens, before the new contents.
+        _file.Bytes = [.. copy[..SealedVault.HeaderSize], .. changed[SealedVault.HeaderSize..]];
+
+        await Assert.That(await ProblemAsync(() => Open().UnlockAsync(Master, cancellationToken))).IsEqualTo(VaultProblem.Damaged);
+    }
+
+    [Test]
+    public async Task ChangeMasterPassword_ThatIsRefusedOrCannotBeSaved_LeavesTheVaultAsItIs(CancellationToken cancellationToken)
+    {
+        var (vault, id) = await CreateWithPasswordAsync(cancellationToken);
+        var before = Bytes().ToArray();
+
+        await Assert.That(await ProblemAsync(() => vault.ChangeMasterPasswordAsync("not the right one", NewMaster, cancellationToken))).IsEqualTo(VaultProblem.WrongMasterPassword);
+        await Assert.That(await ProblemAsync(() => vault.ChangeMasterPasswordAsync("short", NewMaster, cancellationToken))).IsEqualTo(VaultProblem.WrongMasterPassword);
+        await Assert.That(await ProblemAsync(() => vault.ChangeMasterPasswordAsync(Master, "too short", cancellationToken))).IsEqualTo(VaultProblem.MasterPasswordTooShort);
+        _file.WriteFailure = new IOException("No space left on device");
+        await Assert.That(await ProblemAsync(() => vault.ChangeMasterPasswordAsync(Master, NewMaster, cancellationToken))).IsEqualTo(VaultProblem.Unavailable);
+
+        await Assert.That(Bytes().ToArray()).IsEquivalentTo(before);
+        await Assert.That(await TakeAsync(vault, id, _switch, cancellationToken)).IsEqualTo("s3cret");
+        await Open().UnlockAsync(Master, cancellationToken);
+        _file.Bytes = null;
+        await Assert.That(await ProblemAsync(() => vault.ChangeMasterPasswordAsync(Master, NewMaster, cancellationToken))).IsEqualTo(VaultProblem.Missing);
+    }
+
+    [Test]
+    public async Task ChangeMasterPassword_KeepsAPasswordThatWasSavedInTheMeantime(CancellationToken cancellationToken)
+    {
+        var (vault, _) = await CreateWithPasswordAsync(cancellationToken);
+        var before = Bytes().ToArray();
+        using var password = Secret.Of("later");
+        var added = await vault.AddAsync("Later", password, _other, cancellationToken);
+        PutBackUntilTheChange(before);
+
+        await vault.ChangeMasterPasswordAsync(Master, NewMaster, cancellationToken);
+
+        await Assert.That(await TakeAsync(vault, added, _other, cancellationToken)).IsEqualTo("later");
+    }
+
+    [Test]
+    public async Task ChangeMasterPassword_NeverClosesTheVaultForWhoeverUsesItAtThatMoment(CancellationToken cancellationToken)
+    {
+        var (vault, id) = await CreateWithPasswordAsync(cancellationToken);
+        var taken = Task.FromResult("");
+        _file.AfterWriting = () =>
+        {
+            _file.AfterWriting = null;
+            taken = TakeAsync(vault, id, _switch, cancellationToken);
+        };
+
+        await vault.ChangeMasterPasswordAsync(Master, NewMaster, cancellationToken);
+
+        await Assert.That(await taken).IsEqualTo("s3cret");
+        await Assert.That(await vault.ReadStateAsync(cancellationToken)).IsEqualTo(VaultState.Open);
+        await Assert.That(await TakeAsync(vault, id, _switch, cancellationToken)).IsEqualTo("s3cret");
+    }
+
+    [Test]
+    public async Task ChangeMasterPassword_WhenAnotherCopyOfThirlWasFirst_ChangesNothing(CancellationToken cancellationToken)
+    {
+        var (vault, _) = await CreateWithPasswordAsync(cancellationToken);
+        var before = Bytes().ToArray();
+        await Open().ChangeMasterPasswordAsync(Master, "yet another one", cancellationToken);
+        PutBackUntilTheChange(before);
+
+        await Assert.That(await ProblemAsync(() => vault.ChangeMasterPasswordAsync(Master, NewMaster, cancellationToken))).IsEqualTo(VaultProblem.Closed);
+
+        await Open().UnlockAsync("yet another one", cancellationToken);
+    }
+
+    [Test]
     public async Task Rename_KeepsEverythingElse_AndTakesNoNameOfAnother(CancellationToken cancellationToken)
     {
         var (vault, id) = await CreateWithPasswordAsync(cancellationToken);
@@ -541,6 +649,14 @@ public sealed class PasswordVaultTests : IDisposable
     {
         using var secret = Secret.Of(password);
         return await vault.AddAsync("admin@switch-1.example.com", secret, _switch, cancellationToken);
+    }
+
+    /// <summary>Shows an earlier file, and the present one again as soon as somebody changes it.</summary>
+    private void PutBackUntilTheChange(byte[] earlier)
+    {
+        var now = Bytes().ToArray();
+        _file.Bytes = earlier;
+        _file.BeforeChange = () => _file.Bytes = now;
     }
 
     /// <summary>The saved password before anybody replaced it.</summary>

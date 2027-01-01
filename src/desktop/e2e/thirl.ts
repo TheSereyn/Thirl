@@ -77,22 +77,33 @@ export function isRunning(pid: number): boolean {
  * UDP ports. The engine keeps others out of its own part of /proc, so only its ports are out of sight. Linux only.
  */
 export function hiddenPorts(): string[] {
+  const before = openPorts()
   const inSight = new Set(
     readdirSync('/proc')
       .filter((name) => /^\d+$/.test(name))
       .flatMap(filesOf)
   )
+  // Other tests start and stop programs in the meantime. What was there all along has an owner that was there too.
+  const after = openPorts()
+  return [...before]
+    .filter(([socket]) => after.has(socket) && !inSight.has(socket))
+    .map(([, port]) => port)
+}
+
+/** The ports that the user's programs have open, by the name of their socket. */
+function openPorts(): Map<string, string> {
   const listening = '0A'
-  return ['tcp', 'tcp6', 'udp', 'udp6'].flatMap((protocol) =>
-    readFileSync(`/proc/net/${protocol}`, 'utf8')
-      .trim()
-      .split('\n')
-      .slice(1)
-      .map((line) => line.trim().split(/\s+/))
-      .filter(([, , , state]) => protocol.startsWith('udp') || state === listening)
-      .filter((fields) => Number(fields[7]) === process.getuid?.())
-      .filter((fields) => !inSight.has(`socket:[${fields[9]}]`))
-      .map(([, address]) => `${protocol} ${address}`)
+  return new Map(
+    ['tcp', 'tcp6', 'udp', 'udp6'].flatMap((protocol) =>
+      readFileSync(`/proc/net/${protocol}`, 'utf8')
+        .trim()
+        .split('\n')
+        .slice(1)
+        .map((line) => line.trim().split(/\s+/))
+        .filter(([, , , state]) => protocol.startsWith('udp') || state === listening)
+        .filter((fields) => Number(fields[7]) === process.getuid?.())
+        .map((fields): [string, string] => [`socket:[${fields[9]}]`, `${protocol} ${fields[1]}`])
+    )
   )
 }
 

@@ -137,6 +137,23 @@ test('several hosts share a saved password, and one that a host refused is sent 
     }
     await hosts.getByRole('button', { name: 'Edge' }).first().click()
     await expect(page.locator('.xterm-rows:visible')).toContainText('ready>')
+    await page.keyboard.press('Control+Shift+W')
+    await page.getByRole('button', { name: 'End the session and close' }).click()
+
+    // Once it is deleted, its hosts ask again.
+    await page.getByRole('button', { name: 'Settings' }).click()
+    const passwords = page.getByRole('region', { name: 'Saved passwords' })
+    await expect(passwords.getByRole('listitem')).toContainText('Used by Core, Edge')
+    await passwords.getByRole('button', { name: 'Rename Lab' }).click()
+    await passwords.getByLabel('New name').fill('Rack')
+    await page.keyboard.press('Enter')
+    await passwords.getByRole('button', { name: 'Delete Rack' }).click()
+    await expect(passwords).toContainText('2 hosts use it')
+    await passwords.getByRole('button', { name: 'Delete', exact: true }).click()
+    await expect(passwords).toContainText('There are none')
+    await page.getByRole('button', { name: 'Close', exact: true }).click()
+    await hosts.getByRole('button', { name: 'Edge' }).first().click()
+    await expect(page.getByLabel(/^Password for .*@localhost/)).toBeFocused()
     await app.close()
   } finally {
     await server.stop()

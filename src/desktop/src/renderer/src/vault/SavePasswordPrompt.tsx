@@ -1,11 +1,10 @@
-import { useRef, useState } from 'react'
-import { errorCodes } from '../../../shared/result'
+import { useRef } from 'react'
 import type { VaultState } from '../../../shared/vault'
 import { PrimaryButton } from '../controls/PrimaryButton'
 import { Prompt } from '../session/Prompt'
 import { MasterPasswordFields } from './MasterPasswordFields'
 import { openVault } from './useVault'
-import { describeVaultProblem } from './words'
+import { useVaultChange } from './useVaultChange'
 
 interface SavePasswordPromptProps {
   address: string
@@ -24,27 +23,15 @@ interface SavePasswordPromptProps {
 export function SavePasswordPrompt(props: SavePasswordPromptProps): React.JSX.Element {
   const { address, vault, afterDrop, onRefused, onGiveUp } = props
   const field = useRef<HTMLInputElement>(null)
-  const [isWorking, setWorking] = useState(false)
-  const [problem, setProblem] = useState<string>()
+  const { problem, isWorking, run } = useVaultChange('Thirl could not open the vault. Try again.')
 
   const open = async (): Promise<void> => {
     if (!field.current || isWorking) return
     // Read once and cleared, so that the page keeps no copy.
     const masterPassword = field.current.value
     field.current.form?.reset()
-    setWorking(true)
-    setProblem(undefined)
-    let code: number = errorCodes.engineUnavailable
-    try {
-      const result = await openVault(vault, masterPassword)
-      if (result.ok) return
-      code = result.code
-    } catch (error) {
-      console.error('The vault could not be opened:', error)
-    } finally {
-      setWorking(false)
-    }
-    setProblem(describeVaultProblem(code) ?? 'Thirl could not open the vault. Try again.')
+    const result = await run(() => openVault(vault, masterPassword))
+    if (result.ok) return
     field.current?.focus()
     onRefused()
   }

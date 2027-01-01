@@ -590,6 +590,27 @@ public sealed class SavedPasswordTests : SessionScenario
     }
 
     [Test]
+    public async Task Replaced_JustAfterAHostAcceptedIt_IsTriedByOneSessionAtATimeAgain(CancellationToken cancellationToken)
+    {
+        await SavedPasswords.AllowAsync(Id, Address(Other).Place, knowsOfRefusal: false, cancellationToken);
+        var (_, first) = await ConnectToSignInAsync(cancellationToken, savedPasswordId: Id);
+        await TextOfAsync(first.AskPasswordAsync());
+        first.Accept(Key);
+        await NextAsync<SessionStatus.Connected>(cancellationToken);
+        SavedPasswords.Replace(Id, "a typing mistake");
+
+        var (_, second) = await ConnectToSignInAsync(cancellationToken, savedPasswordId: Id);
+        var (_, third) = await ConnectToSignInAsync(cancellationToken, savedPasswordId: Id, address: Other);
+        await TextOfAsync(second.AskPasswordAsync());
+        var waiting = third.AskPasswordAsync();
+        await Task.Delay(50, cancellationToken);
+
+        await Assert.That(waiting.IsCompleted).IsFalse();
+        second.Refuse();
+        await NextAsync<SessionStatus.AwaitingSavedPassword>(cancellationToken);
+    }
+
+    [Test]
     public async Task Declined_AndPutRight_IsOfferedAfterADrop(CancellationToken cancellationToken)
     {
         KeepsPasswords = false;

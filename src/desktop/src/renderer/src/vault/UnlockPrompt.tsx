@@ -1,9 +1,8 @@
-import { useRef, useState } from 'react'
-import { errorCodes } from '../../../shared/result'
+import { useRef } from 'react'
 import { longestMasterPassword } from '../../../shared/vault'
 import { PrimaryButton } from '../controls/PrimaryButton'
 import { Prompt } from '../session/Prompt'
-import { describeVaultProblem } from './words'
+import { useVaultChange } from './useVaultChange'
 
 interface UnlockPromptProps {
   address: string
@@ -17,28 +16,15 @@ interface UnlockPromptProps {
 export function UnlockPrompt(props: UnlockPromptProps): React.JSX.Element {
   const { address, afterDrop, onSkip } = props
   const field = useRef<HTMLInputElement>(null)
-  const [isChecking, setChecking] = useState(false)
-  const [problem, setProblem] = useState<string>()
+  const { problem, isWorking, run } = useVaultChange('Thirl could not unlock the vault. Try again.')
 
   const unlock = async (): Promise<void> => {
-    if (!field.current || isChecking) return
+    if (!field.current || isWorking) return
     // Read once and cleared, so that the page keeps no copy.
     const masterPassword = field.current.value
     field.current.value = ''
-    setChecking(true)
-    setProblem(undefined)
-    let code: number = errorCodes.engineUnavailable
-    try {
-      const result = await window.api.vault.unlock(masterPassword)
-      if (result.ok) return
-      code = result.code
-    } catch (error) {
-      console.error('The vault could not be unlocked:', error)
-    } finally {
-      setChecking(false)
-    }
-    setProblem(describeVaultProblem(code) ?? 'Thirl could not unlock the vault. Try again.')
-    field.current?.focus()
+    const result = await run(() => window.api.vault.unlock(masterPassword))
+    if (!result.ok) field.current?.focus()
   }
 
   return (
@@ -73,7 +59,7 @@ export function UnlockPrompt(props: UnlockPromptProps): React.JSX.Element {
           maxLength={longestMasterPassword}
         />
       </label>
-      <p role="status">{isChecking && 'Checking the master password…'}</p>
+      <p role="status">{isWorking && 'Checking the master password…'}</p>
     </Prompt>
   )
 }

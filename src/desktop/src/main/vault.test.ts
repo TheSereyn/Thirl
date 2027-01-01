@@ -43,6 +43,35 @@ test('sends the master password, and passes on only the code of a refusal', asyn
   ])
 })
 
+test('changes a saved password by its id, and returns the hosts after it was deleted', async () => {
+  const { vault, sent } = vaultThatAnswers(() => ({ hosts: [], folders: [] }))
+
+  await vault.renamePassword('a', 'Lab')
+  await vault.replacePassword('a', 'new')
+  expect(await vault.deletePassword('a', 2)).toEqual({
+    ok: true,
+    value: { hosts: [], folders: [] }
+  })
+
+  expect(sent).toEqual([
+    ['vault/renamePassword', { id: 'a', name: 'Lab' }],
+    ['vault/replacePassword', { id: 'a', password: 'new' }],
+    ['vault/deletePassword', { id: 'a', hosts: 2 }]
+  ])
+})
+
+test.each<[string, (vault: VaultCalls) => unknown]>([
+  ['a name that is not text', (vault) => vault.renamePassword('a', 5)],
+  ['a very long name', (vault) => vault.renamePassword('a', 'x'.repeat(601))],
+  ['a very long password', (vault) => vault.replacePassword('a', 'x'.repeat(4097))],
+  ['a number of hosts that is none', (vault) => vault.deletePassword('a', -1)],
+  ['an id that is not text', (vault) => vault.deletePassword({})]
+])('refuses %s, and sends nothing', (_, call) => {
+  const { vault, sent } = vaultThatAnswers(() => undefined)
+  expect(() => call(vault)).toThrow('Invalid value from the page')
+  expect(sent).toEqual([])
+})
+
 test.each([undefined, 5, 'x'.repeat(1025)])('refuses %s as a master password', (value) => {
   const { vault, sent } = vaultThatAnswers(() => undefined)
   expect(() => vault.unlock(value)).toThrow('Invalid value from the page')

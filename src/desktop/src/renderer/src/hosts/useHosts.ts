@@ -35,7 +35,11 @@ export interface HostsState {
 }
 
 /** The engine has another list than the user sees. */
-const changedCodes: number[] = [errorCodes.unknownHost, errorCodes.folderChanged]
+const changedCodes: number[] = [
+  errorCodes.unknownHost,
+  errorCodes.folderChanged,
+  errorCodes.hostChanged
+]
 
 const nothing: HostList = { hosts: [], folders: [] }
 

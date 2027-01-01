@@ -155,6 +155,7 @@ public sealed class PasswordVault : ISavedPasswords, IDisposable
                 id = contents.Add(name, password.Copy(), host);
             },
             cancellationToken);
+        _changed();
         return id;
     }
 
@@ -171,11 +172,51 @@ public sealed class PasswordVault : ISavedPasswords, IDisposable
     /// <summary>Puts another password in the place of a saved one, for all the hosts that use it.</summary>
     /// <returns>Whether it did. Not when something else took the place of that version already.</returns>
     /// <exception cref="VaultException">Nothing was saved.</exception>
-    public async Task<bool> UpdateAsync(SavedPasswordVersion old, Secret password, CancellationToken cancellationToken)
+    public Task<bool> UpdateAsync(SavedPasswordVersion old, Secret password, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(old);
+        return ReplaceAsync(old.Id, old, password, cancellationToken);
+    }
+
+    /// <summary>Likewise, whatever is there now.</summary>
+    /// <exception cref="VaultException">Nothing was saved.</exception>
+    public Task ReplaceAsync(string id, Secret password, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        return ReplaceAsync(id, old: null, password, cancellationToken);
+    }
+
+    /// <summary>Gives a password another name.</summary>
+    /// <exception cref="VaultException">Nothing was saved.</exception>
+    public async Task RenameAsync(string id, string name, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        ArgumentNullException.ThrowIfNull(name);
+        await ChangeAsync(
+            contents =>
+            {
+                if (contents.Find(id) is not { } entry)
+                {
+                    throw new VaultException(VaultProblem.UnknownPassword);
+                }
+
+                // Its own name in other capitals is free.
+                if (contents.HasName(name, exceptId: id))
+                {
+                    throw new VaultException(VaultProblem.NameTaken);
+                }
+
+                contents.Replace(entry with { Name = name });
+            },
+            cancellationToken);
+        _changed();
+    }
+
+    private async Task<bool> ReplaceAsync(string id, SavedPasswordVersion? old, Secret password, CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(password);
         var isCurrent = false;
+        var number = 0;
         var refusals = 0;
         try
         {
@@ -184,29 +225,38 @@ public sealed class PasswordVault : ISavedPasswords, IDisposable
                 {
                     lock (_lock)
                     {
-                        isCurrent = IsCurrent(old);
+                        isCurrent = old is null || IsCurrent(old);
                         if (!isCurrent)
                         {
                             return;
                         }
 
-                        if (!contents.ChangePassword(old.Id, password.Copy()))
+                        if (!contents.ChangePassword(id, password.Copy()))
                         {
                             throw new VaultException(VaultProblem.UnknownPassword);
                         }
 
                         // What a host refuses from now on, or refused a moment ago, was the old one.
-                        _replacements[old.Id] = old.Number + 1;
-                        _refused.Remove(old.Id, out refusals);
+                        _replacements[id] = number = _replacements.GetValueOrDefault(id) + 1;
+                        _refused.Remove(id, out refusals);
                     }
                 },
                 cancellationToken);
         }
-        catch when (refusals > 0)
+        catch when (number > 0)
         {
+            // The old one is still there, and what hosts say of it counts.
             lock (_lock)
             {
-                _refused[old.Id] = _refused.GetValueOrDefault(old.Id) + refusals;
+                if (_replacements[id] == number)
+                {
+                    _replacements[id]--;
+                }
+
+                if (refusals > 0)
+                {
+                    _refused[id] = _refused.GetValueOrDefault(id) + refusals;
+                }
             }
 
             throw;
@@ -241,9 +291,10 @@ public sealed class PasswordVault : ISavedPasswords, IDisposable
 
     /// <summary>Deletes a password, if it is there.</summary>
     /// <exception cref="VaultException">Nothing was deleted.</exception>
-    public Task DeleteAsync(string id, CancellationToken cancellationToken)
+    public async Task DeleteAsync(string id, CancellationToken cancellationToken)
     {
-        return ChangeAsync(contents => contents.Remove(id), cancellationToken);
+        await ChangeAsync(contents => contents.Remove(id), cancellationToken);
+        _changed();
     }
 
     [SuppressMessage("Reliability", "CA2000", Justification = "The caller disposes the password.")]

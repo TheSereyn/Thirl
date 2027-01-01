@@ -173,7 +173,7 @@ internal sealed class SessionSavedPassword(ISavedPasswords passwords, SavedPassw
             wanted = id;
         }
 
-        var turn = await tries.BeginAsync(wanted, cancellationToken);
+        var turn = await tries.BeginAsync(wanted, passwords.IsCurrent, cancellationToken);
         SavedPasswordAnswer? answer = null;
         var isGiven = false;
         try
@@ -240,7 +240,7 @@ internal sealed class SessionSavedPassword(ISavedPasswords passwords, SavedPassw
     {
         lock (_lock)
         {
-            _turn?.End(isAccepted);
+            _turn?.End(isAccepted, _offered);
             _turn = null;
         }
     }

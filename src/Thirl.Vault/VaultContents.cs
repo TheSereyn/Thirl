@@ -51,9 +51,11 @@ internal sealed class VaultContents : IDisposable
         return entry.Id;
     }
 
-    public bool HasName(string name)
+    /// <param name="name">The name.</param>
+    /// <param name="exceptId">A password that may have it.</param>
+    public bool HasName(string name, string? exceptId = null)
     {
-        return _entries.Exists(entry => IsSameName(entry.Name, name));
+        return _entries.Exists(entry => entry.Id != exceptId && IsSameName(entry.Name, name));
     }
 
     /// <summary>Whether a password can have this name.</summary>

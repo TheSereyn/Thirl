@@ -36,7 +36,7 @@ export interface Fake {
   vault: VaultState
   /** What is in it. A password that is saved with a host gets the id password-1, password-2 and so on. */
   passwords: SavedPassword[]
-  /** Makes creating and unlocking the vault fail with this code. */
+  /** Makes every change to the vault fail with this code. */
   vaultRefusal: number | undefined
   /** The answer to settings.read(). */
   stored: StoredSettings
@@ -161,13 +161,21 @@ export function installFakeApi(): void {
     fake.passwords = [...fake.passwords, { id, name, wasRefused: false }]
     return { ...details, passwordId: id }
   }
-  const openVault = async (...call: unknown[]): Promise<Result<void>> => {
+  const changeVault = (change: () => void, ...call: unknown[]): Result<void> => {
     fake.calls.push(call)
     if (fake.vaultRefusal !== undefined) return { ok: false, code: fake.vaultRefusal }
-    fake.vault = 'open'
+    change()
     vaultListeners.forEach((listener) => listener())
     return { ok: true, value: undefined }
   }
+
+  const openVault = (...call: unknown[]): Result<void> =>
+    changeVault(
+      () => {
+        fake.vault = 'open'
+      },
+      ...call
+    )
 
   const api: Api = {
     engine: {
@@ -338,8 +346,47 @@ export function installFakeApi(): void {
       read: async () => ({ ok: true, value: fake.vault }),
       listPasswords: async () =>
         fake.vault === 'open' ? { ok: true, value: fake.passwords } : { ok: false, code: 1018 },
-      create: (masterPassword) => openVault('createVault', masterPassword),
-      unlock: (masterPassword) => openVault('unlockVault', masterPassword),
+      create: async (masterPassword) => openVault('createVault', masterPassword),
+      unlock: async (masterPassword) => openVault('unlockVault', masterPassword),
+      renamePassword: async (id, name) =>
+        changeVault(
+          () => {
+            fake.passwords = fake.passwords.map((it) => (it.id === id ? { ...it, name } : it))
+          },
+          'renamePassword',
+          id,
+          name
+        ),
+      replacePassword: async (id, password) =>
+        changeVault(
+          () => {
+            fake.passwords = fake.passwords.map((it) =>
+              it.id === id ? { ...it, wasRefused: false } : it
+            )
+          },
+          'replacePassword',
+          id,
+          password
+        ),
+      deletePassword: async (id, hosts) => {
+        const users = fake.hosts.filter(({ passwordId }) => passwordId === id).length
+        if (hosts !== undefined && hosts !== users) return { ok: false, code: 1032 }
+        const result = changeVault(
+          () => {
+            fake.passwords = fake.passwords.filter((it) => it.id !== id)
+          },
+          'deletePassword',
+          id,
+          hosts
+        )
+        if (!result.ok) return result
+        return changeHosts(({ hosts, folders }) => ({
+          hosts: hosts.map((host) =>
+            host.passwordId === id ? { ...host, passwordId: undefined } : host
+          ),
+          folders
+        }))
+      },
       onChange: (callback) => {
         vaultListeners.add(callback)
         return () => vaultListeners.delete(callback)

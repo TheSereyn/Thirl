@@ -172,6 +172,13 @@ export function App(): React.JSX.Element {
         <SettingsDialog
           settings={settings}
           onChange={change}
+          passwords={{
+            ready: engine.state === 'running',
+            // A list that cannot be read looks empty, and would say that no host uses them.
+            hosts: hosts.problem ? undefined : list?.hosts,
+            onHosts: hosts.take,
+            say: (text) => dispatch({ type: 'say', text })
+          }}
           onClose={() => {
             setDialog(undefined)
             dispatch({ type: 'return' })

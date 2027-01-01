@@ -9,7 +9,7 @@ import {
 } from '../shared/hosts'
 import type { Result } from '../shared/result'
 import { longestPassword, longestPasswordName } from '../shared/vault'
-import { callsTo, checkText, invalid, type Call } from './calls'
+import { callsTo, checkCount, checkId, checkText, invalid, type Call } from './calls'
 import { parseHostList, parseStoredHosts } from './messages'
 import { checkDestination } from './sessions'
 
@@ -72,11 +72,6 @@ export class HostCalls {
   }
 }
 
-/** Any short text, because the engine knows what there is. */
-function checkId(value: unknown): string {
-  return checkText(value, 100)
-}
-
 function checkDetails(value: unknown): HostDetails {
   const destination = checkDestination(value)
   if (typeof value !== 'object' || value === null || !('name' in value) || !('notes' in value)) {
@@ -103,11 +98,4 @@ function checkNewPassword(value: unknown): { newPassword?: string; passwordName?
 /** Nothing for a place at the top. */
 function inFolder<Name extends string>(name: Name, id: unknown): Partial<Record<Name, string>> {
   return id === undefined ? {} : ({ [name]: checkId(id) } as Record<Name, string>)
-}
-
-function checkCount(value: unknown): number {
-  if (!Number.isSafeInteger(value) || Number(value) < 0) {
-    throw new Error('Invalid value from the page')
-  }
-  return Number(value)
 }

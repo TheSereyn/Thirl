@@ -157,6 +157,10 @@ export class SessionRunner {
     if (this.#current) await window.api.sessions.skipSavedPassword(this.#current.id)
   }
 
+  async useSavedPassword(): Promise<void> {
+    if (this.#current) await window.api.sessions.useSavedPassword(this.#current.id)
+  }
+
   async answerQuestions(answers: string[]): Promise<void> {
     if (this.#current) await window.api.sessions.answerQuestions(this.#current.id, answers)
   }

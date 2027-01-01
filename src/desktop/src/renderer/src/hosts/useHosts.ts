@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { EngineStatus } from '../../../shared/engineStatus'
 import type { HostDetails, HostList } from '../../../shared/hosts'
 import { errorCodes, type Result } from '../../../shared/result'
+import type { NewPassword } from '../../../shared/vault'
 import { countHosts, foldersIn, type FolderPlace } from './tree'
 import type { PasswordRemoval } from './words'
 
@@ -19,9 +20,9 @@ export interface HostsState {
   /** Likewise. */
   removal: PasswordRemoval | undefined
   /** @param newPassword One to save for it. */
-  add: (details: HostDetails, newPassword?: string) => Change
+  add: (details: HostDetails, newPassword?: NewPassword) => Change
   /** @param newPassword One to save for it. */
-  change: (id: string, details: HostDetails, newPassword?: string) => Change
+  change: (id: string, details: HostDetails, newPassword?: NewPassword) => Change
   remove: (id: string) => Change
   addFolder: (name: string, parentId?: string) => Change
   renameFolder: (id: string, name: string) => Change

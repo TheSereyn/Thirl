@@ -61,6 +61,12 @@ public enum VaultProblem
 
     /// <summary>It would be larger than a vault may be.</summary>
     Full,
+
+    /// <summary>Another password has this name.</summary>
+    NameTaken,
+
+    /// <summary>There is no password with this id.</summary>
+    UnknownPassword,
 }
 
 /// <summary>What the user can do with the vault now.</summary>

@@ -89,4 +89,10 @@ public static class ErrorCodes
 
     /// <summary>The vault cannot hold more.</summary>
     public const int VaultFull = 1029;
+
+    /// <summary>Another saved password has this name.</summary>
+    public const int PasswordNameTaken = 1030;
+
+    /// <summary>There is no saved password with this id. Another running copy of Thirl can have deleted it.</summary>
+    public const int UnknownPassword = 1031;
 }

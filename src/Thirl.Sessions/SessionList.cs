@@ -18,6 +18,8 @@ public sealed class SessionList(Transports transports, TrustedHosts trustedHosts
 {
     private readonly Retries _retries = new(time);
 
+    private readonly SavedPasswordTries _tries = new(time);
+
     private readonly ConcurrentDictionary<string, Session> _sessions = new();
 
     /// <summary>The user switches the keeping of passwords on or off. Off forgets every kept one at once.</summary>
@@ -40,7 +42,7 @@ public sealed class SessionList(Transports transports, TrustedHosts trustedHosts
     public Session Open(HostAddress address, TerminalSize size, string? savedPasswordId = null)
     {
         ArgumentNullException.ThrowIfNull(address);
-        var saved = new SessionSavedPassword(savedPasswords, savedPasswordId, address.Place);
+        var saved = new SessionSavedPassword(savedPasswords, _tries, savedPasswordId, address.Place);
         return Open(session => new SshLink(session, transports.Ssh, trustedHosts, passwords, saved, address), size);
     }
 

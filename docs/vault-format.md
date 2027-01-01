@@ -45,7 +45,8 @@ JSON in UTF-8, followed by spaces up to a multiple of 4,096 bytes, so that the s
       "id": "0f3a…",
       "name": "admin@switch-1.example.com",
       "password": "c2VjcmV0",
-      "hosts": ["switch-1.example.com:22"]
+      "hosts": ["switch-1.example.com:22"],
+      "refused": true
     }
   ]
 }
@@ -55,10 +56,11 @@ JSON in UTF-8, followed by spaces up to a multiple of 4,096 bytes, so that the s
 - **name:** 1 to 600 characters, with no control characters. No two are the same, also not when only capitals differ.
 - **password:** its UTF-8 bytes in base64, 1 to 16,384 of them. Base64 needs no escapes, so no JSON code makes a copy to undo them.
 - **hosts:** where the password may be sent ([ADR 0007](adr/0007-saved-passwords-are-tied-to-hosts.md)). `hosts.json` is a plain file, so a change there must not lead a password to another host. Each is the host as Thirl connects to it, in lower case and with an IPv6 address in brackets, then a colon and the port, which is always there. They are compared byte for byte.
+- **refused:** `true` once a host refused the password, until the user says that it is right. Thirl then asks before it sends it anywhere. This member is left out otherwise, and `false` is not valid.
 
 An unknown, missing or repeated member, an id or a name that occurs twice, or a value that is not as above makes the file damaged. Before Thirl writes a file, it reads the new bytes in the same way, so it never saves a vault that it would refuse to open.
 
-A host gets on the list in two ways. The user saves the password for it, or changes the address of a saved host in Thirl while the vault is open. The second counts only if the address before the change was on the list and the saved host keeps the same password. Otherwise somebody who changed `hosts.json` could wait for the user's next edit.
+A host gets on the list in three ways. The user saves or chooses the password for it, or agrees when Thirl asks whether to send it there, or changes the address of a saved host in Thirl while the vault is open. The last counts only if the address before the change was on the list and the saved host keeps the same password. Otherwise somebody who changed `hosts.json` could wait for the user's next edit.
 
 ## Reading it
 

@@ -65,8 +65,11 @@ public sealed record AnswerPasswordRequest(string SessionId, string Password)
     }
 }
 
-/// <summary>The user types the password of the host, in <see cref="SessionPhase.AwaitingUnlock"/>, instead of the master password.</summary>
+/// <summary>The user types the password of the host, in <see cref="SessionPhase.AwaitingUnlock"/> and <see cref="SessionPhase.AwaitingSavedPassword"/>.</summary>
 public sealed record SkipSavedPasswordRequest(string SessionId);
+
+/// <summary>The user wants the saved password sent to the host, in <see cref="SessionPhase.AwaitingSavedPassword"/>. The vault remembers it.</summary>
+public sealed record UseSavedPasswordRequest(string SessionId);
 
 /// <summary>The answers to the questions in <see cref="SessionPhase.AwaitingAnswers"/>, in their order.</summary>
 public sealed record AnswerQuestionsRequest(string SessionId, IReadOnlyList<string> Answers)
@@ -139,6 +142,7 @@ public sealed record StopRetryingRequest(string SessionId);
 /// <param name="PortGroup">Whose members may use the serial port, when it ended because the user may not and this is known.</param>
 /// <param name="Again">Whether the last answer was wrong, in <see cref="SessionPhase.AwaitingPassword"/> and <see cref="SessionPhase.AwaitingAnswers"/>.</param>
 /// <param name="SavedPassword">Why the saved password did not sign it in, likewise, when it has one. A code, such as <c>refused</c>.</param>
+/// <param name="PasswordQuestion">What to decide, in <see cref="SessionPhase.AwaitingSavedPassword"/>.</param>
 /// <param name="Instruction">What the host says about its questions, in <see cref="SessionPhase.AwaitingAnswers"/>. Plain text that can be empty.</param>
 /// <param name="Questions">What the host asks, in <see cref="SessionPhase.AwaitingAnswers"/>.</param>
 /// <param name="Attempt">The number of the next attempt, from 1, in <see cref="SessionPhase.WaitingToReconnect"/>.</param>
@@ -156,10 +160,17 @@ public sealed record SessionChanged(
     PortGroupInfo? PortGroup = null,
     bool? Again = null,
     string? SavedPassword = null,
+    PasswordQuestionInfo? PasswordQuestion = null,
     string? Instruction = null,
     IReadOnlyList<HostQuestionInfo>? Questions = null,
     int? Attempt = null,
     int? DelayMilliseconds = null);
+
+/// <summary>Whether to send a saved password to the host.</summary>
+/// <param name="Name">What the user calls it.</param>
+/// <param name="IsOtherHost">It was not chosen for this host.</param>
+/// <param name="WasRefused">A host refused it.</param>
+public sealed record PasswordQuestionInfo(string Name, bool IsOtherHost, bool WasRefused);
 
 /// <param name="Text">The question, in the words of the host.</param>
 /// <param name="IsVisible">Whether the answer may show while the user types it.</param>
@@ -201,6 +212,9 @@ public enum SessionPhase
 
     /// <summary>The user unlocks the vault, or types the password of the host instead.</summary>
     AwaitingUnlock,
+
+    /// <summary>The user decides whether the saved password goes to this host, or types the password of the host instead.</summary>
+    AwaitingSavedPassword,
 
     AwaitingPassword,
     AwaitingAnswers,

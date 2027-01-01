@@ -66,11 +66,18 @@ public sealed partial class SshTransport(TimeSpan stepLimit, TimeSpan heartBeat)
         {
             // Any exception, because SSH.NET passes on whatever a malformed answer of the host causes.
             client.Dispose();
+            var reason = progress.ReasonOf(error);
+            if (reason is EndReason.SignInFailed or EndReason.ClosedByHost)
+            {
+                // It hung up instead of saying no.
+                request.Refused();
+            }
+
             throw refused
                 ? new HostKeyRefusedException("The host's key was not accepted.", error)
                 : new TransportException("The host could not be reached or refused to sign in.", error)
                 {
-                    Reason = progress.ReasonOf(error) ?? ReasonOf(error, connection),
+                    Reason = reason ?? ReasonOf(error, connection),
                     SignInMethods = MethodsWantedIn(error),
                 };
         }

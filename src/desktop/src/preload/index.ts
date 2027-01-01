@@ -13,7 +13,7 @@ import type {
   TerminalSize
 } from '../shared/session'
 import type { Settings, StoredSettings } from '../shared/settings'
-import type { VaultState } from '../shared/vault'
+import type { NewPassword, SavedPassword, VaultState } from '../shared/vault'
 
 const api = {
   engine: {
@@ -33,9 +33,12 @@ const api = {
       ipcRenderer.invoke('session:answerHostKey', sessionId, answer),
     answerPassword: (sessionId: string, password: string): Promise<Result<void>> =>
       ipcRenderer.invoke('session:answerPassword', sessionId, password),
-    /** The user types the password of the host, instead of unlocking the saved one. */
+    /** The user types the password of the host, instead of unlocking or sending the saved one. */
     skipSavedPassword: (sessionId: string): Promise<Result<void>> =>
       ipcRenderer.invoke('session:skipSavedPassword', sessionId),
+    /** Sends the saved password to the host, now and later, because the user agreed. */
+    useSavedPassword: (sessionId: string): Promise<Result<void>> =>
+      ipcRenderer.invoke('session:useSavedPassword', sessionId),
     /** The answers are in the order of the questions. */
     answerQuestions: (sessionId: string, answers: string[]): Promise<Result<void>> =>
       ipcRenderer.invoke('session:answerQuestions', sessionId, answers),
@@ -96,11 +99,14 @@ const api = {
   hosts: {
     read: (): Promise<Result<StoredHosts>> => ipcRenderer.invoke('hosts:read'),
     /** Saves a host. Returns the list with the new one, which is last. A new password goes into the vault, which has to be open. */
-    add: (details: HostDetails, newPassword?: string): Promise<Result<HostList>> =>
+    add: (details: HostDetails, newPassword?: NewPassword): Promise<Result<HostList>> =>
       ipcRenderer.invoke('hosts:add', details, newPassword),
     /** Replaces every detail of a host. Returns the new list. The same goes for a new password. */
-    change: (id: string, details: HostDetails, newPassword?: string): Promise<Result<HostList>> =>
-      ipcRenderer.invoke('hosts:change', id, details, newPassword),
+    change: (
+      id: string,
+      details: HostDetails,
+      newPassword?: NewPassword
+    ): Promise<Result<HostList>> => ipcRenderer.invoke('hosts:change', id, details, newPassword),
     /** Returns what is left. */
     delete: (id: string): Promise<Result<HostList>> => ipcRenderer.invoke('hosts:delete', id),
     /** Makes a folder, at the top or in another one. Returns the list with it. */
@@ -119,13 +125,16 @@ const api = {
   vault: {
     /** Whether the saved passwords can be used. No call ever returns one of them. */
     read: (): Promise<Result<VaultState>> => ipcRenderer.invoke('vault:read'),
+    /** The names of the saved passwords. Only an open vault has an answer. */
+    listPasswords: (): Promise<Result<SavedPassword[]>> =>
+      ipcRenderer.invoke('vault:listPasswords'),
     /** Makes a vault and opens it. Nobody can recover its master password. */
     create: (masterPassword: string): Promise<Result<void>> =>
       ipcRenderer.invoke('vault:create', masterPassword),
     /** Opens the vault until Thirl closes. */
     unlock: (masterPassword: string): Promise<Result<void>> =>
       ipcRenderer.invoke('vault:unlock', masterPassword),
-    /** Calls back when read() can have another answer. Returns a function that stops it. */
+    /** Calls back when read() or listPasswords() can have another answer. Returns a function that stops it. */
     onChange: (callback: () => void): (() => void) => {
       const listener = (): void => callback()
       ipcRenderer.on('vault:change', listener)

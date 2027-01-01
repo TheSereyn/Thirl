@@ -11,7 +11,8 @@ namespace Thirl.Vault;
 /// <param name="Name">What the user knows it by.</param>
 /// <param name="Password">The password itself.</param>
 /// <param name="Hosts">Where it may be sent.</param>
-internal sealed record VaultEntry(string Id, string Name, Secret Password, IReadOnlyList<HostPlace> Hosts);
+/// <param name="WasRefused">A host refused it, and the user has not said since that it is right.</param>
+internal sealed record VaultEntry(string Id, string Name, Secret Password, IReadOnlyList<HostPlace> Hosts, bool WasRefused = false);
 
 /// <summary>All that the vault holds, decrypted. Overwritten when it is disposed.</summary>
 internal sealed class VaultContents : IDisposable
@@ -48,6 +49,17 @@ internal sealed class VaultContents : IDisposable
         var entry = new VaultEntry(Guid.NewGuid().ToString("N"), FreeName(name), password, [host]);
         _entries.Add(entry);
         return entry.Id;
+    }
+
+    public bool HasName(string name)
+    {
+        return _entries.Exists(entry => IsSameName(entry.Name, name));
+    }
+
+    /// <summary>Whether a password can have this name.</summary>
+    public static bool IsName(string name)
+    {
+        return name.Length <= LongestName && !string.IsNullOrWhiteSpace(name) && !name.Any(char.IsControl);
     }
 
     /// <summary>Puts a changed entry in the place of the one with its id.</summary>
@@ -131,6 +143,11 @@ internal sealed class VaultContents : IDisposable
             }
 
             writer.WriteEndArray();
+            if (entry.WasRefused)
+            {
+                writer.WriteBoolean("refused", true);
+            }
+
             writer.WriteEndObject();
         }
 
@@ -162,6 +179,7 @@ internal sealed class VaultContents : IDisposable
         string? name = null;
         Secret? password = null;
         IReadOnlyList<HostPlace>? hosts = null;
+        var wasRefused = false;
         try
         {
             while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
@@ -178,10 +196,15 @@ internal sealed class VaultContents : IDisposable
                 {
                     password = ReadPassword(ref reader);
                 }
+                else if (hosts is null && reader.ValueTextEquals("hosts"))
+                {
+                    hosts = ReadHosts(ref reader);
+                }
                 else
                 {
-                    Check(hosts is null && reader.ValueTextEquals("hosts"));
-                    hosts = ReadHosts(ref reader);
+                    Check(!wasRefused && reader.ValueTextEquals("refused"));
+                    Expect(ref reader, JsonTokenType.True);
+                    wasRefused = true;
                 }
             }
 
@@ -191,7 +214,7 @@ internal sealed class VaultContents : IDisposable
             }
 
             Check(_entries.TrueForAll(entry => entry.Id != id && !IsSameName(entry.Name, name)));
-            _entries.Add(new VaultEntry(id, name, password, hosts));
+            _entries.Add(new VaultEntry(id, name, password, hosts, wasRefused));
         }
         catch
         {
@@ -263,7 +286,7 @@ internal sealed class VaultContents : IDisposable
         return Enumerable.Range(2, int.MaxValue - 2)
             .Select(number => $"{wanted} ({number})")
             .Prepend(wanted)
-            .First(name => _entries.TrueForAll(entry => !IsSameName(entry.Name, name)));
+            .First(name => !HasName(name));
     }
 
     /// <summary>Writes into memory that does not grow.</summary>

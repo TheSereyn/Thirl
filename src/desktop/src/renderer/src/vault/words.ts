@@ -1,6 +1,6 @@
 import { errorCodes } from '../../../shared/result'
 import type { SavedPasswordProblem } from '../../../shared/session'
-import { shortestMasterPassword, type VaultState } from '../../../shared/vault'
+import { shortestMasterPassword, type SavedPassword, type VaultState } from '../../../shared/vault'
 
 /** Why the vault did not do what was asked. Undefined when the code is about something else. */
 export function describeVaultProblem(code: number): string | undefined {
@@ -23,6 +23,10 @@ export function describeVaultProblem(code: number): string | undefined {
       return 'Thirl is still checking another master password. Try again in a moment.'
     case errorCodes.vaultFull:
       return 'The vault is full.'
+    case errorCodes.passwordNameTaken:
+      return 'Another saved password has this name. Choose another name, or use that password.'
+    case errorCodes.unknownPassword:
+      return 'This saved password is no longer in the vault. Choose another one.'
     case errorCodes.vaultClosed:
     case errorCodes.vaultMissing:
     case errorCodes.vaultAlreadyThere:
@@ -46,6 +50,11 @@ export function describeVaultState(state: VaultState | undefined): string | unde
   }
 }
 
+/** How a list of saved passwords shows one. */
+export function describePassword({ name, wasRefused }: SavedPassword): string {
+  return wasRefused ? `${name} (refused by a host)` : name
+}
+
 /** Why the user has to type a password that is saved. Undefined when they chose to. */
 export function describeSavedPassword(problem: SavedPasswordProblem): string | undefined {
   switch (problem) {
@@ -53,10 +62,8 @@ export function describeSavedPassword(problem: SavedPasswordProblem): string | u
       return 'The host did not accept the saved password. Type the right one.'
     case 'missing':
       return 'The saved password of this host is not in the vault.'
-    case 'otherHost':
-      return 'The saved password is not for this address, so Thirl did not send it. To use one here, edit the host and save its password.'
     case 'unavailable':
-      return 'Thirl could not read the saved password. The vault can be damaged, or from a newer version of Thirl. Thirl leaves the file as it is.'
+      return 'Thirl could not use the saved password. The vault can be damaged, or from a newer version of Thirl. Thirl leaves the file as it is.'
     case 'closed':
       return undefined
   }

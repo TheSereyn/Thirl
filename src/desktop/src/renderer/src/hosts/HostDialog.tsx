@@ -5,7 +5,9 @@ import {
   type HostDetails,
   type SavedHost
 } from '../../../shared/hosts'
+import type { Result } from '../../../shared/result'
 import { sessionKinds, type Destination } from '../../../shared/session'
+import type { NewPassword } from '../../../shared/vault'
 import { CloseDialog } from '../controls/closeDialog'
 import { Dialog } from '../controls/Dialog'
 import { PrimaryButton } from '../controls/PrimaryButton'
@@ -21,6 +23,10 @@ import { PlaceField } from './PlaceField'
 import { existingFolderId, type FolderPlace } from './tree'
 import type { Change } from './useHosts'
 import { useSave } from './useSave'
+import type { SaveProblem } from './words'
+
+/** Where PasswordFields says what is wrong. */
+const passwordFields: SaveProblem['field'][] = ['masterPassword', 'passwordName', 'savedPassword']
 
 const placeholders = { ssh: 'user@host or user@host:port', telnet: 'host or host:port' }
 
@@ -36,7 +42,7 @@ interface HostDialogProps {
   /** Whether the engine can look for serial ports. */
   ready: boolean
   /** Gets a password to save for it, when the user typed one. The vault is open then. */
-  onSave: (details: HostDetails, newPassword?: string) => Change
+  onSave: (details: HostDetails, newPassword?: NewPassword) => Change
   /** What the window has to say. It cannot do so behind the dialog. */
   children: React.ReactNode
   onClose: () => void
@@ -68,8 +74,12 @@ function HostForm(props: HostDialogProps): React.JSX.Element {
   const isAddressWrong = problem?.field === 'address'
   const problemId = isAddressWrong ? `${id}-problem` : undefined
   const [choice, setChoice] = useState<PasswordChoice>(host?.passwordId ? 'saved' : 'ask')
+  const [chosenId, setChosenId] = useState('')
   const vault = useVault(ready)
+  // The names are in the vault too.
+  const hasToUnlock = kind === 'ssh' && choice === 'existing' && vault.state === 'closed'
   const password = useRef<HTMLInputElement>(null)
+  const passwordName = useRef<HTMLInputElement>(null)
   const masterPassword = useRef<HTMLInputElement>(null)
   const form = useRef<HTMLFormElement>(null)
 
@@ -82,15 +92,20 @@ function HostForm(props: HostDialogProps): React.JSX.Element {
     const details = { ...destination, name, notes, ...(folderId && { folderId }) }
     if (kind !== 'ssh' || choice === 'ask') return onSave(details)
     if (choice === 'saved') return onSave({ ...details, passwordId: host?.passwordId })
-    const newPassword = password.current?.value ?? ''
-    const opened = await openVault(vault.state, masterPassword.current?.value ?? '')
+    if (choice === 'existing') return onSave({ ...details, passwordId: chosenId })
+    const called = passwordName.current?.value.trim()
+    const newPassword = { text: password.current?.value ?? '', ...(called && { name: called }) }
+    const opened = await unlock()
     const saved = opened.ok ? await onSave(details, newPassword) : opened
     if (!saved.ok) vault.refresh()
     return saved
   }
 
-  const isMasterPasswordWrong = problem?.field === 'masterPassword'
-  const reason = problem && !isMasterPasswordWrong && (
+  const unlock = (): Promise<Result<void>> =>
+    openVault(vault.state, masterPassword.current?.value ?? '')
+
+  const isInPassword = !!problem?.field && passwordFields.includes(problem.field)
+  const reason = problem && !isInPassword && (
     <p id={problemId} className={styles.problem} role="alert">
       {problem.text}
     </p>
@@ -102,7 +117,9 @@ function HostForm(props: HostDialogProps): React.JSX.Element {
       className={`stack ${styles.form}`}
       onSubmit={(event) => {
         event.preventDefault()
-        if (!isSaving) save(change)
+        if (isSaving) return
+        if (hasToUnlock) save(unlock, { stays: true })
+        else save(change)
       }}
     >
       <SelectField
@@ -166,9 +183,13 @@ function HostForm(props: HostDialogProps): React.JSX.Element {
           onChoice={setChoice}
           hasSaved={host?.passwordId !== undefined}
           vault={vault.state}
+          passwords={vault.passwords}
+          chosenId={chosenId}
+          onChosenId={setChosenId}
           password={password}
+          passwordName={passwordName}
           masterPassword={masterPassword}
-          problem={isMasterPasswordWrong ? problem.text : undefined}
+          problem={isInPassword ? problem : undefined}
           isWorking={isSaving}
         />
       )}
@@ -196,7 +217,7 @@ function HostForm(props: HostDialogProps): React.JSX.Element {
       </p>
       {!isAddressWrong && reason}
       <div className="cluster">
-        <PrimaryButton>Save</PrimaryButton>
+        <PrimaryButton>{hasToUnlock ? 'Unlock' : 'Save'}</PrimaryButton>
         <button type="button" onClick={close}>
           Cancel
         </button>

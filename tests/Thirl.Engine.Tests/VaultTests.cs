@@ -59,6 +59,45 @@ public sealed class VaultTests : VaultScenario
     }
 
     [Test]
+    public async Task AHost_CanHaveAPasswordThatIsThereAlready(CancellationToken cancellationToken)
+    {
+        await using var engine = new EngineClient(DataFolder);
+        await engine.CallAsync("vault/create", new { masterPassword = Master }, cancellationToken);
+        var first = await engine.CallAsync("hosts/add", new { name = "", kind = "ssh", address = "admin@switch-1.example.com", notes = "", newPassword = "s3cret", passwordName = " Lab " }, cancellationToken);
+        var passwordId = PasswordIdOf(first.GetProperty("hosts")[0]);
+        var list = await PasswordsAsync(engine, cancellationToken);
+        await Assert.That(list.GetArrayLength()).IsEqualTo(1);
+        await Assert.That(list[0].GetProperty("name").GetString()).IsEqualTo("Lab");
+        await Assert.That(list.GetRawText()).DoesNotContain("s3cret");
+
+        // For a new host, and for one that asked each time.
+        await engine.CallAsync("hosts/add", new { name = "", kind = "ssh", address = "admin@switch-2.example.com", notes = "", passwordId }, cancellationToken);
+        var third = (await engine.CallAsync("hosts/add", new { name = "", kind = "ssh", address = "admin@switch-3.example.com", notes = "" }, cancellationToken)).GetProperty("hosts")[2];
+        var changed = await engine.CallAsync("hosts/change", new { id = IdOf(third), name = "", kind = "ssh", address = "admin@switch-3.example.com", notes = "", passwordId }, cancellationToken);
+
+        await Assert.That(changed.GetProperty("hosts").EnumerateArray().Select(PasswordIdOf).Distinct()).HasSingleItem();
+        await Assert.That((await PasswordsAsync(engine, cancellationToken)).GetArrayLength()).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task APassword_ThatCannotBeChosenOrNamed_LeavesTheHostsAsTheyAre(CancellationToken cancellationToken)
+    {
+        await SaveAsync("admin@switch-1.example.com", "s3cret", cancellationToken);
+        await using var engine = new EngineClient(DataFolder);
+        await Assert.That(await engine.RefusalAsync("vault/listPasswords", new { }, cancellationToken)).IsEqualTo(ErrorCodes.VaultClosed);
+        var unknown = new { name = "", kind = "ssh", address = "admin@switch-2.example.com", notes = "", passwordId = "nothing" };
+        await Assert.That(await engine.RefusalAsync("hosts/add", unknown, cancellationToken)).IsEqualTo(ErrorCodes.VaultClosed);
+        await engine.CallAsync("vault/unlock", new { masterPassword = Master }, cancellationToken);
+
+        await Assert.That(await engine.RefusalAsync("hosts/add", unknown, cancellationToken)).IsEqualTo(ErrorCodes.UnknownPassword);
+        var taken = new { name = "", kind = "ssh", address = "admin@switch-2.example.com", notes = "", newPassword = "other", passwordName = "ADMIN@switch-1.example.com" };
+        await Assert.That(await engine.RefusalAsync("hosts/add", taken, cancellationToken)).IsEqualTo(ErrorCodes.PasswordNameTaken);
+
+        await Assert.That((await engine.CallAsync("hosts/read", null, cancellationToken)).GetProperty("hosts").GetArrayLength()).IsEqualTo(1);
+        await Assert.That((await PasswordsAsync(engine, cancellationToken)).GetArrayLength()).IsEqualTo(1);
+    }
+
+    [Test]
     public async Task ADamagedVault_IsReported_AndNeverOverwritten(CancellationToken cancellationToken)
     {
         await File.WriteAllTextAsync(VaultPath, "This is not a vault.", cancellationToken);
@@ -79,6 +118,11 @@ public sealed class VaultTests : VaultScenario
     [Arguments("hosts/add", """{"name":"","kind":"telnet","address":"switch-1.example.com","notes":"","newPassword":"s3cret"}""", -32602)]
     [Arguments("session/open", """{"kind":"ssh","address":"admin@switch-1.example.com","columns":80,"rows":24,"passwordId":" "}""", -32602)]
     [Arguments("session/open", """{"kind":"telnet","address":"switch-1.example.com","columns":80,"rows":24,"passwordId":"one"}""", -32602)]
+    [Arguments("hosts/add", """{"name":"","kind":"ssh","address":"switch-1.example.com","notes":"","newPassword":"s3cret","passwordName":" "}""", -32602)]
+    [Arguments("hosts/add", """{"name":"","kind":"ssh","address":"switch-1.example.com","notes":"","passwordName":"Lab"}""", -32602)]
+    [Arguments("hosts/add", """{"name":"","kind":"ssh","address":"switch-1.example.com","notes":"","passwordId":"one","newPassword":"s3cret"}""", -32602)]
+    [Arguments("vault/listPasswords", "{}", ErrorCodes.VaultMissing)]
+    [Arguments("session/useSavedPassword", """{"sessionId":"nobody"}""", ErrorCodes.UnknownSession)]
     [Arguments("session/skipSavedPassword", """{"sessionId":"nobody"}""", ErrorCodes.UnknownSession)]
     public async Task ACall_ThatCannotBeRight_IsRefused(string method, string request, int code, CancellationToken cancellationToken)
     {

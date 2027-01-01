@@ -1,4 +1,4 @@
-import { expect, test, type ElectronApplication } from '@playwright/test'
+import { expect, test, type ElectronApplication, type Locator } from '@playwright/test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { startOpenSshServer } from './opensshServer'
@@ -74,6 +74,52 @@ test('signs in with a saved password, also after a restart, and writes it nowher
     expect(filesWith(folder, masterPassword)).toEqual([])
     expect(logs.join('')).not.toContain(server.password)
     expect(logs.join('')).not.toContain(masterPassword)
+  } finally {
+    await server.stop()
+  }
+})
+
+test('several hosts share a saved password, and one that a host refused is sent only after a question', async () => {
+  const server = await startOpenSshServer()
+  try {
+    const app = await launchThirl()
+    const page = await readablePage(app)
+    const add = async (name: string, address: string): Promise<Locator> => {
+      await page.getByRole('button', { name: 'Add host' }).click()
+      const form = page.getByRole('dialog', { name: 'Add host' })
+      await form.getByLabel('Address').fill(address)
+      await form.getByLabel('Name (optional)').fill(name)
+      return form
+    }
+    const how = { name: 'Password', exact: true }
+    const wrong = await add('Core', server.address)
+    await wrong.getByRole('combobox', how).selectOption('Save a password')
+    await wrong.getByLabel('New password').fill('not the right one')
+    await wrong.getByLabel('Name of the password').fill('Lab')
+    await wrong.getByLabel('Master password', { exact: true }).fill(masterPassword)
+    await wrong.getByLabel('Master password again').fill(masterPassword)
+    await wrong.getByRole('button', { name: 'Save' }).click()
+    await expect(wrong).toHaveCount(0)
+    const shared = await add('Edge', server.address.replace('127.0.0.1', 'localhost'))
+    await shared.getByRole('combobox', how).selectOption('Choose a saved password')
+    await shared.getByRole('combobox', { name: 'Saved password' }).selectOption('Lab')
+    await shared.getByRole('button', { name: 'Save' }).click()
+    await expect(shared).toHaveCount(0)
+
+    const hosts = page.getByRole('list', { name: 'Saved hosts' })
+    await hosts.getByRole('button', { name: 'Core' }).first().click()
+    await page.getByRole('button', { name: 'Trust and connect' }).click()
+    await expect(page.getByRole('alert')).toContainText('did not accept the saved password')
+    await hosts.getByRole('button', { name: 'Edge' }).first().click()
+    await page.getByRole('button', { name: 'Trust and connect' }).click()
+    const question = page.getByRole('dialog', { name: 'Send the saved password to this host?' })
+    await expect(question).toContainText('did not accept the saved password “Lab”')
+    await question.getByRole('button', { name: 'Type the host’s password instead' }).click()
+    await expect(page.getByLabel(/^Password for .*@localhost/)).toBeFocused()
+    await page.keyboard.type(server.password)
+    await page.keyboard.press('Enter')
+    await expect(page.locator('.xterm-rows:visible')).toContainText('ready>')
+    await app.close()
   } finally {
     await server.stop()
   }

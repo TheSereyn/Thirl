@@ -16,17 +16,23 @@ internal sealed class TestGuard : IKeyGuard
 
     public IGuardedKey? TryCreate()
     {
-        return CanProtect ? new TestKey(this) : null;
+        return TryProtect(RandomNumberGenerator.GetBytes(32));
+    }
+
+    public IGuardedKey? TryProtect(ReadOnlySpan<byte> key)
+    {
+        return CanProtect ? new TestKey(this, key) : null;
     }
 
     private sealed class TestKey : IGuardedKey
     {
         private readonly TestGuard _guard;
-        private readonly byte[] _key = RandomNumberGenerator.GetBytes(32);
+        private readonly byte[] _key;
         private int _isDisposed;
 
-        public TestKey(TestGuard guard)
+        public TestKey(TestGuard guard, ReadOnlySpan<byte> key)
         {
+            _key = key.ToArray();
             _guard = guard;
             Interlocked.Increment(ref guard._held);
         }

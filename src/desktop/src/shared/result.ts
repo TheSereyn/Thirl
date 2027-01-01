@@ -19,5 +19,17 @@ export const errorCodes = {
   folderTooDeep: 1014,
   folderChanged: 1015,
   passwordInAddress: 1016,
-  folderInsideItself: 1017
+  folderInsideItself: 1017,
+  vaultClosed: 1018,
+  vaultMissing: 1019,
+  vaultAlreadyThere: 1020,
+  vaultDamaged: 1021,
+  vaultNewer: 1022,
+  vaultUnavailable: 1023,
+  wrongMasterPassword: 1024,
+  masterPasswordTooShort: 1025,
+  vaultUnprotected: 1026,
+  notEnoughMemory: 1027,
+  vaultBusy: 1028,
+  vaultFull: 1029
 }

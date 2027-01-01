@@ -1,0 +1,42 @@
+import { ResponseError, type MessageConnection } from 'vscode-jsonrpc/node'
+import { expect, test } from 'vitest'
+import { VaultCalls } from './vault'
+
+function vaultThatAnswers(answer: () => unknown): { vault: VaultCalls; sent: unknown[][] } {
+  const sent: unknown[][] = []
+  const sendRequest = async (...request: unknown[]): Promise<unknown> => {
+    sent.push(request)
+    return answer()
+  }
+  const connection = { sendRequest } as unknown as MessageConnection
+  return { vault: new VaultCalls(() => connection), sent }
+}
+
+test('passes on the state of the vault, and refuses one that it does not know', async () => {
+  const known = vaultThatAnswers(() => ({ state: 'closed', extra: 1 }))
+  expect(await known.vault.read()).toEqual({ ok: true, value: 'closed' })
+
+  const unknown = vaultThatAnswers(() => ({ state: 'ajar' }))
+  expect(await unknown.vault.read()).toEqual({ ok: false, code: -1 })
+})
+
+test('sends the master password, and passes on only the code of a refusal', async () => {
+  const { vault, sent } = vaultThatAnswers(() => {
+    throw new ResponseError(1024, 'wrong')
+  })
+
+  expect(await vault.unlock('correct horse')).toEqual({ ok: false, code: 1024 })
+  await vault.create('correct horse')
+
+  expect(sent).toEqual([
+    ['vault/unlock', { masterPassword: 'correct horse' }],
+    ['vault/create', { masterPassword: 'correct horse' }]
+  ])
+})
+
+test.each([undefined, 5, 'x'.repeat(1025)])('refuses %s as a master password', (value) => {
+  const { vault, sent } = vaultThatAnswers(() => undefined)
+  expect(() => vault.unlock(value)).toThrow('Invalid value from the page')
+  expect(() => vault.create(value)).toThrow('Invalid value from the page')
+  expect(sent).toEqual([])
+})

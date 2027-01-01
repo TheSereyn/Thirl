@@ -61,8 +61,9 @@ export interface SessionView extends LinkedDestination {
 }
 
 /** Only where to connect, of a view or a saved host, which know more. */
-export function destinationOf({ kind, address, line }: Destination): Destination {
-  return { kind, address, line }
+export function destinationOf(known: Destination): Destination {
+  const { kind, address, line, passwordId } = known
+  return { kind, address, line, ...(passwordId !== undefined && { passwordId }) }
 }
 
 export function linkedTo({ id, name, ...host }: SavedHost): LinkedDestination {
@@ -76,7 +77,7 @@ export function usesEarlierDetails(view: SessionView, saved: Destination | undef
   return !isSameSession(view.host.details, saved) && !isSameSession(view, saved)
 }
 
-/** Whether a session with the one would be the same with the other. The wait in a paste can change in a session. */
+/** Whether a session with the one would be the same with the other. The wait in a paste can change in a session, and the saved password only counts at a sign-in. */
 export function isSameSession(one: Destination, other: Destination): boolean {
   const fixed = ({ kind, address, line }: Destination): string =>
     JSON.stringify([
@@ -128,6 +129,7 @@ export function progressOf(view: SessionView): Progress {
       return isReconnecting(view) ? 'reconnecting' : 'connecting'
     case 'awaitingHostKey':
     case 'hostKeyChanged':
+    case 'awaitingUnlock':
     case 'awaitingPassword':
     case 'awaitingAnswers':
       return 'needsUser'

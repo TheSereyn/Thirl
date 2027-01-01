@@ -127,7 +127,7 @@ internal sealed partial class HostListFile(string dataFolder) : IAsyncDisposable
 
     private static AddressProblem? ToDetails(SavedHostInfo host, out HostDetails? details)
     {
-        return Messages.ToDetails(host.Name, host.Kind, host.Address, host.Line, host.Notes, host.FolderId, out details);
+        return Messages.ToDetails(host.Name, host.Kind, host.Address, host.Line, host.Notes, host.FolderId, host.PasswordId, out details);
     }
 
     /// <summary>For a file that cannot be parsed, so this looks for an address and takes out what is between the first colon and the last @, or the end of a file that was cut off.</summary>

@@ -60,7 +60,7 @@ _Avoid_: Named group, saved group, folder
 ### Protecting
 
 **Vault**:
-The encrypted store of the user's saved secrets: passwords, private keys and key passphrases. It does not hold the host list. Creating one is optional until the user saves a secret.
+The encrypted file with the user's saved passwords. It does not hold the host list. Thirl creates it when the user saves the first password, and it stays unlocked until Thirl closes. Private keys and their passphrases are planned for it too.
 _Avoid_: Keychain, credential store
 
 **Saved password**:
@@ -70,19 +70,21 @@ _Avoid_: Credential, login, and stored password
 **Master password**:
 The password that unlocks the vault. It cannot be recovered.
 
-**Launch screen**:
+The next five terms belong to plans that are on hold ([ADR 0008](docs/adr/0008-the-engine-enforces-the-lock.md)). Thirl has none of them yet.
+
+**Launch screen** (on hold):
 The screen shown on startup, unless the user turned it off. Without a vault, it shows on the first run only. It offers to unlock the vault, create a new one, restore a backup, or continue without the vault.
 
-**Lock screen**:
+**Lock screen** (on hold):
 The password screen that hides every session while Thirl is locked. It offers to unlock the vault or continue without it, but not to create one.
 
-**Locked**:
+**Locked** (on hold):
 The state in which the vault is closed and the lock screen hides every session. The sessions keep running and are shown again after unlocking. Only an unlocked vault can be locked.
 
-**Continue without the vault**:
+**Continue without the vault** (on hold):
 Leaving a password screen without unlocking. From the lock screen it ends every session and closes their tabs, after the user confirms. Saved secrets stay unavailable until the vault is unlocked.
 
-**Backup**:
+**Backup** (on hold):
 One encrypted file that holds the host list and the vault, protected by the master password, or by a password chosen for the file when there is no vault.
 _Avoid_: Export, vault copy
 

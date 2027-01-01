@@ -7,9 +7,12 @@ public interface IKeyGuard
 {
     /// <summary>Makes a new random key. Null when this computer cannot protect one.</summary>
     IGuardedKey? TryCreate();
+
+    /// <summary>Takes in a key of 256 bits. The caller overwrites its own copy. Null when this computer cannot protect it.</summary>
+    IGuardedKey? TryProtect(ReadOnlySpan<byte> key);
 }
 
-/// <summary>One random key of 256 bits. Overwritten when it is disposed.</summary>
+/// <summary>One key of 256 bits. Overwritten when it is disposed.</summary>
 public interface IGuardedKey : IDisposable
 {
     /// <summary>A cipher with this key, to use at once and dispose.</summary>

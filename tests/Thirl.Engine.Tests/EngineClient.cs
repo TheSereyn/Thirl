@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using Nerdbank.Streams;
 using StreamJsonRpc;
+using Thirl.Vault;
 
 namespace Thirl.Engine.Tests;
 
@@ -26,7 +27,7 @@ internal sealed class EngineClient : IAsyncDisposable
         _ownsDataFolder = dataFolder is null;
         _dataFolder = dataFolder ?? Directory.CreateTempSubdirectory("thirl-").FullName;
         var (engineSide, clientSide) = FullDuplexStream.CreatePair();
-        _engine = EngineConnection.Open(engineSide, engineSide, _dataFolder, stepLimit, heartBeat);
+        _engine = EngineConnection.Open(engineSide, engineSide, _dataFolder, stepLimit, heartBeat, KeySettings.Least);
         _client = CreateClient(clientSide);
         _client.AddLocalRpcMethod("session/changed", OnSessionChanged);
         _client.AddLocalRpcMethod("session/pasteChanged", OnPasteChanged);
@@ -221,11 +222,11 @@ internal sealed class EngineClient : IAsyncDisposable
         }
     }
 
-    private void OnSessionChanged(string sessionId, string state, JsonElement? hostKey, JsonElement? trustedKeys, JsonElement? protection, bool? canBreak, JsonElement? controlLines, string? reason, JsonElement? signInMethods, JsonElement? portGroup, bool? again, string? instruction, JsonElement? questions, int? attempt, int? delayMilliseconds)
+    private void OnSessionChanged(string sessionId, string state, JsonElement? hostKey, JsonElement? trustedKeys, JsonElement? protection, bool? canBreak, JsonElement? controlLines, string? reason, JsonElement? signInMethods, JsonElement? portGroup, bool? again, string? savedPassword, string? instruction, JsonElement? questions, int? attempt, int? delayMilliseconds)
     {
         lock (_changes)
         {
-            _changes.Add(JsonSerializer.SerializeToElement(new { sessionId, state, hostKey, trustedKeys, protection, canBreak, controlLines, reason, signInMethods, portGroup, again, instruction, questions, attempt, delayMilliseconds }));
+            _changes.Add(JsonSerializer.SerializeToElement(new { sessionId, state, hostKey, trustedKeys, protection, canBreak, controlLines, reason, signInMethods, portGroup, again, savedPassword, instruction, questions, attempt, delayMilliseconds }));
             _changed.TrySetResult();
             _changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
         }

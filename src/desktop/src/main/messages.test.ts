@@ -74,6 +74,18 @@ test('parseChange keeps what belongs to a serial port', () => {
   expect(parseChange({ ...change, ...ended, portGroup }).status).toEqual({ ...ended, portGroup })
 })
 
+test('parseChange tells why a saved password was not used, and that the vault is closed', () => {
+  const asked = { state: 'awaitingPassword', again: false }
+  expect(parseChange({ sessionId: 's', ...asked, savedPassword: 'refused' }).status).toEqual({
+    ...asked,
+    savedPassword: 'refused'
+  })
+  expect(parseChange({ sessionId: 's', ...asked, savedPassword: null }).status).toEqual(asked)
+  expect(parseChange({ sessionId: 's', state: 'awaitingUnlock' }).status).toEqual({
+    state: 'awaitingUnlock'
+  })
+})
+
 test('parsePasteChange tells how far a paste is, or that it is over', () => {
   const progress = { sent: 3, lines: 10 }
   expect(parsePasteChange({ sessionId: 's', progress })).toEqual({ sessionId: 's', progress })
@@ -116,6 +128,7 @@ test.each([
   { sessionId: 's', state: 'waitingToReconnect', reason: 'connectionLost', attempt: 1 },
   { sessionId: 's', state: 'waitingToReconnect', reason: 'x', attempt: 1, delayMilliseconds: 1 },
   { sessionId: 's', state: 'awaitingPassword', again: null },
+  { sessionId: 's', state: 'awaitingPassword', again: false, savedPassword: 'toString' },
   { sessionId: 's', state: 'awaitingAnswers', again: false, instruction: '', questions: ['Code:'] },
   { sessionId: 1, state: 'connecting' }
 ])('parseChange rejects %j', (value) => {

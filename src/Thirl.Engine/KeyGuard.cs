@@ -13,15 +13,30 @@ internal sealed class KeyGuard : IKeyGuard
 
     public IGuardedKey? TryCreate()
     {
+        var key = GC.AllocateArray<byte>(KeySize, pinned: true);
         try
         {
-            return OperatingSystem.IsWindows() ? new WindowsKey()
-                : OperatingSystem.IsLinux() ? new LinuxKey()
+            RandomNumberGenerator.Fill(key);
+            return TryProtect(key);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(key);
+        }
+    }
+
+    public IGuardedKey? TryProtect(ReadOnlySpan<byte> key)
+    {
+        ArgumentOutOfRangeException.ThrowIfNotEqual(key.Length, KeySize);
+        try
+        {
+            return OperatingSystem.IsWindows() ? new WindowsKey(key)
+                : OperatingSystem.IsLinux() ? new LinuxKey(key)
                 : null;
         }
         catch (Exception error) when (error is Win32Exception or DllNotFoundException or EntryPointNotFoundException)
         {
-            Console.Error.WriteLine($"Passwords are not kept, because this computer cannot protect them: {error.Message}");
+            Console.Error.WriteLine($"This computer cannot protect a key in memory: {error.Message}");
             return null;
         }
     }
@@ -71,20 +86,20 @@ internal sealed class KeyGuard : IKeyGuard
             GC.SuppressFinalize(this);
         }
 
-        /// <summary>Puts a new key there.</summary>
+        /// <summary>Puts the key there.</summary>
         /// <exception cref="Win32Exception">The system refuses to protect it.</exception>
-        protected void Start(nint address)
+        protected void Start(nint address, ReadOnlySpan<byte> key)
         {
             _address = address;
-            var key = GC.AllocateArray<byte>(KeySize, pinned: true);
+            var copy = GC.AllocateArray<byte>(KeySize, pinned: true);
             try
             {
-                RandomNumberGenerator.Fill(key);
-                Marshal.Copy(key, 0, address, KeySize);
+                key.CopyTo(copy);
+                Marshal.Copy(copy, 0, address, KeySize);
             }
             finally
             {
-                CryptographicOperations.ZeroMemory(key);
+                CryptographicOperations.ZeroMemory(copy);
             }
 
             if (!TryClose(address))
@@ -134,7 +149,7 @@ internal sealed class KeyGuard : IKeyGuard
 
         private static readonly nuint _size = (nuint)Environment.SystemPageSize;
 
-        public LinuxKey()
+        public LinuxKey(ReadOnlySpan<byte> key)
         {
             var file = (int)syscall(MemfdSecret, CloseOnExec);
             if (file < 0)
@@ -162,7 +177,7 @@ internal sealed class KeyGuard : IKeyGuard
                 _ = close(file);
             }
 
-            Start(address);
+            Start(address, key);
         }
 
         protected override void Open(nint address)
@@ -207,9 +222,9 @@ internal sealed class KeyGuard : IKeyGuard
     {
         private const uint SameProcess = 0;
 
-        public WindowsKey()
+        public WindowsKey(ReadOnlySpan<byte> key)
         {
-            Start(Marshal.AllocHGlobal(KeySize));
+            Start(Marshal.AllocHGlobal(KeySize), key);
         }
 
         protected override void Open(nint address)

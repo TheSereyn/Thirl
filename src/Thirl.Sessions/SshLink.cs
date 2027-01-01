@@ -1,7 +1,10 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Text;
+
 namespace Thirl.Sessions;
 
 /// <summary>Connects a session over SSH. It checks the host's key, and signs the user in.</summary>
-internal sealed class SshLink(Session session, ISshTransport transport, TrustedHosts trustedHosts, PasswordKeeping passwords, HostAddress address) : ILink
+internal sealed class SshLink(Session session, ISshTransport transport, TrustedHosts trustedHosts, PasswordKeeping passwords, SessionSavedPassword saved, HostAddress address) : ILink
 {
     private readonly Lock _lock = new();
     private readonly SessionPassword _password = new(passwords);
@@ -10,6 +13,18 @@ internal sealed class SshLink(Session session, ISshTransport transport, TrustedH
     private TaskCompletionSource<string>? _passwordAnswer;
     private TaskCompletionSource<IReadOnlyList<string>>? _answers;
     private int _questionCount;
+
+    /// <summary>Set while the session waits for the master password. Completes when the user rather types the password of the host.</summary>
+    private TaskCompletionSource<bool>? _skip;
+
+    /// <summary>The user did so once, and is not asked for the master password again.</summary>
+    private volatile bool _isSkipped;
+
+    /// <summary>The host asked something on this connection already.</summary>
+    private bool _hasAsked;
+
+    /// <summary>The user answered on this connection already. A refusal is then about that, and not about the saved password.</summary>
+    private bool _hasTyped;
 
     /// <summary>The key that the host has to show when the session connects again.</summary>
     private HostKey? _accepted;
@@ -47,6 +62,12 @@ internal sealed class SshLink(Session session, ISshTransport transport, TrustedH
         }
     }
 
+    /// <summary>The user types the password of the host, instead of unlocking the saved one.</summary>
+    public void SkipSavedPassword()
+    {
+        Answer(ref _skip, true);
+    }
+
     public void ForgetPassword()
     {
         _password.Forget();
@@ -61,6 +82,7 @@ internal sealed class SshLink(Session session, ISshTransport transport, TrustedH
     public void StartReconnecting()
     {
         _password.AllowOffer();
+        saved.AllowOffer();
     }
 
     public void AttemptFailed()
@@ -163,24 +185,56 @@ internal sealed class SshLink(Session session, ISshTransport transport, TrustedH
 
     private Task<IShell> OpenAsync(IReadOnlyList<HostKey> preferred, Func<HostKey, bool> acceptHostKey, CancellationToken cancellationToken)
     {
+        saved.GiveOther();
+        _hasAsked = false;
+        _hasTyped = false;
         List<string> types = [.. preferred.Select(key => key.Type)];
-        return transport.OpenAsync(new ConnectRequest(address, session.Size, types, acceptHostKey, AskPasswordAsync, AskQuestionsAsync), cancellationToken);
+        return transport.OpenAsync(new ConnectRequest(address, session.Size, types, acceptHostKey, AskPasswordAsync, AskQuestionsAsync, saved.Refuse), cancellationToken);
     }
 
-    /// <summary>The password that worked before, or else the one that the user types now.</summary>
+    /// <summary>The password that worked before, or else the saved one, or else the one that the user types now.</summary>
+    [SuppressMessage("Reliability", "CA2000", Justification = "The transport disposes the password.")]
     private async Task<Secret> AskPasswordAsync(bool again, CancellationToken cancellationToken)
     {
+        saved.GiveOther();
         if (again)
         {
             _password.Forget();
         }
+        else if (await _password.TakeAsync(cancellationToken) is { } kept)
+        {
+            return kept;
+        }
 
-        return (again ? null : await _password.TakeAsync(cancellationToken)) ?? await AskUserPasswordAsync(again, cancellationToken);
+        var (password, problem) = await TakeSavedAsync(cancellationToken);
+        return password ?? await AskUserPasswordAsync(again, again && _hasTyped ? null : problem, cancellationToken);
     }
 
-    private async Task<Secret> AskUserPasswordAsync(bool again, CancellationToken cancellationToken)
+    /// <summary>The saved password, after the user has unlocked it if need be.</summary>
+    private async Task<SavedPasswordAnswer> TakeSavedAsync(CancellationToken cancellationToken)
     {
-        var password = Secret.Of(await AskAsync(ref _passwordAnswer, new SessionStatus.AwaitingPassword(again), cancellationToken));
+        while (true)
+        {
+            var answer = await saved.TakeAsync(cancellationToken);
+            if (answer.Problem != SavedPasswordProblem.Closed || _isSkipped)
+            {
+                return answer;
+            }
+
+            using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            var skipped = AskAsync(ref _skip, new SessionStatus.AwaitingUnlock(), stop.Token);
+            var first = await Task.WhenAny(skipped, saved.WaitUntilOpenAsync(stop.Token));
+            await first;
+            _isSkipped = first == skipped;
+            await stop.CancelAsync();
+            session.Change(new SessionStatus.Connecting());
+        }
+    }
+
+    private async Task<Secret> AskUserPasswordAsync(bool again, SavedPasswordProblem? problem, CancellationToken cancellationToken)
+    {
+        var password = Secret.Of(await AskAsync(ref _passwordAnswer, new SessionStatus.AwaitingPassword(again, problem), cancellationToken));
+        _hasTyped = true;
         try
         {
             await _password.KeepAsync(password, cancellationToken);
@@ -197,12 +251,32 @@ internal sealed class SshLink(Session session, ISshTransport transport, TrustedH
 
     private async Task<IReadOnlyList<string>> AskQuestionsAsync(HostQuestions questions, CancellationToken cancellationToken)
     {
+        SavedPasswordProblem? problem = null;
+        saved.GiveOther();
+        var isFirst = !_hasAsked;
+        _hasAsked = true;
+
+        // Only the first question gets it, because a later one can be for something else. Once it was refused, this
+        // only says so.
+        if (questions.AskForPassword && (isFirst || saved.IsRefused))
+        {
+            var answer = await TakeSavedAsync(cancellationToken);
+            using var password = answer.Password;
+            if (password is not null)
+            {
+                return [Encoding.UTF8.GetString(password.Bytes.Span)];
+            }
+
+            problem = questions.Again && _hasTyped ? null : answer.Problem;
+        }
+
         lock (_lock)
         {
             _questionCount = questions.Questions.Count;
         }
 
-        var answers = await AskAsync(ref _answers, new SessionStatus.AwaitingAnswers(questions), cancellationToken);
+        var answers = await AskAsync(ref _answers, new SessionStatus.AwaitingAnswers(questions, problem), cancellationToken);
+        _hasTyped = true;
         session.Change(new SessionStatus.Connecting());
         return answers;
     }

@@ -1,6 +1,6 @@
 import type { Api } from '../src/preload/index'
 import type { EngineStatus } from '../src/shared/engineStatus'
-import type { Folder, HostList, SavedHost } from '../src/shared/hosts'
+import type { Folder, HostDetails, HostList, SavedHost } from '../src/shared/hosts'
 import type { Result } from '../src/shared/result'
 import type {
   OutputBatch,
@@ -10,6 +10,7 @@ import type {
   SessionStatus
 } from '../src/shared/session'
 import type { StoredSettings } from '../src/shared/settings'
+import type { VaultState } from '../src/shared/vault'
 
 /** What a test can do to the fake preload API, from inside the page. */
 export interface Fake {
@@ -31,6 +32,10 @@ export interface Fake {
   arePasswordsStillInFile: boolean
   /** Makes every call about saved hosts fail with this code. */
   hostRefusal: number | undefined
+  /** The answer to vault.read(). Creating or unlocking it opens it. */
+  vault: VaultState
+  /** Makes creating and unlocking the vault fail with this code. */
+  vaultRefusal: number | undefined
   /** The answer to settings.read(). */
   stored: StoredSettings
   /** The answer to settings.read() waits for this. */
@@ -66,6 +71,7 @@ export function installFakeApi(): void {
   const statusListeners = new Set<(status: EngineStatus) => void>()
   const changeListeners = new Set<(change: SessionChange) => void>()
   const pasteListeners = new Set<(change: PasteChange) => void>()
+  const vaultListeners = new Set<() => void>()
   const outputs = new Map<string, { batches: OutputBatch[]; wakeReader: () => void }>()
   let opened = 0
   const last = (): string => `session-${opened}`
@@ -93,6 +99,8 @@ export function installFakeApi(): void {
     passwordsRemovedFrom: [],
     arePasswordsStillInFile: false,
     hostRefusal: undefined,
+    vault: 'none',
+    vaultRefusal: undefined,
     stored: {
       settings: {
         screenReaderMode: false,
@@ -143,6 +151,16 @@ export function installFakeApi(): void {
     return isInside(fake.folders.find((it) => it.id === folder)?.parentId, id)
   }
   let added = 0
+  let passwords = 0
+  const withPassword = (details: HostDetails, newPassword?: string): HostDetails =>
+    newPassword ? { ...details, passwordId: `password-${++passwords}` } : details
+  const openVault = async (...call: unknown[]): Promise<Result<void>> => {
+    fake.calls.push(call)
+    if (fake.vaultRefusal !== undefined) return { ok: false, code: fake.vaultRefusal }
+    fake.vault = 'open'
+    vaultListeners.forEach((listener) => listener())
+    return { ok: true, value: undefined }
+  }
 
   const api: Api = {
     engine: {
@@ -153,8 +171,9 @@ export function installFakeApi(): void {
       }
     },
     sessions: {
-      open: async ({ kind, address, line }, size) => {
-        fake.calls.push(['open', address, size, kind, ...(line ? [line] : [])])
+      open: async ({ kind, address, line, passwordId }, size) => {
+        const more = line ?? passwordId
+        fake.calls.push(['open', address, size, kind, ...(more ? [more] : [])])
         const id = fake.refusal === undefined ? `session-${++opened}` : ''
         await fake.beforeOpened
         return fake.refusal === undefined
@@ -163,6 +182,7 @@ export function installFakeApi(): void {
       },
       answerHostKey: (id, answer) => record('answerHostKey', id, answer),
       answerPassword: (id, password) => record('answerPassword', id, password),
+      skipSavedPassword: (id) => record('skipSavedPassword', id),
       answerQuestions: (id, answers) => record('answerQuestions', id, answers),
       write: (id, data) => record('write', id, new TextDecoder().decode(data)),
       paste: (id, data) => record('paste', id, new TextDecoder().decode(data)),
@@ -215,22 +235,23 @@ export function installFakeApi(): void {
               }
             }
           : { ok: false, code: fake.hostRefusal },
-      add: async (details) => {
-        fake.calls.push(['addHost', details])
+      add: async (details, newPassword) => {
+        fake.calls.push(['addHost', details, ...(newPassword ? [newPassword] : [])])
         const { folderId } = details
         if (folderId !== undefined && !fake.folders.some(({ id }) => id === folderId)) {
           return { ok: false, code: 1012 }
         }
         return changeHosts(({ hosts, folders }) => ({
-          hosts: [...hosts, { ...details, id: `host-${++added}` }],
+          hosts: [...hosts, { ...withPassword(details, newPassword), id: `host-${++added}` }],
           folders
         }))
       },
-      change: async (id, details) => {
-        fake.calls.push(['changeHost', id, details])
+      change: async (id, details, newPassword) => {
+        fake.calls.push(['changeHost', id, details, ...(newPassword ? [newPassword] : [])])
+        const changed = withPassword(details, newPassword)
         return changeHosts(
           ({ hosts, folders }) => ({
-            hosts: hosts.map((host) => (host.id === id ? { ...details, id } : host)),
+            hosts: hosts.map((host) => (host.id === id ? { ...changed, id } : host)),
             folders
           }),
           id
@@ -285,6 +306,15 @@ export function installFakeApi(): void {
           }),
           id
         )
+      }
+    },
+    vault: {
+      read: async () => ({ ok: true, value: fake.vault }),
+      create: (masterPassword) => openVault('createVault', masterPassword),
+      unlock: (masterPassword) => openVault('unlockVault', masterPassword),
+      onChange: (callback) => {
+        vaultListeners.add(callback)
+        return () => vaultListeners.delete(callback)
       }
     },
     settings: {

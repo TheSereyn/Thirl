@@ -9,7 +9,7 @@ public abstract class SessionScenario : IAsyncDisposable
 
     protected SessionScenario()
     {
-        Sessions = new SessionList(new Transports(Host, TelnetHost, SerialPorts), new TrustedHosts(new MemoryFile()), (session, status) => _changes.Writer.TryWrite((session, status)), (_, progress) => Progress.Add(progress), Time, new PasswordKeeping(Guard, _ => Task.FromResult(ReadSettings())));
+        Sessions = new SessionList(new Transports(Host, TelnetHost, SerialPorts), new TrustedHosts(new MemoryFile()), (session, status) => _changes.Writer.TryWrite((session, status)), (_, progress) => Progress.Add(progress), Time, new PasswordKeeping(Guard, _ => Task.FromResult(ReadSettings())), SavedPasswords);
     }
 
     protected static HostKey Key { get; } = HostKey.FromBytes([0, 0, 0, 3, (byte)'o', (byte)'n', (byte)'e', 1]);
@@ -25,6 +25,8 @@ public abstract class SessionScenario : IAsyncDisposable
     private protected TestSerialPorts SerialPorts { get; } = new();
 
     private protected TestGuard Guard { get; } = new();
+
+    private protected TestSavedPasswords SavedPasswords { get; } = new();
 
     /// <summary>What the stored settings say.</summary>
     protected bool KeepsPasswords { get; set; } = true;
@@ -50,13 +52,7 @@ public abstract class SessionScenario : IAsyncDisposable
     /// <summary>Connects a session. With a password, the host asks for that.</summary>
     private protected async Task<(Session Session, TestShell Shell)> ConnectAsync(CancellationToken cancellationToken, HostKeyDecision decision = HostKeyDecision.Once, string? password = null)
     {
-        var session = Sessions.Open(Address(), new TerminalSize(80, 24));
-        (await Host.NextAsync(cancellationToken)).Show(Key);
-        await NextAsync<SessionStatus.Connecting>(cancellationToken);
-        await NextAsync<SessionStatus.AwaitingHostKey>(cancellationToken);
-        session.AnswerHostKey(decision);
-        await NextAsync<SessionStatus.Connecting>(cancellationToken);
-        var attempt = await Host.NextAsync(cancellationToken);
+        var (session, attempt) = await ConnectToSignInAsync(cancellationToken, decision);
         if (password is not null)
         {
             await TypeAsync(session, attempt, password, cancellationToken);
@@ -65,6 +61,18 @@ public abstract class SessionScenario : IAsyncDisposable
         var shell = attempt.Accept(Key);
         await NextAsync<SessionStatus.Connected>(cancellationToken);
         return (session, shell);
+    }
+
+    /// <summary>Connects a session until the host can ask who signs in.</summary>
+    private protected async Task<(Session Session, TestHost.Attempt Attempt)> ConnectToSignInAsync(CancellationToken cancellationToken, HostKeyDecision decision = HostKeyDecision.Once, string? savedPasswordId = null)
+    {
+        var session = Sessions.Open(Address(), new TerminalSize(80, 24), savedPasswordId);
+        (await Host.NextAsync(cancellationToken)).Show(Key);
+        await NextAsync<SessionStatus.Connecting>(cancellationToken);
+        await NextAsync<SessionStatus.AwaitingHostKey>(cancellationToken);
+        session.AnswerHostKey(decision);
+        await NextAsync<SessionStatus.Connecting>(cancellationToken);
+        return (session, await Host.NextAsync(cancellationToken));
     }
 
     /// <summary>The host asks, and the user types a password. Checks that the host gets it.</summary>

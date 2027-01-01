@@ -1,11 +1,15 @@
-import { PrimaryButton } from '../controls/PrimaryButton'
 import { useRef } from 'react'
+import type { SavedPasswordProblem } from '../../../shared/session'
+import { PrimaryButton } from '../controls/PrimaryButton'
+import { describeSavedPassword } from '../vault/words'
 import { Prompt } from './Prompt'
 
 interface PasswordPromptProps {
   address: string
   /** The host refused the last password. */
   again: boolean
+  /** Why the saved password did not do, if the host has one. */
+  savedPassword?: SavedPasswordProblem
   /** The session had a shell, and dropped. See Prompt. */
   afterDrop: boolean
   onAnswer: (password: string) => void
@@ -13,8 +17,11 @@ interface PasswordPromptProps {
 }
 
 export function PasswordPrompt(props: PasswordPromptProps): React.JSX.Element {
-  const { address, again, afterDrop, onAnswer, onCancel } = props
+  const { address, again, savedPassword, afterDrop, onAnswer, onCancel } = props
   const field = useRef<HTMLInputElement>(null)
+
+  const about = savedPassword && describeSavedPassword(savedPassword)
+  const notice = about ?? (again ? 'The host did not accept that password. Try again.' : undefined)
 
   const submit = (): void => {
     if (!field.current) return
@@ -41,7 +48,7 @@ export function PasswordPrompt(props: PasswordPromptProps): React.JSX.Element {
       onSubmit={submit}
       onCancel={onCancel}
     >
-      {again && <p role="alert">The host did not accept that password. Try again.</p>}
+      {notice && <p role="alert">{notice}</p>}
       <label className="stack">
         <span>Password for {address}</span>
         <input ref={field} type="password" autoComplete="off" />

@@ -4,19 +4,29 @@ import type { SessionView } from '../session/sessionView'
 import type { SessionControl } from '../session/useSession'
 
 /**
- * Brings what changed in the saved host of a session into the session, as far as that needs no new one: its name, and
- * the wait after each pasted line.
+ * Brings what changed in the saved host of a session into the session, as far as that needs no new one: its name,
+ * the wait after each pasted line, and the saved password for the next sign-in.
  */
 export function useSavedChanges(
-  { host, status }: SessionView,
+  { host, status, passwordId: usedPasswordId }: SessionView,
   saved: SavedHost | undefined,
-  { link, setPasteWait }: Pick<SessionControl, 'link' | 'setPasteWait'>
+  {
+    link,
+    setPasteWait,
+    setPasswordId
+  }: Pick<SessionControl, 'link' | 'setPasteWait' | 'setPasswordId'>
 ): void {
   const name = saved?.name
   const applyName = useEffectEvent(() => {
     if (host && name !== undefined && name !== host.name) link({ ...host, name })
   })
   useEffect(() => applyName(), [name])
+
+  const passwordId = saved?.passwordId
+  const applyPassword = useEffectEvent(() => {
+    if (host && passwordId !== usedPasswordId) setPasswordId(passwordId)
+  })
+  useEffect(() => applyPassword(), [passwordId])
 
   const wait = saved?.line?.pasteWaitMilliseconds
   const applyWait = useEffectEvent(() => {

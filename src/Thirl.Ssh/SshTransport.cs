@@ -21,8 +21,8 @@ public sealed partial class SshTransport(TimeSpan stepLimit, TimeSpan heartBeat)
         var end = new ConnectionEnd();
         var progress = new SignInProgress(stepLimit, end, cancellationToken);
         // The questions first, as OpenSSH does: a host with a one-time code can refuse every password alone.
-        using var questions = new QuestionSignIn(request.Address.Username, progress, request.AskQuestionsAsync);
-        using var password = new PasswordSignIn(request.Address.Username, progress, request.AskPasswordAsync);
+        using var questions = new QuestionSignIn(request.Address.Username, progress, request.AskQuestionsAsync, request.Refused);
+        using var password = new PasswordSignIn(request.Address.Username, progress, request.AskPasswordAsync, request.Refused);
         var connection = new ConnectionInfo(request.Address.Host, request.Address.Port, request.Address.Username, questions, password)
         {
             Timeout = stepLimit,

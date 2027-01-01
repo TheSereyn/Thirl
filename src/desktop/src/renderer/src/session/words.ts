@@ -52,6 +52,7 @@ export function describeState(view: SessionView): string | undefined {
       return `Check the key of ${address}`
     case 'hostKeyChanged':
       return `${address} is blocked`
+    case 'awaitingUnlock':
     case 'awaitingPassword':
     case 'awaitingAnswers':
       return `Signing in to ${address}`

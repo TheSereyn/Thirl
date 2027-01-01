@@ -53,4 +53,40 @@ public static class ErrorCodes
 
     /// <summary>A folder cannot move into itself, or into a folder inside it.</summary>
     public const int FolderInsideItself = 1017;
+
+    /// <summary>The vault has to be unlocked first.</summary>
+    public const int VaultClosed = 1018;
+
+    /// <summary>There is no vault yet.</summary>
+    public const int VaultMissing = 1019;
+
+    /// <summary>There is a vault already.</summary>
+    public const int VaultAlreadyThere = 1020;
+
+    /// <summary>The file of the vault cannot be right. It stays as it is.</summary>
+    public const int VaultDamaged = 1021;
+
+    /// <summary>A newer Thirl made the vault.</summary>
+    public const int VaultNewer = 1022;
+
+    /// <summary>The file of the vault cannot be read or written.</summary>
+    public const int VaultUnavailable = 1023;
+
+    /// <summary>The master password is wrong, or the start of the vault was changed.</summary>
+    public const int WrongMasterPassword = 1024;
+
+    /// <summary>A master password needs at least 12 characters.</summary>
+    public const int MasterPasswordTooShort = 1025;
+
+    /// <summary>This computer cannot protect the key of the vault in memory.</summary>
+    public const int VaultUnprotected = 1026;
+
+    /// <summary>There is not enough memory to check the master password.</summary>
+    public const int NotEnoughMemory = 1027;
+
+    /// <summary>Another master password is being checked.</summary>
+    public const int VaultBusy = 1028;
+
+    /// <summary>The vault cannot hold more.</summary>
+    public const int VaultFull = 1029;
 }

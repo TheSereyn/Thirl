@@ -1,10 +1,11 @@
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Thirl.Sessions;
 
 /// <summary>What a host asks at sign-in, such as a one-time code. The words are the host's own.</summary>
-public sealed record HostQuestions
+public sealed partial record HostQuestions
 {
     private const int MaxQuestions = 32;
     private const int MaxText = 4096;
@@ -24,6 +25,12 @@ public sealed record HostQuestions
 
     /// <summary>The host refused the answers before these.</summary>
     public bool Again { get; }
+
+    /// <summary>
+    /// They are one hidden question that plainly asks for the user's password, and nothing else. Anything that could
+    /// be a code, a new password or an explanation is for the user to read.
+    /// </summary>
+    public bool AskForPassword => Instruction.Length == 0 && Questions is [{ IsVisible: false } question] && PasswordQuestion().IsMatch(question.Text);
 
     /// <summary>Takes the words of a host, and keeps only what is plain text.</summary>
     /// <exception cref="TransportException">There are more questions than a person can be asked.</exception>
@@ -53,6 +60,10 @@ public sealed record HostQuestions
 
         return plain.ToString().Trim();
     }
+
+    /// <summary>Such as "Password:", "Password for admin@switch-1:" and "admin@switch-1's password:".</summary>
+    [GeneratedRegex(@"\A(\S+['\u2019]s )?password( for \S+)?\s*:?\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture)]
+    private static partial Regex PasswordQuestion();
 }
 
 /// <param name="Text">The question, in the words of the host.</param>

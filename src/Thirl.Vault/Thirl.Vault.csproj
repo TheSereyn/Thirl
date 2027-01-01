@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Thirl.Sessions\Thirl.Sessions.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BouncyCastle.Cryptography" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Thirl.Engine" />
+    <InternalsVisibleTo Include="Thirl.Engine.Tests" />
+    <InternalsVisibleTo Include="Thirl.Vault.Tests" />
+  </ItemGroup>
+
+</Project>

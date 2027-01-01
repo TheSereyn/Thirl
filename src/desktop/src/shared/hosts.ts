@@ -5,7 +5,7 @@ export const longestHostName = 100
 export const longestNotes = 10_000
 export const longestFolderName = 100
 
-/** What the user says about a host to save it. There is no place for a password. */
+/** What the user says about a host to save it. There is no place for a password, only for the id of a saved one. */
 export interface HostDetails extends Destination {
   /** Can be empty, and need not be unique. */
   name: string

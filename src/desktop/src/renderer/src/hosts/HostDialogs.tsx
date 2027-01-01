@@ -78,7 +78,7 @@ export function HostDialogs(props: HostDialogsProps): React.JSX.Element {
           folders={foldersIn(tree)}
           folderId={task.folderId}
           ready={ready}
-          onSave={(details) => placing(state.add(details), details)}
+          onSave={(details, newPassword) => placing(state.add(details, newPassword), details)}
           onClose={() => (task.folderId === undefined ? onClose() : close(task.folderId))}
         >
           {children}
@@ -90,8 +90,8 @@ export function HostDialogs(props: HostDialogsProps): React.JSX.Element {
           session={task.session}
           folders={foldersIn(tree)}
           ready={ready}
-          onSave={async (details) => {
-            const result = await placing(state.add(details), details)
+          onSave={async (details, newPassword) => {
+            const result = await placing(state.add(details, newPassword), details)
             const host = result.ok ? result.value.hosts.at(-1) : undefined
             // With another address, it is not where the session is.
             const { kind, address } = task.session
@@ -114,8 +114,9 @@ export function HostDialogs(props: HostDialogsProps): React.JSX.Element {
           host={host}
           folders={foldersIn(tree)}
           ready={ready}
-          onSave={async (details) => {
-            const result = await placing(state.change(host.id, details), details)
+          onSave={async (details, newPassword) => {
+            const changing = state.change(host.id, details, newPassword)
+            const result = await placing(changing, details)
             const saved = result.ok && result.value.hosts.find(({ id }) => id === host.id)
             if (saved && !isSameSession(host, saved)) onEdited(saved)
             return result

@@ -1,6 +1,7 @@
 import { useRef } from 'react'
-import type { HostQuestion } from '../../../shared/session'
+import type { HostQuestion, SavedPasswordProblem } from '../../../shared/session'
 import { PrimaryButton } from '../controls/PrimaryButton'
+import { describeSavedPassword } from '../vault/words'
 import { Prompt } from './Prompt'
 import styles from './QuestionsPrompt.module.css'
 
@@ -11,6 +12,8 @@ interface QuestionsPromptProps {
   questions: HostQuestion[]
   /** The host refused the last answers. */
   again: boolean
+  /** Why the saved password did not do, if the host has one. */
+  savedPassword?: SavedPasswordProblem
   /** The session had a shell, and dropped. See Prompt. */
   afterDrop: boolean
   onAnswer: (answers: string[]) => void
@@ -22,9 +25,13 @@ interface QuestionsPromptProps {
  * Thirl, because a host can write anything there.
  */
 export function QuestionsPrompt(props: QuestionsPromptProps): React.JSX.Element {
-  const { address, instruction, questions, again, afterDrop, onAnswer, onCancel } = props
+  const { address, instruction, questions, again, savedPassword, afterDrop, onAnswer, onCancel } =
+    props
   const fields = useRef<HTMLDivElement>(null)
   const firstField = useRef<HTMLInputElement>(null)
+
+  const about = savedPassword && describeSavedPassword(savedPassword)
+  const notice = about ?? (again ? 'The host did not accept that. Try again.' : undefined)
 
   const submit = (): void => {
     if (!fields.current) return
@@ -52,7 +59,7 @@ export function QuestionsPrompt(props: QuestionsPromptProps): React.JSX.Element 
       onSubmit={submit}
       onCancel={onCancel}
     >
-      {again && <p role="alert">The host did not accept that. Try again.</p>}
+      {notice && <p role="alert">{notice}</p>}
       <p>These are the words of {address}, not of Thirl. Your answers go to that host only.</p>
       <div ref={fields} className={`stack ${styles.host}`}>
         {instruction && <p className={styles.words}>{instruction}</p>}

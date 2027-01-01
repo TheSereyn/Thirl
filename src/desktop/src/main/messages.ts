@@ -4,6 +4,7 @@ import {
   isBaudRate,
   isPasteWait,
   parities,
+  savedPasswordProblems,
   sessionKinds,
   type ControlLines,
   type EndReason,
@@ -15,6 +16,7 @@ import {
   type PasteChange,
   type PortGroup,
   type Protection,
+  type SavedPasswordProblem,
   type SessionChange,
   type SessionStatus
 } from '../shared/session'
@@ -25,6 +27,7 @@ import {
   isTerminalScheme,
   type StoredSettings
 } from '../shared/settings'
+import { vaultStates, type VaultState } from '../shared/vault'
 
 /** What arrives from the engine is unknown until it is checked here. */
 
@@ -40,6 +43,10 @@ export function parseOutput(value: unknown): OutputBatch {
 
 export function parsePorts(value: unknown): string[] {
   return asArray(asRecord(value).ports).map(asString)
+}
+
+export function parseVaultState(value: unknown): VaultState {
+  return asOneOf(vaultStates, asRecord(value).state)
 }
 
 export function parseStoredHosts(value: unknown): StoredHosts {
@@ -67,7 +74,7 @@ function parseFolder(value: unknown): Folder {
 }
 
 function parseHost(value: unknown): SavedHost {
-  const { id, name, kind, address, notes, line, folderId } = asRecord(value)
+  const { id, name, kind, address, notes, line, folderId, passwordId } = asRecord(value)
   return {
     id: asString(id),
     name: asString(name),
@@ -75,7 +82,8 @@ function parseHost(value: unknown): SavedHost {
     address: asString(address),
     notes: asString(notes),
     ...(isThere(line) && { line: parseLine(line) }),
-    ...(isThere(folderId) && { folderId: asString(folderId) })
+    ...(isThere(folderId) && { folderId: asString(folderId) }),
+    ...(isThere(passwordId) && { passwordId: asString(passwordId) })
   }
 }
 
@@ -159,13 +167,20 @@ function parseStatus(message: Record<string, unknown>): SessionStatus {
     case 'connecting':
       return { state: message.state }
     case 'awaitingPassword':
-      return { state: message.state, again: asBoolean(message.again) }
+      return {
+        state: message.state,
+        again: asBoolean(message.again),
+        ...parseSavedPassword(message.savedPassword)
+      }
+    case 'awaitingUnlock':
+      return { state: message.state }
     case 'awaitingAnswers':
       return {
         state: message.state,
         again: asBoolean(message.again),
         instruction: asString(message.instruction),
-        questions: asArray(message.questions).map(parseQuestion)
+        questions: asArray(message.questions).map(parseQuestion),
+        ...parseSavedPassword(message.savedPassword)
       }
     case 'awaitingHostKey':
       return { state: message.state, hostKey: parseHostKey(message.hostKey) }
@@ -201,6 +216,10 @@ function parseStatus(message: Record<string, unknown>): SessionStatus {
     default:
       throw unexpected()
   }
+}
+
+function parseSavedPassword(value: unknown): { savedPassword?: SavedPasswordProblem } {
+  return isThere(value) ? { savedPassword: asOneOf(savedPasswordProblems, value) } : {}
 }
 
 function parseHostKey(value: unknown): HostKey {

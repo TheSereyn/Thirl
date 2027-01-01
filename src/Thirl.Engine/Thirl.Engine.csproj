@@ -11,6 +11,7 @@
     <ProjectReference Include="..\Thirl.Sessions\Thirl.Sessions.csproj" />
     <ProjectReference Include="..\Thirl.Ssh\Thirl.Ssh.csproj" />
     <ProjectReference Include="..\Thirl.Telnet\Thirl.Telnet.csproj" />
+    <ProjectReference Include="..\Thirl.Vault\Thirl.Vault.csproj" />
   </ItemGroup>
 
   <ItemGroup>

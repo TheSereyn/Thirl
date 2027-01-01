@@ -1,0 +1,393 @@
+using System.Text;
+using Thirl.Sessions;
+using Thirl.Sessions.Tests;
+
+namespace Thirl.Vault.Tests;
+
+/// <summary>The vault as the engine uses it, with the least work for a master password that a file may ask for.</summary>
+public sealed class PasswordVaultTests : IDisposable
+{
+    private const string Master = "correct horse battery";
+
+    /// <summary>The master password of version-1.vault, which other software made from docs/vault-format.md.</summary>
+    private const string MasterOfStored = "Grüße aus Köln";
+
+    private static readonly HostPlace _switch = new("switch-1.example.com", 22);
+    private static readonly HostPlace _other = new("switch-2.example.com", 22);
+
+    /// <summary>Has the password "s3cr€t"\" with the id a1. Tests that need no vault of their own save a derivation with it.</summary>
+    private static readonly byte[] _stored = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "version-1.vault"));
+
+    private readonly TestFile _file = new();
+    private readonly TestGuard _guard = new();
+    private readonly List<PasswordVault> _vaults = [];
+    private int _changes;
+
+    public void Dispose()
+    {
+        _vaults.ForEach(vault => vault.Dispose());
+        _file.Dispose();
+    }
+
+    [Test]
+    public async Task Create_ThenAdd_GivesThePasswordAfterARestart(CancellationToken cancellationToken)
+    {
+        var first = Open();
+        await Assert.That(await first.ReadStateAsync(cancellationToken)).IsEqualTo(VaultState.None);
+        await first.CreateAsync(Master, cancellationToken);
+        await Assert.That(await first.ReadStateAsync(cancellationToken)).IsEqualTo(VaultState.Open);
+        var id = await AddAsync(first, "s3cr€t \"\\", cancellationToken);
+        await Assert.That(await TakeAsync(first, id, _switch, cancellationToken)).IsEqualTo("s3cr€t \"\\");
+
+        var second = Open();
+        await Assert.That(await second.ReadStateAsync(cancellationToken)).IsEqualTo(VaultState.Closed);
+        await Assert.That(await TakeAsync(second, id, _switch, cancellationToken)).IsEqualTo("Closed");
+        await second.UnlockAsync(Master, cancellationToken);
+
+        await Assert.That(await second.ReadStateAsync(cancellationToken)).IsEqualTo(VaultState.Open);
+        await Assert.That(await TakeAsync(second, id, _switch, cancellationToken)).IsEqualTo("s3cr€t \"\\");
+        await Assert.That(_changes).IsEqualTo(2);
+    }
+
+    [Test]
+    public async Task Unlock_OfAFileMadeByOtherSoftwareFromTheDocument_ReadsIt(CancellationToken cancellationToken)
+    {
+        _file.Bytes = _stored;
+        var vault = Open();
+
+        // The marks as characters of their own. NFC makes them the same as in the file.
+        await vault.UnlockAsync("Gru\u0308ße aus Ko\u0308ln", cancellationToken);
+
+        await Assert.That(await TakeAsync(vault, "a1", _switch, cancellationToken)).IsEqualTo("s3cr€t\"\\");
+        await Assert.That(await TakeAsync(vault, "a1", new HostPlace("2001:db8::7", 2222), cancellationToken)).IsEqualTo("s3cr€t\"\\");
+    }
+
+    [Test]
+    public async Task File_ShowsNothingOfWhatItHolds(CancellationToken cancellationToken)
+    {
+        var vault = Open();
+        await vault.CreateAsync(Master, cancellationToken);
+        var empty = Bytes();
+        await AddAsync(vault, "s3cr3t-w0rd", cancellationToken);
+        var one = Bytes();
+        await AddAsync(vault, "a much longer password than the one before", cancellationToken);
+
+        var text = Encoding.Latin1.GetString(Bytes());
+        foreach (var hidden in new[] { "s3cr3t", "switch", "passwords", Master, Convert.ToBase64String("s3cr3t-w0rd"u8) })
+        {
+            await Assert.That(text).DoesNotContain(hidden);
+        }
+
+        await Assert.That(new[] { empty.Length, one.Length, Bytes().Length }.Distinct()).HasSingleItem();
+        // The start stays, and every write has a nonce of its own.
+        await Assert.That(one[..98]).IsEquivalentTo(empty[..98]);
+        await Assert.That(one[98..110]).IsNotEquivalentTo(empty[98..110]);
+    }
+
+    [Test]
+    [Arguments("grüße aus köln")]
+    [Arguments("short")]
+    [Arguments("")]
+    [Arguments("Grüße aus Köln ")]
+    [Arguments("Grüße aus Köl\ud800")]
+    public async Task Unlock_WithAWrongMasterPassword_StaysClosed(string typed, CancellationToken cancellationToken)
+    {
+        _file.Bytes = _stored;
+        var before = Bytes();
+        var vault = Open();
+
+        await Assert.That(await ProblemAsync(() => vault.UnlockAsync(typed, cancellationToken))).IsEqualTo(VaultProblem.WrongMasterPassword);
+
+        await Assert.That(await vault.ReadStateAsync(cancellationToken)).IsEqualTo(VaultState.Closed);
+        await Assert.That(Bytes()).IsEquivalentTo(before);
+    }
+
+    [Test]
+    [Arguments("eleven char")]
+    [Arguments("e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301")]
+    [Arguments("😀😀😀😀😀😀")]
+    public async Task Create_WithTooFewCharacters_MakesNothing(string typed, CancellationToken cancellationToken)
+    {
+        await Assert.That(await ProblemAsync(() => Open().CreateAsync(typed, cancellationToken))).IsEqualTo(VaultProblem.MasterPasswordTooShort);
+        await Assert.That(_file.Bytes).IsNull();
+    }
+
+    /// <summary>Each part of the file, by the place of a byte in it.</summary>
+    [Test]
+    [Arguments(0, VaultProblem.Damaged)]
+    [Arguments(8, VaultProblem.Newer)]
+    [Arguments(10, VaultProblem.Damaged)]
+    [Arguments(17, VaultProblem.Damaged)]
+    [Arguments(21, VaultProblem.WrongMasterPassword)]
+    [Arguments(22, VaultProblem.WrongMasterPassword)]
+    [Arguments(38, VaultProblem.WrongMasterPassword)]
+    [Arguments(50, VaultProblem.WrongMasterPassword)]
+    [Arguments(82, VaultProblem.WrongMasterPassword)]
+    [Arguments(98, VaultProblem.Damaged)]
+    [Arguments(110, VaultProblem.Damaged)]
+    [Arguments(-1, VaultProblem.Damaged)]
+    public async Task Unlock_OfAChangedFile_IsRefusedAndLeavesIt(int at, VaultProblem expected, CancellationToken cancellationToken)
+    {
+        _file.Bytes = _stored;
+        var changed = Bytes();
+        changed[at < 0 ? ^1 : at] ^= 1;
+        _file.Bytes = changed;
+        var vault = Open();
+
+        await Assert.That(await ProblemAsync(() => vault.UnlockAsync(MasterOfStored, cancellationToken))).IsEqualTo(expected);
+        await Assert.That(await ProblemAsync(() => vault.CreateAsync(Master, cancellationToken)))
+            .IsEqualTo(at is 0 or 10 or 17 or 8 ? expected : VaultProblem.AlreadyThere);
+        await Assert.That(Bytes()).IsEquivalentTo(changed);
+    }
+
+    [Test]
+    [Arguments(0)]
+    [Arguments(9)]
+    [Arguments(60)]
+    [Arguments(125)]
+    [Arguments(2000)]
+    public async Task ReadState_OfAFileThatWasCutOff_NeverOffersANewVault(int length, CancellationToken cancellationToken)
+    {
+        _file.Bytes = _stored;
+        _file.Bytes = Bytes()[..length];
+        var vault = Open();
+
+        var state = await vault.ReadStateAsync(cancellationToken);
+
+        // Only the master password can tell that the contents are cut off.
+        await Assert.That(state).IsEqualTo(length == 2000 ? VaultState.Closed : VaultState.Damaged);
+        await Assert.That(await ProblemAsync(() => vault.UnlockAsync(MasterOfStored, cancellationToken))).IsEqualTo(VaultProblem.Damaged);
+    }
+
+    [Test]
+    [Arguments(10, 0x7FFFFFFF)]
+    [Arguments(10, 0xFFFFFFFF)]
+    [Arguments(10, 1024)]
+    [Arguments(14, 9)]
+    [Arguments(14, 1)]
+    [Arguments(18, 9)]
+    [Arguments(18, 0)]
+    public async Task Unlock_OfAFileThatAsksForTooMuchOrTooLittleWork_IsRefusedAtOnce(int at, uint value, CancellationToken cancellationToken)
+    {
+        _file.Bytes = _stored;
+        var changed = Bytes();
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(changed.AsSpan(at), value);
+        _file.Bytes = changed;
+
+        await Assert.That(await ProblemAsync(() => Open().UnlockAsync(MasterOfStored, cancellationToken))).IsEqualTo(VaultProblem.Damaged);
+    }
+
+    [Test]
+    public async Task DamagedWhileOpen_IsReportedAndNotOverwritten(CancellationToken cancellationToken)
+    {
+        var (vault, id) = await CreateWithPasswordAsync(cancellationToken);
+        var changed = Bytes();
+        changed[^1] ^= 1;
+        _file.Bytes = changed;
+
+        await Assert.That(await TakeAsync(vault, id, _switch, cancellationToken)).IsEqualTo("Unavailable");
+        await Assert.That(await ProblemAsync(() => AddAsync(vault, "other", cancellationToken))).IsEqualTo(VaultProblem.Damaged);
+        await Assert.That(Bytes()).IsEquivalentTo(changed);
+    }
+
+    [Test]
+    public async Task Add_WhenTheDiskIsFull_KeepsTheOldVault(CancellationToken cancellationToken)
+    {
+        var (vault, id) = await CreateWithPasswordAsync(cancellationToken);
+        var before = Bytes();
+        _file.WriteFailure = new IOException("No space left on device");
+
+        await Assert.That(await ProblemAsync(() => AddAsync(vault, "other", cancellationToken))).IsEqualTo(VaultProblem.Unavailable);
+
+        await Assert.That(Bytes()).IsEquivalentTo(before);
+        await Assert.That(await TakeAsync(vault, id, _switch, cancellationToken)).IsEqualTo("s3cret");
+    }
+
+    [Test]
+    public async Task Create_WhenTheDiskIsFull_LeavesNoVaultOpen(CancellationToken cancellationToken)
+    {
+        _file.WriteFailure = new UnauthorizedAccessException();
+        var vault = Open();
+
+        await Assert.That(await ProblemAsync(() => vault.CreateAsync(Master, cancellationToken))).IsEqualTo(VaultProblem.Unavailable);
+
+        await Assert.That(await vault.ReadStateAsync(cancellationToken)).IsEqualTo(VaultState.None);
+        await Assert.That(_guard.Held).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task Create_WhenAnotherThirlWasFaster_KeepsTheOther(CancellationToken cancellationToken)
+    {
+        _file.BeforeChange = () => _file.Bytes = [1, 2, 3];
+
+        await Assert.That(await ProblemAsync(() => Open().CreateAsync(Master, cancellationToken))).IsEqualTo(VaultProblem.Damaged);
+
+        await Assert.That(Bytes()).IsEquivalentTo(new byte[] { 1, 2, 3 });
+    }
+
+    [Test]
+    public async Task Add_InTwoCopiesOfThirl_KeepsBoth(CancellationToken cancellationToken)
+    {
+        var (first, firstId) = await CreateWithPasswordAsync(cancellationToken);
+        var second = Open();
+        await second.UnlockAsync(Master, cancellationToken);
+
+        var secondId = await AddAsync(second, "other", cancellationToken);
+
+        await Assert.That(await TakeAsync(first, secondId, _switch, cancellationToken)).IsEqualTo("other");
+        await Assert.That(await TakeAsync(second, firstId, _switch, cancellationToken)).IsEqualTo("s3cret");
+    }
+
+    [Test]
+    public async Task Use_AfterTheFileWasReplacedByAnother_ClosesAndWritesNothing(CancellationToken cancellationToken)
+    {
+        var (vault, id) = await CreateWithPasswordAsync(cancellationToken);
+        _file.Bytes = null;
+        await CreateWithPasswordAsync(cancellationToken);
+        var other = Bytes();
+
+        await Assert.That(await ProblemAsync(() => AddAsync(vault, "other", cancellationToken))).IsEqualTo(VaultProblem.Closed);
+
+        await Assert.That(Bytes()).IsEquivalentTo(other);
+        await Assert.That(await vault.ReadStateAsync(cancellationToken)).IsEqualTo(VaultState.Closed);
+        await Assert.That(await TakeAsync(vault, id, _switch, cancellationToken)).IsEqualTo("Closed");
+        await Assert.That(vault.WaitUntilOpenAsync(cancellationToken).IsCompleted).IsFalse();
+    }
+
+    [Test]
+    public async Task Take_ForAnotherHostOrPort_IsRefused(CancellationToken cancellationToken)
+    {
+        var (vault, id) = await CreateWithPasswordAsync(cancellationToken);
+
+        await Assert.That(await TakeAsync(vault, id, _other, cancellationToken)).IsEqualTo("OtherHost");
+        await Assert.That(await TakeAsync(vault, id, _switch with { Port = 23 }, cancellationToken)).IsEqualTo("OtherHost");
+        await Assert.That(await TakeAsync(vault, "nothing", _switch, cancellationToken)).IsEqualTo("Missing");
+    }
+
+    [Test]
+    public async Task MoveHost_AllowsTheNewAddress_OnlyWhenTheOldOneWasAllowed(CancellationToken cancellationToken)
+    {
+        var (vault, id) = await CreateWithPasswordAsync(cancellationToken);
+        var stranger = new HostPlace("switch-9.example.com", 22);
+
+        await vault.MoveHostAsync(id, from: stranger, to: _other, cancellationToken);
+        await Assert.That(await TakeAsync(vault, id, _other, cancellationToken)).IsEqualTo("OtherHost");
+
+        await vault.MoveHostAsync(id, from: _switch, to: _other, cancellationToken);
+        await Assert.That(await TakeAsync(vault, id, _other, cancellationToken)).IsEqualTo("s3cret");
+        await Assert.That(await TakeAsync(vault, id, _switch, cancellationToken)).IsEqualTo("s3cret");
+    }
+
+    [Test]
+    public async Task Delete_TakesOnlyThatPassword(CancellationToken cancellationToken)
+    {
+        var (vault, id) = await CreateWithPasswordAsync(cancellationToken);
+        var kept = await AddAsync(vault, "other", cancellationToken);
+
+        await vault.DeleteAsync(id, cancellationToken);
+
+        await Assert.That(await TakeAsync(vault, id, _switch, cancellationToken)).IsEqualTo("Missing");
+        await Assert.That(await TakeAsync(vault, kept, _switch, cancellationToken)).IsEqualTo("other");
+    }
+
+    [Test]
+    public async Task Add_OfMoreThanAVaultMayHold_IsRefusedAndKeepsTheOld(CancellationToken cancellationToken)
+    {
+        var (vault, id) = await CreateWithPasswordAsync(cancellationToken);
+        var before = Bytes();
+
+        // Longer than the format allows, so a vault with it could not be read again.
+        await Assert.That(await ProblemAsync(() => AddAsync(vault, new string('x', (16 * 1024) + 1), cancellationToken))).IsEqualTo(VaultProblem.Damaged);
+
+        await Assert.That(Bytes()).IsEquivalentTo(before);
+        await Assert.That(await TakeAsync(vault, id, _switch, cancellationToken)).IsEqualTo("s3cret");
+    }
+
+    [Test]
+    public async Task Create_WhereTheKeyCannotBeProtected_MakesNothing(CancellationToken cancellationToken)
+    {
+        _guard.CanProtect = false;
+
+        await Assert.That(await ProblemAsync(() => Open().CreateAsync(Master, cancellationToken))).IsEqualTo(VaultProblem.Unprotected);
+
+        await Assert.That(_file.Bytes).IsNull();
+    }
+
+    [Test]
+    public async Task Unlock_Twice_AtTheSameTime_RefusesTheSecond(CancellationToken cancellationToken)
+    {
+        await CreateWithPasswordAsync(cancellationToken);
+        var vault = Open();
+        var first = vault.UnlockAsync(Master, cancellationToken);
+
+        await Assert.That(await ProblemAsync(() => vault.UnlockAsync(Master, cancellationToken))).IsEqualTo(VaultProblem.Busy);
+
+        await first;
+        await Assert.That(await vault.ReadStateAsync(cancellationToken)).IsEqualTo(VaultState.Open);
+    }
+
+    [Test]
+    public async Task WaitUntilOpen_CompletesWithTheUnlock_AndDisposeTakesTheKeyAway(CancellationToken cancellationToken)
+    {
+        var (first, id) = await CreateWithPasswordAsync(cancellationToken);
+        var vault = Open();
+        var waiting = vault.WaitUntilOpenAsync(cancellationToken);
+        await Assert.That(waiting.IsCompleted).IsFalse();
+
+        await vault.UnlockAsync(Master, cancellationToken);
+        await waiting;
+
+        first.Dispose();
+        vault.Dispose();
+        await Assert.That(_guard.Held).IsEqualTo(0);
+        await Assert.That(await TakeAsync(vault, id, _switch, cancellationToken)).IsEqualTo("Closed");
+    }
+
+    private PasswordVault Open()
+    {
+        var vault = new PasswordVault(_file, _guard, () => Interlocked.Increment(ref _changes), KeySettings.Least);
+        _vaults.Add(vault);
+        return vault;
+    }
+
+    private byte[] Bytes()
+    {
+        return _file.Bytes?.ToArray() ?? throw new InvalidOperationException("There is no vault.");
+    }
+
+    private async Task<(PasswordVault Vault, string Id)> CreateWithPasswordAsync(CancellationToken cancellationToken)
+    {
+        var vault = Open();
+        await vault.CreateAsync(Master, cancellationToken);
+        return (vault, await AddAsync(vault, "s3cret", cancellationToken));
+    }
+
+    private static async Task<string> AddAsync(PasswordVault vault, string password, CancellationToken cancellationToken)
+    {
+        using var secret = Secret.Of(password);
+        return await vault.AddAsync("admin@switch-1.example.com", secret, _switch, cancellationToken);
+    }
+
+    /// <summary>The password, or the problem with it.</summary>
+    private static async Task<string> TakeAsync(PasswordVault vault, string id, HostPlace host, CancellationToken cancellationToken)
+    {
+        var (password, problem) = await vault.TakeAsync(id, host, cancellationToken);
+        using (password)
+        {
+            return password is null ? $"{problem}" : Encoding.UTF8.GetString(password.Bytes.Span);
+        }
+    }
+
+    private static async Task<VaultProblem?> ProblemAsync(Func<Task> use)
+    {
+        try
+        {
+            await use();
+            return null;
+        }
+        catch (VaultException error)
+        {
+            return error.Problem;
+        }
+    }
+}

@@ -5,6 +5,7 @@ import { HostCalls } from './hosts'
 import { parseChange, parsePasteChange } from './messages'
 import { Sessions } from './sessions'
 import { SettingsCalls } from './settings'
+import { VaultCalls } from './vault'
 import { assertTrustedSender, createWindow, secureSession } from './window'
 
 const APP_ID = 'com.thesereyn.thirl'
@@ -32,6 +33,8 @@ const engine = new Engine({
   onCrash: () => sessions.endAll().forEach((change) => send('session:change', change)),
   onNotification: (method, params) => {
     if (method === 'session/pasteChanged') send('session:paste', parsePasteChange(params))
+    // It says nothing more, because the page asks for the state.
+    if (method === 'vault/changed') send('vault:change', undefined)
     if (method !== 'session/changed') return
     const change = parseChange(params)
     sessions.follow(change)
@@ -41,6 +44,7 @@ const engine = new Engine({
 const sessions = new Sessions(() => engine.connection)
 const settings = new SettingsCalls(() => engine.connection)
 const hosts = new HostCalls(() => engine.connection)
+const vault = new VaultCalls(() => engine.connection)
 
 /** Set once Thirl is on its way out, so that nothing asks any more. */
 let quitting = false
@@ -67,6 +71,7 @@ function start(): void {
   handle('session:open', (destination, size) => sessions.open(destination, size))
   handle('session:answerHostKey', (id, answer) => sessions.answerHostKey(id, answer))
   handle('session:answerPassword', (id, password) => sessions.answerPassword(id, password))
+  handle('session:skipSavedPassword', (id) => sessions.skipSavedPassword(id))
   handle('session:answerQuestions', (id, answers) => sessions.answerQuestions(id, answers))
   handle('session:write', (id, data) => sessions.write(id, data))
   handle('session:paste', (id, data) => sessions.paste(id, data))
@@ -81,13 +86,16 @@ function start(): void {
   handle('session:stopRetrying', (id) => sessions.stopRetrying(id))
   handle('session:close', (id) => sessions.close(id))
   handle('hosts:read', () => hosts.read())
-  handle('hosts:add', (details) => hosts.add(details))
-  handle('hosts:change', (id, details) => hosts.change(id, details))
+  handle('hosts:add', (details, newPassword) => hosts.add(details, newPassword))
+  handle('hosts:change', (id, details, newPassword) => hosts.change(id, details, newPassword))
   handle('hosts:delete', (id) => hosts.delete(id))
   handle('hosts:addFolder', (name, parentId) => hosts.addFolder(name, parentId))
   handle('hosts:renameFolder', (id, name) => hosts.renameFolder(id, name))
   handle('hosts:moveFolder', (id, parentId) => hosts.moveFolder(id, parentId))
   handle('hosts:deleteFolder', (id, inside, folders) => hosts.deleteFolder(id, inside, folders))
+  handle('vault:read', () => vault.read())
+  handle('vault:create', (masterPassword) => vault.create(masterPassword))
+  handle('vault:unlock', (masterPassword) => vault.unlock(masterPassword))
   handle('settings:read', () => settings.read())
   handle('settings:change', (changes) => settings.change(changes))
 

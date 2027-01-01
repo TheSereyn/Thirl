@@ -4,7 +4,7 @@ Thirl is an open-source, dark-themed terminal client for SSH, serial console and
 
 It is for people who look after many servers, network devices and serial consoles, and want them all in one window.
 
-> **Status:** early development. The app connects to hosts over SSH, with a password or a code, over Telnet, and to serial ports. Each session opens in a tab, and connects again when it drops, except on a serial port. It remembers the hosts you trust, and keeps a list of hosts, in folders and with a search, to open, and to switch between, with one click. A session with a typed address can be saved as a host. There is nothing to download yet.
+> **Status:** early development. The app connects to hosts over SSH, with a password or a code, over Telnet, and to serial ports. Each session opens in a tab, and connects again when it drops, except on a serial port. It remembers the hosts you trust, and keeps a list of hosts, in folders and with a search, to open, and to switch between, with one click. A session with a typed address can be saved as a host. An SSH host can have a saved password, in an encrypted vault. There is nothing to download yet.
 
 ## Getting started
 
@@ -91,7 +91,9 @@ The keys of the hosts you trust are in `known_hosts`, in OpenSSH's format, in `~
 
 Its settings, such as the colours, font and line spacing of the terminal, are in `settings.json` in the same folder. If that file is damaged, Thirl says so and starts with the defaults. The next setting you change starts a new file, and a copy of the damaged one stays beside it as `settings.json.damaged` (then `.damaged-2`, and so on).
 
-The hosts you save, and their folders, are in `hosts.json` in the same folder, as plain text that only you can read. It has no place for passwords, so keep them out of the notes too. Thirl refuses an address such as `admin:secret@switch-1.example.com`, and takes the secret out if an earlier version saved one. If any part of the file is damaged, Thirl says so and shows an empty list. The next host or folder you add then starts a new file, and a copy of the damaged one stays beside it, as for the settings, but without the passwords that Thirl can recognise in addresses. A copy that an earlier version made can still have one, so delete it when you no longer need it.
+The hosts you save, and their folders, are in `hosts.json` in the same folder, as plain text that only you can read. It never holds a password, so keep them out of the notes too. Thirl refuses an address such as `admin:secret@switch-1.example.com`, and takes the secret out if an earlier version saved one. If any part of the file is damaged, Thirl says so and shows an empty list. The next host or folder you add then starts a new file, and a copy of the damaged one stays beside it, as for the settings, but without the passwords that Thirl can recognise in addresses. A copy that an earlier version made can still have one, so delete it when you no longer need it.
+
+The passwords you save are in `vault` in the same folder, encrypted. Thirl creates it when you save the first one, and you choose a master password for it. **Nobody can recover the master password. If you forget it, the saved passwords are lost.** Thirl asks for it once after each start, when a saved password is first needed. If the file is damaged, Thirl says so and leaves it as it is, so keep a copy of it. [The vault file](docs/vault-format.md) says how it is made, and what it does and does not protect against. An earlier version of Thirl that finds a host with a saved password calls `hosts.json` damaged.
 
 ## Architecture
 
@@ -107,6 +109,7 @@ src/
 ├── Thirl.Engine/           # .NET process: message handling, composition root
 ├── Thirl.Sessions/         # Sessions: addresses, trusted hosts, status and output. No infrastructure
 ├── Thirl.Hosts/            # The saved hosts and their rules
+├── Thirl.Vault/            # The encrypted file with the saved passwords, and its rules
 ├── Thirl.Ssh/              # The SSH connection behind a session, with SSH.NET
 ├── Thirl.Serial/           # The serial port behind a session, with System.IO.Ports
 ├── Thirl.Telnet/           # The Telnet connection behind a session, with a client of our own
@@ -115,6 +118,7 @@ src/
 tests/
 ├── Thirl.Engine.Tests/     # The engine, through its messages
 ├── Thirl.Sessions.Tests/   # Rules with many cases, such as matching trusted hosts
+├── Thirl.Vault.Tests/      # The vault, with a file that another program made
 └── openssh-server/         # Starts a real OpenSSH server for the tests
 ```
 

@@ -110,7 +110,16 @@ function openPorts(): Map<string, string> {
 /** Empty for a process that ended while we looked, or that keeps us out. */
 function filesOf(pid: string): string[] {
   try {
-    return readdirSync(`/proc/${pid}/fd`).map((fd) => readlinkSync(`/proc/${pid}/fd/${fd}`))
+    return readdirSync(`/proc/${pid}/fd`).flatMap((fd) => linkOf(`/proc/${pid}/fd/${fd}`))
+  } catch {
+    return []
+  }
+}
+
+/** Empty for a file that was closed while we looked. The process still holds its others. */
+function linkOf(path: string): string[] {
+  try {
+    return [readlinkSync(path)]
   } catch {
     return []
   }

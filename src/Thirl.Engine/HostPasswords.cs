@@ -28,7 +28,7 @@ internal sealed class HostPasswords(HostListFile hosts, PasswordVault vault)
     {
         if (newPassword is null)
         {
-            await CheckThereAsync(details, cancellationToken);
+            await CheckIsSavedAsync(details, cancellationToken);
         }
 
         return await WithPasswordAsync(details, newPassword, saved => hosts.ChangeAsync(list => list.Add(saved), cancellationToken, startAgain: true), cancellationToken);
@@ -42,7 +42,7 @@ internal sealed class HostPasswords(HostListFile hosts, PasswordVault vault)
         var isChosen = newPassword is null && details.PasswordId is not null && await PasswordOfAsync(id, cancellationToken) != details.PasswordId;
         if (isChosen)
         {
-            await CheckThereAsync(details, cancellationToken);
+            await CheckIsSavedAsync(details, cancellationToken);
         }
 
         return await WithPasswordAsync(
@@ -161,7 +161,7 @@ internal sealed class HostPasswords(HostListFile hosts, PasswordVault vault)
     }
 
     /// <summary>Checks that the vault has the password in the details.</summary>
-    private async Task CheckThereAsync(HostDetails details, CancellationToken cancellationToken)
+    private async Task CheckIsSavedAsync(HostDetails details, CancellationToken cancellationToken)
     {
         if (details.PasswordId is { } id && !(await vault.ListAsync(cancellationToken)).Any(saved => saved.Id == id))
         {

@@ -4,7 +4,7 @@ The vault remembers, with each saved password, the hosts (address and port) that
 
 The user can also type the password of the host instead. Agreeing puts the host on the list, so the question comes once for each host.
 
-The page explains the question, and a window of the system then asks for the answer. The main process opens that window, and takes the name of the host from the engine. So an interface that was taken over cannot send a saved password to a host of its choice. That is why no other action in the page allows a host.
+The page explains the question, and a window of the system then asks for the answer. The main process opens that window, and takes the name of the host from the engine. So an interface that was taken over cannot send a saved password to a host of its choice. That is why no other action in the page allows a host for a password that is saved already.
 
 Several hosts can share a password, and often check it against the same account. So when a host refuses one, or hangs up as soon as it has it, Thirl marks it in the vault. It then asks before it sends the password to any host, until the user says that it is right. Many sessions can also connect at the same time. Until a host has accepted the password within the last minute, only one session at a time tries it, and the others wait for the answer.
 

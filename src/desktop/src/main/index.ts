@@ -1,6 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme } from 'electron'
 import { join } from 'node:path'
 import type { PasswordQuestion } from '../shared/session'
+import { describeNewHost } from './confirm'
 import { Engine } from './engine'
 import { HostCalls } from './hosts'
 import { parseChange, parsePasteChange } from './messages'
@@ -149,13 +150,12 @@ function askBeforeClosing(window: BrowserWindow): void {
 }
 
 /** Asks in a window of the system, which the page can neither answer nor change. */
-async function confirmHost({ name, host }: PasswordQuestion): Promise<boolean> {
+async function confirmHost(question: PasswordQuestion): Promise<boolean> {
   const [window] = BrowserWindow.getAllWindows()
   if (!window) return false
   const { response } = await dialog.showMessageBox(window, {
     type: 'warning',
-    message: `Send a saved password to ${host}?`,
-    detail: `It is the one called “${name}”. If you send it, that host learns the password, and Thirl uses it there from now on.`,
+    ...describeNewHost(question),
     buttons: ['Send it', 'Don’t send it'],
     defaultId: 1,
     cancelId: 1,

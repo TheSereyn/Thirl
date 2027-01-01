@@ -11,7 +11,7 @@ import { describePassword } from './words'
 const tasks = { rename: 'Rename', replace: 'Replace', delete: 'Delete' } as const
 type Task = keyof typeof tasks
 
-interface SavedPasswordRowProps {
+export interface SavedPasswordRowProps {
   password: SavedPassword
   /** The hosts that use it. Undefined while they are not known. */
   hosts: SavedHost[] | undefined

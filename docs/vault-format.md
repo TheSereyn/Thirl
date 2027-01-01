@@ -100,6 +100,6 @@ Every change starts from the file as it is under the lock, and never from what T
 - **A deleted file,** or one that was damaged on purpose. Then the passwords are gone, but nobody has read them.
 - **A weak master password,** or one that is used elsewhere too.
 - **Malware that runs as the user,** or an administrator, while the vault is open.
-- **An interface that has been taken over.** The engine never gives it a password. But it can do what the user can do in Thirl, which includes using saved passwords at the hosts on their lists and seeing what is typed. To send one to another host, it needs the user's answer in a window of the system.
+- **An interface that has been taken over.** The engine never gives it a password. But it can do what the user can do in Thirl, which includes using saved passwords at the hosts on their lists and seeing what is typed. To send one to another host, it needs the user's answer in a window of the system. That window gets the host from the engine, but the interface can rename a password, so only the host in it is sure.
 - **A trusted host that is not itself.** `known_hosts` is a plain file too. Somebody who changes it and also controls the network can receive a password that is meant for a host on the list.
 - The size of the file tells roughly how many passwords it holds, and `hosts.json` tells which hosts use one.

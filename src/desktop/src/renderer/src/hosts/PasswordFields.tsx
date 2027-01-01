@@ -99,7 +99,7 @@ function ExistingPasswordFields(props: PasswordFieldsProps): React.JSX.Element {
         ))}
       </SelectField>
       <p id={`${id}-first`} className={styles.hint}>
-        Thirl asks you before it sends the password to this host for the first time.
+        If the password is new to this host, Thirl asks you before it sends it.
       </p>
       {isWrong && (
         <p id={`${id}-problem`} className={styles.problem} role="alert">

@@ -1,5 +1,6 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import type { HostQuestion, SavedPasswordProblem } from '../../../shared/session'
+import { CheckField } from '../controls/CheckField'
 import { PrimaryButton } from '../controls/PrimaryButton'
 import { describeSavedPassword } from '../vault/words'
 import { Prompt } from './Prompt'
@@ -16,7 +17,9 @@ interface QuestionsPromptProps {
   savedPassword?: SavedPasswordProblem
   /** The session had a shell, and dropped. See Prompt. */
   afterDrop: boolean
-  onAnswer: (answers: string[]) => void
+  /** Offers to save the password. The value is what the box starts as. */
+  save?: boolean
+  onAnswer: (answers: string[], save: boolean) => void
   onCancel: () => void
 }
 
@@ -25,10 +28,20 @@ interface QuestionsPromptProps {
  * Thirl, because a host can write anything there.
  */
 export function QuestionsPrompt(props: QuestionsPromptProps): React.JSX.Element {
-  const { address, instruction, questions, again, savedPassword, afterDrop, onAnswer, onCancel } =
-    props
+  const {
+    address,
+    instruction,
+    questions,
+    again,
+    savedPassword,
+    afterDrop,
+    save,
+    onAnswer,
+    onCancel
+  } = props
   const fields = useRef<HTMLDivElement>(null)
   const firstField = useRef<HTMLInputElement>(null)
+  const [isSaving, setSaving] = useState(save ?? false)
 
   const about = savedPassword && describeSavedPassword(savedPassword)
   const notice = about ?? (again ? 'The host did not accept that. Try again.' : undefined)
@@ -39,7 +52,7 @@ export function QuestionsPrompt(props: QuestionsPromptProps): React.JSX.Element 
     const answers = inputs.map((input) => input.value)
     // Read once and cleared, so that the page keeps no copy.
     inputs.forEach((input) => (input.value = ''))
-    onAnswer(answers)
+    onAnswer(answers, isSaving)
   }
 
   return (
@@ -76,6 +89,9 @@ export function QuestionsPrompt(props: QuestionsPromptProps): React.JSX.Element 
           </label>
         ))}
       </div>
+      {save !== undefined && (
+        <CheckField label="Save password" isOn={isSaving} onChange={setSaving} />
+      )}
     </Prompt>
   )
 }

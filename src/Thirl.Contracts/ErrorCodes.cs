@@ -95,4 +95,7 @@ public static class ErrorCodes
 
     /// <summary>There is no saved password with this id. Another running copy of Thirl can have deleted it.</summary>
     public const int UnknownPassword = 1031;
+
+    /// <summary>The saved host has another address than the session, or got a saved password meanwhile.</summary>
+    public const int HostChanged = 1032;
 }

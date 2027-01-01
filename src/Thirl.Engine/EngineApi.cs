@@ -78,7 +78,7 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings, Hos
             throw RefuseValue("The password is too long.");
         }
 
-        InState(() => Find(request.SessionId).AnswerPassword(request.Password));
+        InState(() => Find(request.SessionId).AnswerPassword(request.Password, request.Save));
     }
 
     [JsonRpcMethod("session/skipSavedPassword", UseSingleObjectParameterDeserialization = true)]
@@ -102,7 +102,26 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings, Hos
             throw RefuseValue("An answer is missing or too long.");
         }
 
-        InState(() => Find(request.SessionId).AnswerQuestions(request.Answers));
+        InState(() => Find(request.SessionId).AnswerQuestions(request.Answers, request.Save));
+    }
+
+    [JsonRpcMethod("session/saveTypedPassword", UseSingleObjectParameterDeserialization = true)]
+    public Task<HostListInfo> SaveTypedPasswordAsync(SaveTypedPasswordRequest request, CancellationToken cancellationToken)
+    {
+        var session = Find(request.SessionId);
+        return InStateAsync(() => SaveHostsAsync(async () =>
+        {
+            using var password = session.ReadPasswordToSave() ?? throw new VaultException(VaultProblem.Unprotected);
+            var list = await _hostPasswords.SaveTypedAsync(request.HostId, session.Address, password, cancellationToken);
+            session.ForgetPasswordToSave();
+            return list;
+        }));
+    }
+
+    [JsonRpcMethod("session/forgetTypedPassword", UseSingleObjectParameterDeserialization = true)]
+    public void ForgetTypedPassword(ForgetTypedPasswordRequest request)
+    {
+        InState(() => Find(request.SessionId).ForgetPasswordToSave());
     }
 
     [JsonRpcMethod("session/write", UseSingleObjectParameterDeserialization = true)]
@@ -364,6 +383,10 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings, Hos
         catch (VaultException error)
         {
             throw RefuseVault(error);
+        }
+        catch (HostChangedException error)
+        {
+            throw Refuse(ErrorCodes.HostChanged, error.Message);
         }
         catch (Exception error) when (error is KeyNotFoundException or FormatException)
         {

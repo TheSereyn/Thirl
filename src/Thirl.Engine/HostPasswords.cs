@@ -70,13 +70,57 @@ internal sealed class HostPasswords(HostListFile hosts, PasswordVault vault)
         return changed;
     }
 
+    /// <summary>Saves the password that a user typed for a saved host, which gets it. It has none yet, or one that is not in the vault.</summary>
+    /// <param name="id">The host.</param>
+    /// <param name="address">Where the password was accepted.</param>
+    /// <param name="password">The password.</param>
+    /// <param name="cancellationToken">Stops the wait for the files.</param>
+    /// <exception cref="VaultException">Nothing was saved.</exception>
+    /// <exception cref="HostChangedException">Likewise, because the host is not what the user saw when they typed it.</exception>
+    /// <exception cref="KeyNotFoundException">There is no such host.</exception>
+    public async Task<HostList> SaveTypedAsync(string id, HostAddress address, Secret password, CancellationToken cancellationToken)
+    {
+        var details = Find((await hosts.ReadAsync(cancellationToken)).List, id);
+        var known = await vault.ListAsync(cancellationToken);
+        if (!IsAt(details, address) || known.Any(saved => saved.Id == details.PasswordId))
+        {
+            throw new HostChangedException();
+        }
+
+        return await WithNewPasswordAsync(
+            details,
+            details.Address,
+            password,
+            keepsName: false,
+            saved => hosts.ChangeAsync(
+                list =>
+                {
+                    var now = Find(list, id);
+                    return now.Address == details.Address && now.PasswordId == details.PasswordId
+                        ? list.Change(id, now.WithPassword(saved.PasswordId!)) // It was just given one.
+                        : throw new HostChangedException();
+                },
+                cancellationToken),
+            cancellationToken);
+    }
+
+    /// <summary>Whether a session with that address can be one of this host. Its own address can lack the username.</summary>
+    private static bool IsAt(HostDetails details, HostAddress address)
+    {
+        _ = HostAddress.Parse(details.Address, out var own);
+        return details.Place == address.Place && (own is null || own == address);
+    }
+
+    private static HostDetails Find(HostList list, string id)
+    {
+        return list.Hosts.FirstOrDefault(host => host.Id == id)?.Details ?? throw new KeyNotFoundException("There is no such host.");
+    }
+
     /// <summary>The saved password that a host has now.</summary>
     /// <exception cref="KeyNotFoundException">There is no such host.</exception>
     private async Task<string?> PasswordOfAsync(string id, CancellationToken cancellationToken)
     {
-        var (list, _, _) = await hosts.ReadAsync(cancellationToken);
-        var host = list.Hosts.FirstOrDefault(host => host.Id == id) ?? throw new KeyNotFoundException("There is no such host.");
-        return host.Details.PasswordId;
+        return Find((await hosts.ReadAsync(cancellationToken)).List, id).PasswordId;
     }
 
     /// <summary>Lets the password in the details go to the host in them.</summary>
@@ -95,9 +139,14 @@ internal sealed class HostPasswords(HostListFile hosts, PasswordVault vault)
             return await saveAsync(details);
         }
 
-        var host = details.Place ?? throw new ArgumentException("Only an SSH host has a saved password.", nameof(details));
         using var password = Secret.Of(newPassword.Text);
-        var id = await vault.AddAsync(newPassword.Name ?? details.Address, password, host, cancellationToken, keepsName: newPassword.Name is not null);
+        return await WithNewPasswordAsync(details, newPassword.Name ?? details.Address, password, keepsName: newPassword.Name is not null, saveAsync, cancellationToken);
+    }
+
+    private async Task<HostList> WithNewPasswordAsync(HostDetails details, string name, Secret password, bool keepsName, Func<HostDetails, Task<HostList>> saveAsync, CancellationToken cancellationToken)
+    {
+        var host = details.Place ?? throw new ArgumentException("Only an SSH host has a saved password.", nameof(details));
+        var id = await vault.AddAsync(name, password, host, cancellationToken, keepsName);
         try
         {
             return await saveAsync(details.WithPassword(id));

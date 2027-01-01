@@ -154,6 +154,7 @@ export function App(): React.JSX.Element {
                 saved={savedOf(tab)}
                 canSave={!!list && !savedOf(tab)}
                 onTask={setDialog}
+                onHosts={hosts.take}
                 dispatch={dispatch}
                 onLeave={leaveTerminal}
               />

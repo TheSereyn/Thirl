@@ -8,11 +8,18 @@ internal sealed class SshLink(Session session, ISshTransport transport, TrustedH
 {
     private readonly Lock _lock = new();
     private readonly SessionPassword _password = new(passwords);
+    private readonly PasswordToSave _toSave = new(passwords.Guard);
     private TaskCompletionSource<HostKeyDecision>? _hostKeyAnswer;
     private bool _hostKeyChanged;
-    private TaskCompletionSource<string>? _passwordAnswer;
-    private TaskCompletionSource<IReadOnlyList<string>>? _answers;
+    private TaskCompletionSource<Typed>? _passwordAnswer;
+    private TaskCompletionSource<TypedAnswers>? _answers;
     private int _questionCount;
+
+    /// <summary>The questions are only for the password, so the user can save the answer.</summary>
+    private bool _canSaveAnswer;
+
+    /// <summary>The host began this connection by asking for the password as a question, so it does so again after a refusal.</summary>
+    private bool _startsWithPassword;
 
     /// <summary>
     /// Set while the user decides about the saved password. Completes with whether to use it, or else the user types the
@@ -52,22 +59,42 @@ internal sealed class SshLink(Session session, ISshTransport transport, TrustedH
         }
     }
 
-    public void AnswerPassword(string password)
+    public HostAddress Address => address;
+
+    /// <summary>The user typed a password that the host accepted, and wants to save it.</summary>
+    public bool CanSavePassword => _toSave.IsReady;
+
+    public Secret? ReadPasswordToSave()
     {
-        Answer(ref _passwordAnswer, password);
+        return _toSave.Read();
+    }
+
+    public void ForgetPasswordToSave()
+    {
+        _toSave.Forget();
+    }
+
+    public void AnswerPassword(string password, bool save)
+    {
+        Answer(ref _passwordAnswer, new Typed(password, save));
     }
 
     /// <summary>The user's answers to the host's questions, in their order.</summary>
-    public void AnswerQuestions(IReadOnlyList<string> answers)
+    public void AnswerQuestions(IReadOnlyList<string> answers, bool save)
     {
         lock (_lock)
         {
+            if (save && !_canSaveAnswer)
+            {
+                throw new WrongStateException("Only the answer to a question for the password can be saved.");
+            }
+
             if (answers.Count != _questionCount)
             {
                 throw new WrongStateException("Each question needs one answer.");
             }
 
-            Answer(ref _answers, answers);
+            Answer(ref _answers, new TypedAnswers(answers, save));
         }
     }
 
@@ -115,6 +142,7 @@ internal sealed class SshLink(Session session, ISshTransport transport, TrustedH
 
     public void Dispose()
     {
+        _toSave.Dispose();
         _password.Dispose();
     }
 
@@ -209,14 +237,17 @@ internal sealed class SshLink(Session session, ISshTransport transport, TrustedH
     private async Task<IShell> OpenAsync(IReadOnlyList<HostKey> preferred, Func<HostKey, bool> acceptHostKey, CancellationToken cancellationToken)
     {
         saved.Start();
+        _toSave.Start();
+        _startsWithPassword = false;
         _hasAsked = false;
         _isAnswering = false;
         _hasTyped = false;
         List<string> types = [.. preferred.Select(key => key.Type)];
         try
         {
-            var shell = await transport.OpenAsync(new ConnectRequest(address, session.Size, types, acceptHostKey, AskPasswordAsync, AskQuestionsAsync, saved.Refuse), cancellationToken);
+            var shell = await transport.OpenAsync(new ConnectRequest(address, session.Size, types, acceptHostKey, AskPasswordAsync, AskQuestionsAsync, Refuse), cancellationToken);
             saved.Accept();
+            _toSave.Accept();
             return shell;
         }
         finally
@@ -225,11 +256,25 @@ internal sealed class SshLink(Session session, ISshTransport transport, TrustedH
         }
     }
 
+    /// <summary>The host refused what it got last.</summary>
+    private void Refuse()
+    {
+        saved.Refuse();
+        _toSave.Refuse();
+    }
+
+    /// <summary>The host goes on to another way to sign in, so it took what it got before.</summary>
+    private void Pass()
+    {
+        saved.GiveOther();
+        _toSave.Pass();
+    }
+
     /// <summary>The password that worked before, or else the saved one, or else the one that the user types now.</summary>
     [SuppressMessage("Reliability", "CA2000", Justification = "The transport disposes the password.")]
     private async Task<Secret> AskPasswordAsync(bool again, CancellationToken cancellationToken)
     {
-        saved.GiveOther();
+        Pass();
         _isAnswering = false;
         if (again)
         {
@@ -303,10 +348,12 @@ internal sealed class SshLink(Session session, ISshTransport transport, TrustedH
 
     private async Task<Secret> AskUserPasswordAsync(bool again, SavedPasswordProblem? problem, CancellationToken cancellationToken)
     {
-        var password = Secret.Of(await AskAsync(ref _passwordAnswer, new SessionStatus.AwaitingPassword(again, problem), cancellationToken));
+        var (text, save) = await AskAsync(ref _passwordAnswer, new SessionStatus.AwaitingPassword(again, problem), cancellationToken);
+        var password = Secret.Of(text);
         _hasTyped = true;
         try
         {
+            _toSave.Type(password, save);
             await _password.KeepAsync(password, cancellationToken);
         }
         catch
@@ -330,10 +377,17 @@ internal sealed class SshLink(Session session, ISshTransport transport, TrustedH
         }
         else
         {
-            saved.GiveOther();
+            Pass();
         }
 
         _isAnswering = true;
+        if (questions.AskForNewPassword)
+        {
+            // The one that the user typed first will not work again.
+            _toSave.Forget();
+        }
+
+        _startsWithPassword |= isFirst && questions.AskForPassword;
 
         // Only the first question gets it, because a later one can be for something else. Once it was refused, this
         // only says so.
@@ -349,13 +403,21 @@ internal sealed class SshLink(Session session, ISshTransport transport, TrustedH
             problem = questions.Again && _hasTyped ? null : answer.Problem;
         }
 
+        var canSave = questions.AskForPassword && (isFirst || (questions.Again && _startsWithPassword));
         lock (_lock)
         {
             _questionCount = questions.Questions.Count;
+            _canSaveAnswer = canSave;
         }
 
-        var answers = await AskAsync(ref _answers, new SessionStatus.AwaitingAnswers(questions, problem), cancellationToken);
+        var (answers, save) = await AskAsync(ref _answers, new SessionStatus.AwaitingAnswers(questions, canSave, problem), cancellationToken);
         _hasTyped = true;
+        if (canSave)
+        {
+            using var password = Secret.Of(answers[0]);
+            _toSave.Type(password, save);
+        }
+
         session.Change(new SessionStatus.Connecting());
         return answers;
     }
@@ -384,4 +446,12 @@ internal sealed class SshLink(Session session, ISshTransport transport, TrustedH
 
         (asked ?? throw new WrongStateException("The session did not ask for this.")).TrySetResult(answer);
     }
+
+    /// <param name="Password">What goes to the host.</param>
+    /// <param name="Save">Whether to save it once the host has accepted it.</param>
+    private readonly record struct Typed(string Password, bool Save);
+
+    /// <param name="Answers">What goes to the host.</param>
+    /// <param name="Save">Whether to save the only one, which is a password, likewise.</param>
+    private readonly record struct TypedAnswers(IReadOnlyList<string> Answers, bool Save);
 }

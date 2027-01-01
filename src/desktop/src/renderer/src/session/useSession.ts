@@ -1,4 +1,6 @@
 import { useCallback, useRef } from 'react'
+import type { HostList } from '../../../shared/hosts'
+import { errorCodes, type Result } from '../../../shared/result'
 import type { ControlLine, HostKeyAnswer, PasteProgress } from '../../../shared/session'
 import type { Screen } from '../terminal/screen'
 import { SessionRunner } from './sessionRunner'
@@ -22,12 +24,18 @@ export interface SessionControl {
   /** Goes back to the address, without opening a session. */
   backToAddress: () => void
   answerHostKey: (answer: HostKeyAnswer) => void
-  answerPassword: (password: string) => void
+  /** @param save Whether to save it once the host has accepted it. */
+  answerPassword: (password: string, save: boolean) => void
+  /** Saves that password for a saved host. */
+  saveTypedPassword: (hostId: string) => Promise<Result<HostList>>
+  /** The user does not want to save it any more. */
+  forgetTypedPassword: () => void
   /** The user types the password of the host, instead of unlocking or sending the saved one. */
   skipSavedPassword: () => void
   /** The user wants the saved password sent to the host. */
   useSavedPassword: () => void
-  answerQuestions: (answers: string[]) => void
+  /** @param save Whether to save the only answer, which is a password, likewise. */
+  answerQuestions: (answers: string[], save: boolean) => void
   /** Interrupts a device. Calls back once the break was sent. */
   sendBreak: (onSent: () => void) => void
   /** Switches a control line of a serial port. The view then shows it. Tells whether the port took it. */
@@ -108,10 +116,13 @@ export function useSession(
     openAs: (username) => run((current) => current.openAs(username)),
     backToAddress: () => onView(({ host, ...last }) => ({ ...destinationOf(last), host })),
     answerHostKey: (answer) => run((current) => current.answerHostKey(answer)),
-    answerPassword: (password) => run((current) => current.answerPassword(password)),
+    answerPassword: (password, save) => run((current) => current.answerPassword(password, save)),
+    saveTypedPassword: async (hostId) =>
+      runner.current?.saveTypedPassword(hostId) ?? { ok: false, code: errorCodes.unknownSession },
+    forgetTypedPassword: () => run((current) => current.forgetTypedPassword()),
     skipSavedPassword: () => run((current) => current.skipSavedPassword()),
     useSavedPassword: () => run((current) => current.useSavedPassword()),
-    answerQuestions: (answers) => run((current) => current.answerQuestions(answers)),
+    answerQuestions: (answers, save) => run((current) => current.answerQuestions(answers, save)),
     sendBreak: (onSent) =>
       run(async (current) => {
         if (await current.sendBreak()) onSent()

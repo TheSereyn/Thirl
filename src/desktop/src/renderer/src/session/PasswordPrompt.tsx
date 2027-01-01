@@ -1,5 +1,6 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import type { SavedPasswordProblem } from '../../../shared/session'
+import { CheckField } from '../controls/CheckField'
 import { PrimaryButton } from '../controls/PrimaryButton'
 import { describeSavedPassword } from '../vault/words'
 import { Prompt } from './Prompt'
@@ -12,13 +13,16 @@ interface PasswordPromptProps {
   savedPassword?: SavedPasswordProblem
   /** The session had a shell, and dropped. See Prompt. */
   afterDrop: boolean
-  onAnswer: (password: string) => void
+  /** Offers to save the password. The value is what the box starts as. */
+  save?: boolean
+  onAnswer: (password: string, save: boolean) => void
   onCancel: () => void
 }
 
 export function PasswordPrompt(props: PasswordPromptProps): React.JSX.Element {
-  const { address, again, savedPassword, afterDrop, onAnswer, onCancel } = props
+  const { address, again, savedPassword, afterDrop, save, onAnswer, onCancel } = props
   const field = useRef<HTMLInputElement>(null)
+  const [isSaving, setSaving] = useState(save ?? false)
 
   const about = savedPassword && describeSavedPassword(savedPassword)
   const notice = about ?? (again ? 'The host did not accept that password. Try again.' : undefined)
@@ -28,7 +32,7 @@ export function PasswordPrompt(props: PasswordPromptProps): React.JSX.Element {
     // Read once and cleared, so that the page keeps no copy.
     const password = field.current.value
     field.current.value = ''
-    onAnswer(password)
+    onAnswer(password, isSaving)
   }
 
   return (
@@ -53,6 +57,9 @@ export function PasswordPrompt(props: PasswordPromptProps): React.JSX.Element {
         <span>Password for {address}</span>
         <input ref={field} type="password" autoComplete="off" />
       </label>
+      {save !== undefined && (
+        <CheckField label="Save password" isOn={isSaving} onChange={setSaving} />
+      )}
     </Prompt>
   )
 }

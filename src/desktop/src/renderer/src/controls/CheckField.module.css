@@ -1,0 +1,10 @@
+.check {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+    padding-block: var(--space-2xs);
+}
+
+.check input {
+    accent-color: var(--color-primary);
+}

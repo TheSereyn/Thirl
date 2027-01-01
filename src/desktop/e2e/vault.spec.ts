@@ -124,3 +124,64 @@ test('several hosts share a saved password, and one that a host refused is sent 
     await server.stop()
   }
 })
+
+test('a password typed at the sign-in is saved once the host accepted it, and not without the vault', async () => {
+  const folder = test.info().outputPath('user-data')
+  const server = await startOpenSshServer()
+  try {
+    const app = await launchThirl()
+    const page = await readablePage(app)
+    await page.getByRole('button', { name: 'Add host' }).click()
+    const form = page.getByRole('dialog', { name: 'Add host' })
+    await form.getByLabel('Address').fill(server.address)
+    await form.getByLabel('Name (optional)').fill('Core')
+    await form.getByRole('button', { name: 'Save' }).click()
+    const core = page.getByRole('list', { name: 'Saved hosts' }).getByRole('button', {
+      name: 'Core'
+    })
+    const terminal = page.locator('.xterm-rows:visible')
+    const signIn = async (password: string): Promise<void> => {
+      await page.getByLabel(/^Password for/).fill(password)
+      await page.keyboard.press('Enter')
+    }
+    const box = page.getByRole('checkbox', { name: 'Save password' })
+    const prompt = page.getByRole('dialog', { name: 'Save the password?' })
+
+    await core.first().click()
+    await page.getByRole('button', { name: 'Trust and connect' }).click()
+    await expect(box).not.toBeChecked()
+    await box.check()
+    await signIn('not the right one')
+    await expect(page.getByRole('alert')).toContainText('did not accept')
+    await expect(prompt).toHaveCount(0)
+    await signIn(server.password)
+    await expect(prompt).toContainText('Nobody can recover it')
+    await prompt.getByRole('button', { name: 'Don’t save' }).click()
+    await expect(page.getByRole('form', { name: 'Password' })).toContainText('was not saved')
+    await expect(terminal).toContainText('ready>')
+    expect(readdirSync(folder)).not.toContain('vault')
+    await page.keyboard.press('Control+Shift+W')
+    await page.getByRole('button', { name: 'End the session and close' }).click()
+
+    await core.first().click()
+    await box.check()
+    await signIn(server.password)
+    await prompt.getByLabel('Master password', { exact: true }).fill(masterPassword)
+    await prompt.getByLabel('Master password again').fill(masterPassword)
+    await prompt.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(prompt).toHaveCount(0)
+    await expect
+      .poll(() => readFileSync(join(folder, 'hosts.json'), 'utf8'))
+      .toContain('passwordId')
+    await page.keyboard.press('Control+Shift+W')
+    await page.getByRole('button', { name: 'End the session and close' }).click()
+
+    await core.first().click()
+    await expect(terminal).toContainText('ready>')
+    await expect(page.getByLabel(/^Password for/)).toHaveCount(0)
+    await app.close()
+    expect(filesWith(folder, server.password)).toEqual([])
+  } finally {
+    await server.stop()
+  }
+})

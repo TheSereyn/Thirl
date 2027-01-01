@@ -42,9 +42,12 @@ test('parseChange keeps only what belongs to the state', () => {
     protection: { kind: 'notEncrypted', keyExchange: null },
     canBreak: true
   }
-  expect(parseChange({ ...change, ...connected })).toEqual({
+  expect(parseChange({ ...change, ...connected, canSavePassword: false })).toEqual({
     sessionId: 's',
     status: { ...connected, protection: { kind: 'notEncrypted' } }
+  })
+  expect(parseChange({ ...change, ...connected, canSavePassword: true }).status).toMatchObject({
+    canSavePassword: true
   })
   const waiting = { state: 'waitingToReconnect', reason: 'connectionLost', attempt: 2 }
   expect(parseChange({ ...change, ...waiting, delayMilliseconds: 2100 })).toEqual({

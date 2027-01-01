@@ -70,10 +70,16 @@ function start(): void {
   handle('engine:status', () => engine.status)
   handle('session:open', (destination, size) => sessions.open(destination, size))
   handle('session:answerHostKey', (id, answer) => sessions.answerHostKey(id, answer))
-  handle('session:answerPassword', (id, password) => sessions.answerPassword(id, password))
+  handle('session:answerPassword', (id, password, save) =>
+    sessions.answerPassword(id, password, save)
+  )
   handle('session:skipSavedPassword', (id) => sessions.skipSavedPassword(id))
   handle('session:useSavedPassword', (id) => sessions.useSavedPassword(id))
-  handle('session:answerQuestions', (id, answers) => sessions.answerQuestions(id, answers))
+  handle('session:answerQuestions', (id, answers, save) =>
+    sessions.answerQuestions(id, answers, save)
+  )
+  handle('session:saveTypedPassword', (id, hostId) => sessions.saveTypedPassword(id, hostId))
+  handle('session:forgetTypedPassword', (id) => sessions.forgetTypedPassword(id))
   handle('session:write', (id, data) => sessions.write(id, data))
   handle('session:paste', (id, data) => sessions.paste(id, data))
   handle('session:stopPaste', (id) => sessions.stopPaste(id))

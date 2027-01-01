@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { EngineStatus } from '../../../shared/engineStatus'
 import type { HostDetails, HostList } from '../../../shared/hosts'
 import { errorCodes, type Result } from '../../../shared/result'
@@ -30,6 +30,8 @@ export interface HostsState {
   moveFolder: (id: string, parentId?: string) => Change
   /** @param place What the user agreed to delete. */
   removeFolder: (place: FolderPlace) => Change
+  /** Shows the list that a change made elsewhere returned. */
+  take: (change: Change) => Change
 }
 
 /** The engine has another list than the user sees. */
@@ -71,7 +73,7 @@ export function useHosts(engine: EngineStatus['state']): HostsState {
       })
   }, [engine, round])
 
-  const take = async (change: Change): Change => {
+  const take = useCallback(async (change: Change): Change => {
     const result = await change
     if (result.ok) {
       setList(result.value)
@@ -82,9 +84,10 @@ export function useHosts(engine: EngineStatus['state']): HostsState {
       setRound((last) => last + 1)
     }
     return result
-  }
+  }, [])
 
   return {
+    take,
     list,
     problem,
     removal,

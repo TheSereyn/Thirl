@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { flowControls, parities, type LineSettings } from '../../../shared/session'
 import { ChoiceField } from '../controls/ChoiceField'
+import { CheckField } from '../controls/CheckField'
 import { SelectField } from '../controls/SelectField'
 import styles from './LineFields.module.css'
 import { PasteWaitField } from './PasteWaitField'
@@ -64,9 +65,9 @@ export function LineFields({ line, onChange }: LineFieldsProps): React.JSX.Eleme
           value={line.flowControl}
           onChange={(value) => set({ flowControl: flowControls.find((flow) => flow === value) })}
         />
-        <Check label="DTR on" isOn={line.dtr} onChange={(dtr) => set({ dtr })} />
+        <CheckField label="DTR on" isOn={line.dtr} onChange={(dtr) => set({ dtr })} />
         {line.flowControl !== 'rtsCts' && (
-          <Check label="RTS on" isOn={line.rts} onChange={(rts) => set({ rts })} />
+          <CheckField label="RTS on" isOn={line.rts} onChange={(rts) => set({ rts })} />
         )}
         <PasteWaitField
           milliseconds={line.pasteWaitMilliseconds}
@@ -94,20 +95,5 @@ function Choice({ label, names, value, onChange }: ChoiceProps): React.JSX.Eleme
         </option>
       ))}
     </SelectField>
-  )
-}
-
-interface CheckProps {
-  label: string
-  isOn: boolean
-  onChange: (isOn: boolean) => void
-}
-
-function Check({ label, isOn, onChange }: CheckProps): React.JSX.Element {
-  return (
-    <label className={styles.check}>
-      <input type="checkbox" checked={isOn} onChange={(event) => onChange(event.target.checked)} />
-      {label}
-    </label>
   )
 }

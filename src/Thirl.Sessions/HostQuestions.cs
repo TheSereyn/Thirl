@@ -32,6 +32,9 @@ public sealed partial record HostQuestions
     /// </summary>
     public bool AskForPassword => Instruction.Length == 0 && Questions is [{ IsVisible: false } question] && PasswordQuestion().IsMatch(question.Text);
 
+    /// <summary>They ask for another password than the one before, as a host does once that has expired.</summary>
+    public bool AskForNewPassword => Questions.Any(question => NewPassword().IsMatch(question.Text));
+
     /// <summary>Takes the words of a host, and keeps only what is plain text.</summary>
     /// <exception cref="TransportException">There are more questions than a person can be asked.</exception>
     public static HostQuestions Create(string? instruction, IEnumerable<HostQuestion> questions, bool again)
@@ -64,6 +67,10 @@ public sealed partial record HostQuestions
     /// <summary>Such as "Password:", "Password for admin@switch-1:" and "admin@switch-1's password:".</summary>
     [GeneratedRegex(@"\A(\S+['\u2019]s )?password( for \S+)?\s*:?\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture)]
     private static partial Regex PasswordQuestion();
+
+    /// <summary>Such as "New password:", "Retype new password:" and "Enter new UNIX password:".</summary>
+    [GeneratedRegex(@"\bnew\b.*\bpassword\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex NewPassword();
 }
 
 /// <param name="Text">The question, in the words of the host.</param>

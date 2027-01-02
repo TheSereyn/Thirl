@@ -147,9 +147,10 @@ test('only an SSH host has a password to save', async () => {
   const page = await openReady()
   await page.getByRole('button', { name: 'Add host' }).first().click()
   const form = page.getByRole('dialog', { name: 'Add host' })
-  await form.getByLabel('Password').waitFor()
+  const password = form.getByRole('combobox', { name: 'Password' })
+  await password.waitFor()
   await form.getByLabel('Kind of session').selectOption('Telnet')
-  expect(await form.getByLabel('Password').count()).toBe(0)
+  expect(await password.count()).toBe(0)
 })
 
 test('an edit keeps the saved password or goes back to asking, and never shows it', async () => {

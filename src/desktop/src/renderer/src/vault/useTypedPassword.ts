@@ -121,7 +121,7 @@ export function useTypedPassword(options: TypedPasswordOptions): TypedPassword {
 
   const offer = (question: Question): SaveOffer | undefined => {
     const { again, savedPassword, refusedPassword } = question
-    // A host has a key file or a saved password, and the password would take the place of the key.
+    // A host has one way to sign in, and the password would take the place of the key file or the agent.
     if (!saved || saved.keyFile || saved.agent || usesEarlierDetails(view, saved)) return undefined
     const start = again && wish ? (wish.forAll ? 'all' : 'host') : 'none'
     if (refusedPassword && saved.passwordId === refusedPassword.id) {

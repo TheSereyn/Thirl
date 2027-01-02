@@ -9,7 +9,7 @@ public sealed record SshSettings
     private const int LongestPath = 4096;
 
     /// <param name="passwordId">The saved password to sign in with, or null to ask the user.</param>
-    /// <param name="keyFile">The path of the private key to sign in with, or null for a password.</param>
+    /// <param name="keyFile">The path of the private key to sign in with, or null for another way.</param>
     /// <param name="agent">How to sign in with the SSH agent, or null for another way.</param>
     /// <param name="allowsOlderAlgorithms">The user allowed algorithms for the host that are less safe, for when it has no better ones.</param>
     /// <exception cref="ArgumentException">One of them is not valid, or there is more than one way to sign in.</exception>
@@ -43,7 +43,7 @@ public sealed record SshSettings
     /// <summary>The saved password to sign in with, or null to ask the user. Only the vault knows whether that is there.</summary>
     public string? PasswordId { get; }
 
-    /// <summary>The path of the private key to sign in with, or null for a password. Never the key itself.</summary>
+    /// <summary>The path of the private key to sign in with, or null for another way. Never the key itself.</summary>
     public string? KeyFile { get; }
 
     /// <summary>How to sign in with the SSH agent, or null for another way.</summary>

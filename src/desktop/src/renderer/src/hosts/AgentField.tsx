@@ -19,7 +19,9 @@ export function AgentField(props: AgentFieldProps): React.JSX.Element {
   const id = useId()
   const keys = found?.ok ? found.value.keys : []
   const isKnown = keys.some(({ fingerprint }) => fingerprint === choice.key)
-  const { text, isProblem } = describeFound(found, isLooking)
+  const { text, isProblem } = ready
+    ? describeFound(found, isLooking)
+    : { text: 'Thirl can ask your SSH agent once its engine runs.' }
 
   return (
     <div className={styles.field}>
@@ -46,7 +48,7 @@ export function AgentField(props: AgentFieldProps): React.JSX.Element {
         <button
           type="button"
           aria-label="Refresh the keys"
-          aria-disabled={isLooking}
+          aria-disabled={isLooking || !ready}
           onClick={refresh}
         >
           Refresh

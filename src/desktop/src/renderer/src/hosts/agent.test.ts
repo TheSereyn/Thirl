@@ -120,3 +120,14 @@ test('keeps a chosen key that the agent does not have now', async () => {
 
   expect(await saved(page, 'changeHost')).toMatchObject({ notes: 'Rack 4', agent: { key: gone } })
 })
+
+test('waits for the engine before it asks', async () => {
+  const page = await openReady(withKeys)
+  await page.evaluate(() => window.fake.changeStatus({ state: 'starting' }))
+  const form = await addHost(page)
+  await form.getByText('once its engine runs').waitFor()
+  expect(await calls(page, 'listAgentKeys')).toEqual([])
+
+  await page.evaluate(() => window.fake.changeStatus({ state: 'running', version: '1.0' }))
+  await form.getByText('2 keys found.').waitFor()
+})

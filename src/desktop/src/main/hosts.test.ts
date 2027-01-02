@@ -307,16 +307,17 @@ test('asks the agent for its keys only when the user allows that', async () => {
   expect(sent).toEqual([['agent/listKeys']])
 })
 
-test('a host can use the agent once the user has allowed that', async () => {
+test('a host can use the agent only when the user allows that', async () => {
   const agent = { key: agentKey.fingerprint }
   const list = { hosts: [{ id: 'a', ...ssh, agent: { key: null } }], folders: [] }
-  const { hosts, sent } = hostsThatAnswer(() => list, undefined, true)
-  expect(() => hosts.add({ ...ssh, agent })).toThrow('Invalid value from the page')
+  const refused = hostsThatAnswer(() => list)
+  expect(await refused.hosts.add({ ...ssh, agent })).toEqual({ ok: false, code: -2 })
+  expect(refused.sent).toEqual([])
 
-  await hosts.listAgentKeys()
+  const { hosts, sent } = hostsThatAnswer(() => list, undefined, true)
   expect(await hosts.add({ ...ssh, agent })).toEqual({
     ok: true,
     value: { hosts: [{ id: 'a', ...ssh, agent: {} }], folders: [] }
   })
-  expect(sent.at(-1)).toEqual(['hosts/add', { ...ssh, agent }])
+  expect(sent).toEqual([['hosts/add', { ...ssh, agent }]])
 })

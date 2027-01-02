@@ -1,3 +1,4 @@
+using System.Net.Sockets;
 using System.Text.Json;
 
 namespace Thirl.Engine.Tests;
@@ -126,25 +127,54 @@ public sealed class AgentSignInTests
     public async Task TheUserHasTime_ToAllowTheKeyInTheAgent(CancellationToken cancellationToken)
     {
         // Longer than the host has for a step, which does not count here.
-        var folder = Directory.CreateTempSubdirectory("thirl-");
-        try
-        {
-            var slowYes = Path.Combine(folder.FullName, "yes");
-            await File.WriteAllTextAsync(slowYes, "#!/bin/sh\nsleep 4\n", cancellationToken);
-            await OpenSshTools.RunAsync("chmod", ["+x", slowYes], cancellationToken);
-            await using var agent = await OpenSshAgent.StartAsync(cancellationToken, slowYes);
-            var (_, publicKey) = await agent.AddKeyAsync("ed25519", cancellationToken, "", "-c");
-            await using var server = await OpenSshServer.StartAsync("--authorized-key", publicKey);
-            await using var engine = new EngineClient(stepLimit: TimeSpan.FromSeconds(2), agentSocket: agent.Socket);
+        using var ask = new AskProgram("sleep 4");
+        await using var agent = await OpenSshAgent.StartAsync(cancellationToken, ask.Path);
+        var (_, publicKey) = await agent.AddKeyAsync("ed25519", cancellationToken, "", "-c");
+        await using var server = await OpenSshServer.StartAsync("--authorized-key", publicKey);
+        await using var engine = new EngineClient(stepLimit: TimeSpan.FromSeconds(2), agentSocket: agent.Socket);
 
-            var session = await engine.OpenWithAgentAsync(server, cancellationToken);
+        var session = await engine.OpenWithAgentAsync(server, cancellationToken);
 
-            await engine.WaitForAsync(session, "connected", cancellationToken);
-        }
-        finally
+        await engine.WaitForAsync(session, "connected", cancellationToken);
+    }
+
+    /// <summary>What answers the agent in the place of the user, and always says yes in the end.</summary>
+    private sealed class AskProgram : IDisposable
+    {
+        private readonly DirectoryInfo _folder = Directory.CreateTempSubdirectory("thirl-");
+
+        public AskProgram(string before)
         {
-            folder.Delete(recursive: true);
+            Path = System.IO.Path.Combine(_folder.FullName, "ask");
+            File.WriteAllText(Path, $"#!/bin/sh\n{before}\n");
+            if (!OperatingSystem.IsWindows())
+            {
+                File.SetUnixFileMode(Path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            }
         }
+
+        public string Path { get; }
+
+        public void Dispose()
+        {
+            _folder.Delete(recursive: true);
+        }
+    }
+
+    [Test]
+    public async Task AHostThatHangsUpWhileTheAgentAsks_DidNotRefuseTheKey(CancellationToken cancellationToken)
+    {
+        using var ask = new AskProgram("sleep 10");
+        await using var agent = await OpenSshAgent.StartAsync(cancellationToken, ask.Path);
+        var (_, publicKey) = await agent.AddKeyAsync("ed25519", cancellationToken, "", "-c");
+        await using var server = await OpenSshServer.StartAsync("--authorized-key", publicKey, "--option", "LoginGraceTime 3");
+        await using var engine = new EngineClient(agentSocket: agent.Socket);
+
+        var session = await engine.OpenWithAgentAsync(server, cancellationToken);
+
+        var ended = await engine.WaitForAsync(session, "ended", cancellationToken);
+        await Assert.That(ended.GetProperty("reason").GetString()).IsEqualTo("closedByHost");
+        await Assert.That(ended.GetProperty("keyResult").ValueKind).IsEqualTo(JsonValueKind.Null);
     }
 
     [Test]
@@ -208,6 +238,35 @@ public sealed class AgentSignInTests
         await using var engine = new EngineClient();
 
         await Assert.That((await ListAsync(engine, cancellationToken)).GetProperty("isRunning").GetBoolean()).IsFalse();
+    }
+
+    [Test]
+    [Arguments(new byte[] { 0xff, 0xff, 0xff, 0xff, 12 })]
+    [Arguments(new byte[] { 0, 0, 0, 1, 12 })]
+    [Arguments(new byte[] { 0, 0, 0, 9, 12, 0, 0, 0, 1, 0, 0, 0, 99 })]
+    public async Task AnAgentThatAnswersNonsense_IsNotOne(byte[] answer, CancellationToken cancellationToken)
+    {
+        var folder = Directory.CreateTempSubdirectory("thirl-");
+        try
+        {
+            var path = Path.Combine(folder.FullName, "agent");
+            using var listener = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+            listener.Bind(new UnixDomainSocketEndPoint(path));
+            listener.Listen();
+            await using var engine = new EngineClient(agentSocket: path);
+
+            var listing = ListAsync(engine, cancellationToken);
+            using (var asked = await listener.AcceptAsync(cancellationToken))
+            {
+                await asked.SendAsync(answer, cancellationToken);
+            }
+
+            await Assert.That((await listing).GetProperty("keys").GetArrayLength()).IsEqualTo(0);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
     }
 
     private static Task<JsonElement> ListAsync(EngineClient engine, CancellationToken cancellationToken)

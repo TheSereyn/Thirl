@@ -39,6 +39,10 @@ export class KeyAccess {
     return this.#isAgentAllowed
   }
 
+  get isAgentAllowed(): boolean {
+    return this.#isAgentAllowed
+  }
+
   /** Remembers what the saved hosts use, in a list that came from the engine. */
   learn<List extends HostList>(list: List): List {
     for (const { keyFile, agent } of list.hosts) {

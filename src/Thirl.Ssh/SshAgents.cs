@@ -19,12 +19,12 @@ public sealed record AgentKey(string Fingerprint, string Type, string Comment);
 /// <param name="socket">Where the agent listens on Linux, or null for no agent. Not used on Windows, where an agent has a name that everybody knows.</param>
 public sealed class SshAgents(string? socket)
 {
+    /// <summary>How long an agent has to sign, because it can ask the user first. OpenSSH's server waits as long for a sign-in.</summary>
+    internal static readonly TimeSpan SignLimit = TimeSpan.FromMinutes(2);
+
     private const string Pipes = @"\\.\pipe\";
     private const string OpenSshPipe = "openssh-ssh-agent";
     private const int LongestComment = 200;
-
-    /// <summary>How long an agent has to sign, because it can ask the user first. OpenSSH's server waits as long for a sign-in.</summary>
-    private static readonly TimeSpan _signLimit = TimeSpan.FromMinutes(2);
 
     /// <summary>The agents that the user's session has.</summary>
     public static SshAgents OfThisComputer()
@@ -74,8 +74,9 @@ public sealed class SshAgents(string? socket)
         {
             return null;
         }
-        catch (Exception error) when (error is SshAgentException or IOException or SocketException or TimeoutException or UnauthorizedAccessException or ArgumentException)
+        catch (Exception error) when (error is not OperationCanceledException)
         {
+            // Any other, because the package passes on whatever a malformed answer causes. The other agent goes on.
             return null;
         }
     }
@@ -84,15 +85,18 @@ public sealed class SshAgents(string? socket)
     {
         if (!OperatingSystem.IsWindows())
         {
-            return string.IsNullOrEmpty(socket) ? [] : [new SshAgent(socket, _signLimit)];
+            return string.IsNullOrEmpty(socket) ? [] : [new SshAgent(socket, SignLimit)];
         }
 
         // Connecting to a pipe that is not there would wait for the whole time.
-        IEnumerable<SshAgent> openSsh = FindPipes(OpenSshPipe).Any() ? [new SshAgent(OpenSshPipe, _signLimit)] : [];
+        var openSsh = FindPipes(OpenSshPipe).Select(pipe => new SshAgent(Pipes + pipe, SignLimit));
 
-        // Only the user's own, and never that of another user of the computer. Without one, this looks for the window of an older Pageant.
-        var pageant = FindPipes($"pageant.{Environment.UserName}.*").FirstOrDefault();
-        return [.. openSsh, new Pageant(pageant, _signLimit)];
+        // Only those with the user's own name, which a hash follows. A dot in the rest means a longer name, of another user.
+        var own = $"pageant.{Environment.UserName}.";
+        List<Pageant> pageants = [.. FindPipes($"{own}*").Where(pipe => !pipe.AsSpan(own.Length).Contains('.')).Select(pipe => new Pageant(Pipes + pipe, SignLimit))];
+
+        // Every Pageant also has a window, where an older one answers, and one whose pipe has another name for the user.
+        return [.. openSsh, .. pageants.Count > 0 ? pageants : [new Pageant(namedPipe: null, SignLimit)]];
     }
 
     private static IEnumerable<string> FindPipes(string pattern)

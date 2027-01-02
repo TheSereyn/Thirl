@@ -1,4 +1,3 @@
-using System.Net.Sockets;
 using Renci.SshNet.Security;
 using SshNet.Agent;
 using Thirl.Sessions;
@@ -21,6 +20,8 @@ internal sealed class AgentKeys : UserKeys
     public override IReadOnlyCollection<HostAlgorithm> HostKeyAlgorithms { get; }
 
     public override bool HasUsedSha1 => _lastUsed?.Name == Algorithms.RsaWithSha1;
+
+    public override byte[]? LastUsed => _lastUsed?.Data;
 
     public override bool IsSigning => _isSigning;
 
@@ -55,16 +56,17 @@ internal sealed class AgentKeys : UserKeys
         _isSigning = true;
         try
         {
-            // The agent can wait for the user, so the time of the host does not count.
-            return _progress.Ask(cancellationToken => Task.Run(() => way.Sign(data), cancellationToken).WaitAsync(cancellationToken));
-        }
-        catch (Exception error) when (error is IOException or SocketException or TimeoutException or UnauthorizedAccessException)
-        {
-            throw new SshAgentException("The agent did not sign.", error);
-        }
-        finally
-        {
+            // The agent can wait for the user, so the time of the host does not count. An older Pageant has no limit of its own.
+            var signature = _progress.Ask(cancellationToken => Task.Run(() => way.Sign(data), cancellationToken).WaitAsync(SshAgents.SignLimit, cancellationToken));
             _isSigning = false;
+            return signature;
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            // Any other, because the package passes on whatever a malformed answer causes. When the host hangs up
+            // instead, the agent still has to sign.
+            _isSigning = false;
+            throw new SshAgentException("The agent did not sign.", error);
         }
     }
 

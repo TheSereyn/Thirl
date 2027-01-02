@@ -33,18 +33,36 @@ export class HostCalls {
 
   /** Returns the list with the new one. A new password goes into the vault. */
   add(details: unknown, newPassword?: unknown): Promise<Result<HostList>> {
-    const host = { ...checkDetails(details, this.#keys), ...checkNewPassword(newPassword) }
-    return this.#change('hosts/add', host)
+    return this.#save('hosts/add', {}, details, newPassword)
   }
 
   /** Replaces every detail of a host. Returns the new list. A new password goes into the vault. */
   change(id: unknown, details: unknown, newPassword?: unknown): Promise<Result<HostList>> {
+    return this.#save('hosts/change', { id: checkId(id) }, details, newPassword)
+  }
+
+  /** Asks the user first when the host is to use the agent, and they have not allowed that yet. */
+  #save(
+    method: string,
+    which: { id?: string },
+    details: unknown,
+    newPassword: unknown
+  ): Promise<Result<HostList>> {
+    if (wantsAgent(details) && !this.#keys.isAgentAllowed) {
+      return this.#keys
+        .mayUseAgent()
+        .then((isAllowed) =>
+          isAllowed
+            ? this.#save(method, which, details, newPassword)
+            : { ok: false, code: errorCodes.agentNotAllowed }
+        )
+    }
     const host = {
-      id: checkId(id),
+      ...which,
       ...checkDetails(details, this.#keys),
       ...checkNewPassword(newPassword)
     }
-    return this.#change('hosts/change', host)
+    return this.#change(method, host)
   }
 
   /** Returns what is left. */
@@ -99,6 +117,10 @@ export class HostCalls {
   #change(method: string, request: object): Promise<Result<HostList>> {
     return this.#call(method, request, (answer) => this.#keys.learn(parseHostList(answer)))
   }
+}
+
+function wantsAgent(details: unknown): boolean {
+  return typeof details === 'object' && details !== null && 'agent' in details
 }
 
 function checkDetails(value: unknown, keys: KeyAccess): HostDetails {

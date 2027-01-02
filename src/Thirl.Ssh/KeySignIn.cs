@@ -84,11 +84,11 @@ internal sealed class KeySignIn(string username, SignInProgress progress, KeyReq
     [SuppressMessage("Reliability", "CA2000", Justification = "SSH.NET can use the method on another thread after it has returned. A disposed one would then crash the engine.")]
     private (AuthenticationResult Result, bool HasDeclined) Offer(UserKeys keys, Session session)
     {
-        var left = new WaysLeft(keys.HostKeyAlgorithms);
+        var left = keys.HostKeyAlgorithms;
         var hasDeclined = false;
-        while (left.HostKeyAlgorithms.Count > 0)
+        while (left.Count > 0)
         {
-            var method = new PrivateKeyAuthenticationMethod(Username, left);
+            var method = new PrivateKeyAuthenticationMethod(Username, new Source(left));
             try
             {
                 var result = method.Authenticate(session);
@@ -98,45 +98,15 @@ internal sealed class KeySignIn(string username, SignInProgress progress, KeyReq
             catch (SshAgentException)
             {
                 hasDeclined = true;
-                left = left.AfterTheKeyThatWasUsed();
+
+                // Without the other ways to sign with that key, because whoever said no to one says no to all.
+                var declined = keys.LastUsed;
+                left = [.. left.SkipWhile(way => !way.Data.AsSpan().SequenceEqual(declined)).SkipWhile(way => way.Data.AsSpan().SequenceEqual(declined))];
             }
         }
 
         return (AuthenticationResult.Failure, hasDeclined);
     }
 
-    /// <summary>The ways that the host was not asked about yet, and which of them signed last.</summary>
-    private sealed class WaysLeft(IReadOnlyCollection<HostAlgorithm> ways) : IPrivateKeySource
-    {
-        private readonly List<Tracked> _tracked = [.. ways.Select(way => new Tracked(way))];
-
-        public IReadOnlyCollection<HostAlgorithm> HostKeyAlgorithms => _tracked;
-
-        /// <summary>Without the other ways to sign with that key, because whoever said no to one says no to all.</summary>
-        public WaysLeft AfterTheKeyThatWasUsed()
-        {
-            var used = _tracked.FindLast(way => way.WasUsed);
-            return new WaysLeft(used is null ? [] : [.. _tracked.Skip(_tracked.IndexOf(used) + 1).Select(way => way.Inner).SkipWhile(way => way.Data.SequenceEqual(used.Data))]);
-        }
-    }
-
-    private sealed class Tracked(HostAlgorithm inner) : HostAlgorithm(inner.Name)
-    {
-        public HostAlgorithm Inner => inner;
-
-        public bool WasUsed { get; private set; }
-
-        public override byte[] Data => inner.Data;
-
-        public override byte[] Sign(byte[] data)
-        {
-            WasUsed = true;
-            return inner.Sign(data);
-        }
-
-        public override bool VerifySignature(byte[] data, byte[] signature)
-        {
-            return inner.VerifySignature(data, signature);
-        }
-    }
+    private sealed record Source(IReadOnlyCollection<HostAlgorithm> HostKeyAlgorithms) : IPrivateKeySource;
 }

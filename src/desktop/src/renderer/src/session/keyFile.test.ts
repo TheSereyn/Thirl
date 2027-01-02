@@ -67,14 +67,17 @@ test.each<[KeyResult, string]>([
   ['fileNotLocal', 'on another computer'],
   ['fileDamaged', 'Choose the private key'],
   ['fileNotSupported', 'RSA, ECDSA and Ed25519']
-])('says what came of the key when it was %s, and asks for the password', async (keyResult, words) => {
-  const page = await openCore()
-  await change(page, { state: 'awaitingPassword', again: false, keyResult })
+])(
+  'says what came of the key when it was %s, and asks for the password',
+  async (keyResult, words) => {
+    const page = await openCore()
+    await change(page, { state: 'awaitingPassword', again: false, keyResult })
 
-  await page.getByRole('dialog').getByRole('alert').getByText(words).waitFor()
-  // The password would take the place of the key.
-  expect(await page.getByRole('dialog').getByRole('checkbox').count()).toBe(0)
-})
+    await page.getByRole('dialog').getByRole('alert').getByText(words).waitFor()
+    // The password would take the place of the key.
+    expect(await page.getByRole('dialog').getByRole('checkbox').count()).toBe(0)
+  }
+)
 
 test('says it above the questions of a host as well', async () => {
   const page = await openCore()
@@ -85,14 +88,14 @@ test('says it above the questions of a host as well', async () => {
   await page.getByRole('dialog').getByRole('alert').getByText('accepted your key').waitFor()
 })
 
-test('the end of a session says that the key was the problem', async () => {
+test.each<[KeyResult, string]>([
+  ['refused', 'did not accept your key'],
+  ['needsMore', 'Check the username, and the password or code']
+])('the end of a session tells of a key that was %s', async (keyResult, words) => {
   const page = await openCore()
-  const ended = { state: 'ended' as const, reason: 'signInFailed' as const, signInMethods: [] }
-  await change(page, { ...ended, keyResult: 'refused' })
-  await page.getByRole('alert').getByText('did not accept your key').waitFor()
+  await change(page, { state: 'ended', reason: 'signInFailed', signInMethods: [], keyResult })
 
-  await change(page, { ...ended, keyResult: 'needsMore' })
-  await page.getByRole('alert').getByText('Check the username, and the password or code').waitFor()
+  await page.getByRole('alert').getByText(words).waitFor()
 })
 
 test('an address without a key file says how to use one, when the host wants one', async () => {
@@ -117,6 +120,7 @@ test('another key file counts from the next session on', async () => {
   const form = page.getByRole('dialog', { name: 'Edit host' })
   await form.getByRole('button', { name: 'Choose file…' }).click()
   await form.getByRole('button', { name: 'Save' }).click()
+  await page.getByRole('button', { name: 'Keep current session' }).click()
   await page.getByText('Uses earlier details').waitFor()
 
   await change(page, { state: 'ended', reason: 'closedByHost', signInMethods: [] })

@@ -222,7 +222,9 @@ export function describeKey(result: KeyResult): string {
 
 /** Why the key did not do. Undefined when it is not what stopped the sign-in. */
 function describeKeyProblem(result: KeyResult | undefined): string | undefined {
-  return result === 'notWanted' || result === 'needsMore' ? undefined : result && describeKey(result)
+  return result === 'notWanted' || result === 'needsMore'
+    ? undefined
+    : result && describeKey(result)
 }
 
 export function describeEnd(

@@ -96,7 +96,8 @@ function HostForm(props: HostDialogProps): React.JSX.Element {
 
   // To what the user has to correct, which can be out of sight.
   useEffect(() => {
-    if (problem || isKeyMissing) form.current?.querySelector<HTMLElement>('[aria-invalid=true]')?.focus()
+    if (problem || isKeyMissing)
+      form.current?.querySelector<HTMLElement>('[aria-invalid=true]')?.focus()
   }, [problem, isKeyMissing])
 
   const change = async (): Change => {

@@ -89,7 +89,11 @@ test('passes on what to connect to, and nothing else', async () => {
 
 test('passes on the key file of a saved host, and its passphrase', async () => {
   const { sessions, sent, keyFiles } = sessionsThatAnswer(() => ({ sessionId: 'id' }))
-  const destination = { kind: 'ssh' as const, address: 'deploy@web-01', keyFile: 'C:\\keys\\lab.ppk' }
+  const destination = {
+    kind: 'ssh' as const,
+    address: 'deploy@web-01',
+    keyFile: 'C:\\keys\\lab.ppk'
+  }
   keyFiles.learn({ hosts: [{ id: 'a', name: '', notes: '', ...destination }], folders: [] })
 
   await sessions.open(destination, size)

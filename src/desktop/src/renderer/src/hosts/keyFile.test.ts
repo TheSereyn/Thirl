@@ -13,6 +13,11 @@ async function addHost(page: Page): Promise<Locator> {
   return form
 }
 
+/** The list to choose how to sign in has the same words in it. */
+function field(form: Locator): Locator {
+  return form.getByRole('textbox', { name: 'Key file' })
+}
+
 async function edit(page: Page): Promise<Locator> {
   await page.getByRole('button', { name: 'Actions for Core' }).click()
   await page.getByRole('menuitem', { name: 'Edit' }).click()
@@ -29,7 +34,7 @@ test('saves the place of a key file that the user chose, and no password', async
   const form = await addHost(page)
   expect(await form.getByLabel('Password', { exact: true }).count()).toBe(0)
   await form.getByRole('button', { name: 'Choose file…' }).click()
-  await expect.poll(() => form.getByLabel('Key file').inputValue()).toBe(keyFile)
+  await expect.poll(() => field(form).inputValue()).toBe(keyFile)
   await form.getByRole('button', { name: 'Save' }).click()
 
   expect(await saved(page, 'addHost')).toEqual({
@@ -47,10 +52,8 @@ test('does not save without a key file, and says so', async () => {
   await form.getByRole('button', { name: 'Save' }).click()
 
   await form.getByRole('alert').getByText('Choose a key file first').waitFor()
-  const field = form.getByLabel('Key file')
-  await expect
-    .poll(() => field.evaluate((input) => input === document.activeElement))
-    .toBe(true)
+  const path = field(form)
+  await expect.poll(() => path.evaluate((input) => input === document.activeElement)).toBe(true)
   // The user closes the window without choosing one.
   await form.getByRole('button', { name: 'Choose file…' }).click()
   await form.getByRole('button', { name: 'Save' }).click()
@@ -65,7 +68,7 @@ test('says so when the window to choose a file does not open', async () => {
   await form.getByRole('alert').getByText('could not open the window').waitFor()
   await page.evaluate(() => (window.fake.keyFile = '/home/kim/.ssh/id_ed25519'))
   await form.getByRole('button', { name: 'Choose file…' }).click()
-  await expect.poll(() => form.getByLabel('Key file').inputValue()).toBe(keyFile)
+  await expect.poll(() => field(form).inputValue()).toBe(keyFile)
   expect(await form.getByRole('alert').count()).toBe(0)
 })
 
@@ -83,7 +86,7 @@ test('keeps the key file of a host that is changed', async () => {
     ]
   })
   const form = await edit(page)
-  expect(await form.getByLabel('Key file').inputValue()).toBe(keyFile)
+  expect(await field(form).inputValue()).toBe(keyFile)
   await form.getByLabel('Notes').fill('Rack 4')
   await form.getByRole('button', { name: 'Save' }).click()
 

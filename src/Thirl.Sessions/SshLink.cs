@@ -415,12 +415,14 @@ internal sealed class SshLink(Session session, ISshTransport transport, TrustedH
         if (again)
         {
             _passphrase.Forget();
-        }
-        else if (await _passphrase.TakeAsync(cancellationToken) is { } kept)
-        {
-            return kept;
+            return await AskUserPassphraseAsync(again, cancellationToken);
         }
 
+        return await _passphrase.TakeAsync(cancellationToken) ?? await AskUserPassphraseAsync(again, cancellationToken);
+    }
+
+    private async Task<Secret> AskUserPassphraseAsync(bool again, CancellationToken cancellationToken)
+    {
         var text = await AskAsync(ref _passphraseAnswer, new SessionStatus.AwaitingPassphrase(again), cancellationToken);
         var passphrase = Secret.Of(text);
         try

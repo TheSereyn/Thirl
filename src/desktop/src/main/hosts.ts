@@ -38,7 +38,11 @@ export class HostCalls {
 
   /** Replaces every detail of a host. Returns the new list. A new password goes into the vault. */
   change(id: unknown, details: unknown, newPassword?: unknown): Promise<Result<HostList>> {
-    const host = { id: checkId(id), ...checkDetails(details, this.#keyFiles), ...checkNewPassword(newPassword) }
+    const host = {
+      id: checkId(id),
+      ...checkDetails(details, this.#keyFiles),
+      ...checkNewPassword(newPassword)
+    }
     return this.#change('hosts/change', host)
   }
 

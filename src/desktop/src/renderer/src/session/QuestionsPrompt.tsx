@@ -1,5 +1,10 @@
 import { useRef, useState } from 'react'
-import type { HostQuestion, KeyResult, RefusedPassword, SavedPasswordProblem } from '../../../shared/session'
+import type {
+  HostQuestion,
+  KeyResult,
+  RefusedPassword,
+  SavedPasswordProblem
+} from '../../../shared/session'
 import { PrimaryButton } from '../controls/PrimaryButton'
 import { SaveBox, type SaveChoice, type SaveOffer } from '../vault/SaveBox'
 import { describeSavedPassword } from '../vault/words'

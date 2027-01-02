@@ -64,7 +64,7 @@ internal sealed class KeyFile : IPrivateKeySource, IDisposable
                 return (null, KeyResult.FileDamaged);
             }
 
-            var (file, state) = await ParseAsync(content.AsMemory(0, length), passphrase: null, cancellationToken);
+            var (file, state) = await ParseAsync(new ArraySegment<byte>(content, 0, length), passphrase: null, cancellationToken);
             for (var again = false; state == ParseState.Locked; again = true)
             {
                 string passphrase;
@@ -74,7 +74,7 @@ internal sealed class KeyFile : IPrivateKeySource, IDisposable
                     passphrase = Encoding.UTF8.GetString(typed.Bytes.Span);
                 }
 
-                (file, state) = await ParseAsync(content.AsMemory(0, length), passphrase, cancellationToken);
+                (file, state) = await ParseAsync(new ArraySegment<byte>(content, 0, length), passphrase, cancellationToken);
             }
 
             return file is null
@@ -129,17 +129,23 @@ internal sealed class KeyFile : IPrivateKeySource, IDisposable
     }
 
     /// <summary>On a thread of its own, because making a key from a passphrase takes long on purpose.</summary>
-    private static Task<(PrivateKeyFile? File, ParseState State)> ParseAsync(ReadOnlyMemory<byte> content, string? passphrase, CancellationToken cancellationToken)
+    private static Task<(PrivateKeyFile? File, ParseState State)> ParseAsync(ArraySegment<byte> content, string? passphrase, CancellationToken cancellationToken)
     {
         return Task.Run(() => Parse(content, passphrase), CancellationToken.None).WaitAsync(cancellationToken);
     }
 
     [SuppressMessage("Design", "CA1031", Justification = "SSH.NET passes on whatever a damaged file or a wrong passphrase causes.")]
-    private static (PrivateKeyFile? File, ParseState State) Parse(ReadOnlyMemory<byte> content, string? passphrase)
+    private static (PrivateKeyFile? File, ParseState State) Parse(ArraySegment<byte> content, string? passphrase)
     {
+        // For this format SSH.NET does not say that the passphrase is missing.
+        if (string.IsNullOrEmpty(passphrase) && content.AsSpan().IndexOf("-----BEGIN ENCRYPTED PRIVATE KEY-----"u8) >= 0)
+        {
+            return (null, ParseState.Locked);
+        }
+
         try
         {
-            using var stream = new MemoryStream(content.ToArray());
+            using var stream = new MemoryStream(content.Array!, content.Offset, content.Count, writable: false); // It always has one.
             return (new PrivateKeyFile(stream, passphrase), ParseState.Parsed);
         }
         catch (SshPassPhraseNullOrEmptyException)

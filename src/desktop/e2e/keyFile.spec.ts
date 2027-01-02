@@ -25,7 +25,7 @@ test('signs in with a key file, and saves only where it is', async () => {
     await form.getByLabel('Name').fill('Core')
     await form.getByLabel('Sign in with').selectOption('Key file')
     await form.getByRole('button', { name: 'Choose file…' }).click()
-    await expect(form.getByLabel('Key file')).toHaveValue(keyFile)
+    await expect(form.getByRole('textbox', { name: 'Key file' })).toHaveValue(keyFile)
     await form.getByRole('button', { name: 'Save' }).click()
 
     await page.getByRole('list', { name: 'Saved hosts' }).getByText('Core').click()

@@ -68,7 +68,7 @@ public sealed record HostDetails
 
         if (kind != HostKind.Ssh && ssh != SshSettings.Default)
         {
-            throw new ArgumentException("Only an SSH host has a saved password, a key file or older algorithms.", nameof(ssh));
+            throw new ArgumentException("Only an SSH host has a way to sign in or older algorithms.", nameof(ssh));
         }
 
         var problem = kind switch
@@ -88,7 +88,7 @@ public sealed record HostDetails
     }
 
     /// <summary>The same with another saved password, or with none.</summary>
-    /// <exception cref="ArgumentException">The id is not valid, or the host has a key file.</exception>
+    /// <exception cref="ArgumentException">The id is not valid, or the host signs in with a key.</exception>
     public HostDetails WithPassword(string? id)
     {
         return new HostDetails(Name, Kind, Address, Line, Notes, FolderId, Ssh.WithPassword(id));

@@ -26,4 +26,16 @@ public enum KeyResult
 
     /// <summary>It is a private key of a type or in a format that Thirl does not support.</summary>
     FileNotSupported,
+
+    /// <summary>No SSH agent is running, or it did not answer.</summary>
+    AgentNotRunning,
+
+    /// <summary>The SSH agent has no key that Thirl can use. One that is locked says the same.</summary>
+    AgentEmpty,
+
+    /// <summary>The SSH agent does not have the key that the user chose for the host.</summary>
+    AgentKeyMissing,
+
+    /// <summary>The SSH agent did not sign, for example because the user did not allow it there.</summary>
+    AgentDeclined,
 }

@@ -10,8 +10,9 @@ namespace Thirl.Ssh;
 
 /// <summary>Reaches hosts over SSH. The only module that knows SSH.NET.</summary>
 /// <param name="stepLimit">The time for each step of connecting: reaching the host, agreeing on keys, and each answer.</param>
+/// <param name="agents">The SSH agents of this computer.</param>
 /// <param name="heartBeat">How long a session is quiet before the host is asked if it is still there, and how long it has to answer.</param>
-public sealed partial class SshTransport(TimeSpan stepLimit, TimeSpan heartBeat) : ISshTransport
+public sealed partial class SshTransport(TimeSpan stepLimit, TimeSpan heartBeat, SshAgents agents) : ISshTransport
 {
     [SuppressMessage("Reliability", "CA2000", Justification = "The shell disposes the client, or this method does when there is none. The other source holds nothing to release.")]
     public async Task<IShell> OpenAsync(ConnectRequest request, CancellationToken cancellationToken)
@@ -20,7 +21,7 @@ public sealed partial class SshTransport(TimeSpan stepLimit, TimeSpan heartBeat)
 
         var end = new ConnectionEnd();
         var progress = new SignInProgress(stepLimit, end, cancellationToken);
-        using var key = request.Key is null ? null : new KeySignIn(request.Address.Username, progress, request.Key, request.AllowsOlderAlgorithms, stepLimit);
+        using var key = request.Key is null ? null : new KeySignIn(request.Address.Username, progress, request.Key, agents, request.AllowsOlderAlgorithms, stepLimit);
         // The questions first, as OpenSSH does: a host with a one-time code can refuse every password alone.
         using var questions = new QuestionSignIn(request.Address.Username, progress, request.AskQuestionsAsync, request.Refused);
         using var password = new PasswordSignIn(request.Address.Username, progress, request.AskPasswordAsync, request.Refused);

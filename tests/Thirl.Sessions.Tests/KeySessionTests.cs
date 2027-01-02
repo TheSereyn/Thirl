@@ -88,7 +88,7 @@ public sealed class KeySessionTests : SessionScenario
     public async Task WhenTheKeyDoesNotDo_TheUserIsAskedAndToldWhy_UntilTheyAnswered(KeyResult result, CancellationToken cancellationToken)
     {
         var (session, attempt) = await ConnectToSignInAsync(cancellationToken, keyFile: Path);
-        await Assert.That(attempt.Key.Path).IsEqualTo(Path);
+        await Assert.That(((KeyFileRequest)attempt.Key).Path).IsEqualTo(Path);
         attempt.Key.Done(result);
 
         var asked = attempt.AskPasswordAsync();
@@ -152,6 +152,31 @@ public sealed class KeySessionTests : SessionScenario
         attempt.Fail(EndReason.SignInFailed);
 
         await Assert.That((await NextAsync<SessionStatus.Ended>(cancellationToken)).Key).IsEqualTo(KeyResult.Refused);
+    }
+
+    [Test]
+    public async Task TheAgent_IsUsedAgainAfterADrop_WithTheSameKey(CancellationToken cancellationToken)
+    {
+        var choice = new AgentChoice("SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU");
+        var (_, attempt) = await ConnectToSignInAsync(cancellationToken, agent: choice);
+        await Assert.That(((AgentRequest)attempt.Key).Choice).IsEqualTo(choice);
+        var shell = attempt.Accept(Key);
+        await NextAsync<SessionStatus.Connected>(cancellationToken);
+
+        shell.End(EndReason.ConnectionLost);
+
+        await Assert.That(((AgentRequest)(await NextAttemptAsync(cancellationToken)).Key).Choice).IsEqualTo(choice);
+    }
+
+    [Test]
+    public async Task WhenTheAgentDoesNotDo_TheUserIsAskedAndToldWhy(CancellationToken cancellationToken)
+    {
+        var (_, attempt) = await ConnectToSignInAsync(cancellationToken, agent: new AgentChoice());
+        attempt.Key.Done(KeyResult.AgentNotRunning);
+
+        _ = attempt.AskPasswordAsync();
+
+        await Assert.That((await NextAsync<SessionStatus.AwaitingPassword>(cancellationToken)).Key).IsEqualTo(KeyResult.AgentNotRunning);
     }
 
     private async Task<(Session Session, TestShell Shell)> ConnectWithKeyAsync(CancellationToken cancellationToken)

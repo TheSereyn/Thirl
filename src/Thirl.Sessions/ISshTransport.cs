@@ -34,8 +34,17 @@ public sealed record ConnectRequest(
     Func<HostQuestions, CancellationToken, Task<IReadOnlyList<string>>> AskQuestionsAsync,
     Action Refused);
 
-/// <summary>A key file to sign in with.</summary>
-/// <param name="Path">Where it is. Nothing of it is read before the host wants a key.</param>
+/// <summary>Where the key is to sign in with. Nothing is read or asked there before the host wants a key.</summary>
+/// <param name="Done">Called when no key signed the user in, or not by itself, before anything else is asked.</param>
+public abstract record KeyRequest(Action<KeyResult> Done);
+
+/// <summary>The key is in a file.</summary>
+/// <param name="Path">Where the file is.</param>
 /// <param name="AskPassphraseAsync">Gives the passphrase, when the key has one. True when the last one was wrong. The transport disposes it at once.</param>
-/// <param name="Done">Called when the key did not sign the user in, or not by itself, before anything else is asked.</param>
-public sealed record KeyRequest(string Path, Func<bool, CancellationToken, Task<Secret>> AskPassphraseAsync, Action<KeyResult> Done);
+/// <param name="Done">As for every request.</param>
+public sealed record KeyFileRequest(string Path, Func<bool, CancellationToken, Task<Secret>> AskPassphraseAsync, Action<KeyResult> Done) : KeyRequest(Done);
+
+/// <summary>The SSH agent has the key.</summary>
+/// <param name="Choice">Which of its keys.</param>
+/// <param name="Done">As for every request.</param>
+public sealed record AgentRequest(AgentChoice Choice, Action<KeyResult> Done) : KeyRequest(Done);

@@ -96,7 +96,7 @@ internal sealed class HostPasswords(HostListFile hosts, PasswordVault vault)
     {
         var details = Find((await hosts.ReadAsync(cancellationToken)).List, id);
         var known = await vault.ListAsync(cancellationToken);
-        if (details.Ssh.KeyFile is not null || !IsAt(details, address) || (details.Ssh.PasswordId != refused?.Id && known.Any(saved => saved.Id == details.Ssh.PasswordId)))
+        if (details.Ssh.UsesKey || !IsAt(details, address) || (details.Ssh.PasswordId != refused?.Id && known.Any(saved => saved.Id == details.Ssh.PasswordId)))
         {
             throw new HostChangedException();
         }
@@ -110,7 +110,7 @@ internal sealed class HostPasswords(HostListFile hosts, PasswordVault vault)
                 list =>
                 {
                     var now = Find(list, id);
-                    return now.Address == details.Address && now.Ssh.PasswordId == details.Ssh.PasswordId && now.Ssh.KeyFile is null
+                    return now.Address == details.Address && now.Ssh.PasswordId == details.Ssh.PasswordId && !now.Ssh.UsesKey
                         ? list.Change(id, now.WithPassword(saved.Ssh.PasswordId!)) // It was just given one.
                         : throw new HostChangedException();
                 },

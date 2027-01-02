@@ -10,9 +10,10 @@ public sealed record SshSettings
 
     /// <param name="passwordId">The saved password to sign in with, or null to ask the user.</param>
     /// <param name="keyFile">The path of the private key to sign in with, or null for a password.</param>
+    /// <param name="agent">How to sign in with the SSH agent, or null for another way.</param>
     /// <param name="allowsOlderAlgorithms">The user allowed algorithms for the host that are less safe, for when it has no better ones.</param>
-    /// <exception cref="ArgumentException">One of them is not valid, or there are two ways to sign in.</exception>
-    public SshSettings(string? passwordId = null, string? keyFile = null, bool allowsOlderAlgorithms = false)
+    /// <exception cref="ArgumentException">One of them is not valid, or there is more than one way to sign in.</exception>
+    public SshSettings(string? passwordId = null, string? keyFile = null, AgentChoice? agent = null, bool allowsOlderAlgorithms = false)
     {
         if (passwordId is not null && (string.IsNullOrWhiteSpace(passwordId) || passwordId.Length > LongestPasswordId))
         {
@@ -25,13 +26,14 @@ public sealed record SshSettings
             throw new ArgumentException("The path of the key file is not valid.", nameof(keyFile));
         }
 
-        if (passwordId is not null && keyFile is not null)
+        if ((passwordId is null ? 0 : 1) + (keyFile is null ? 0 : 1) + (agent is null ? 0 : 1) > 1)
         {
-            throw new ArgumentException("A host has a saved password or a key file, and not both.", nameof(keyFile));
+            throw new ArgumentException("A host has a saved password, a key file or the SSH agent, and only one of them.");
         }
 
         PasswordId = passwordId;
         KeyFile = keyFile;
+        Agent = agent;
         AllowsOlderAlgorithms = allowsOlderAlgorithms;
     }
 
@@ -44,13 +46,19 @@ public sealed record SshSettings
     /// <summary>The path of the private key to sign in with, or null for a password. Never the key itself.</summary>
     public string? KeyFile { get; }
 
+    /// <summary>How to sign in with the SSH agent, or null for another way.</summary>
+    public AgentChoice? Agent { get; }
+
+    /// <summary>It signs in with a key. The user still types a password when that does not do, but the host has no saved one.</summary>
+    public bool UsesKey => KeyFile is not null || Agent is not null;
+
     /// <summary>The user allowed algorithms for the host that are less safe, for when it has no better ones.</summary>
     public bool AllowsOlderAlgorithms { get; }
 
     /// <summary>The same with another saved password, or with none.</summary>
-    /// <exception cref="ArgumentException">The id is not valid, or the host has a key file.</exception>
+    /// <exception cref="ArgumentException">The id is not valid, or the host signs in with a key.</exception>
     public SshSettings WithPassword(string? id)
     {
-        return new SshSettings(id, KeyFile, AllowsOlderAlgorithms);
+        return new SshSettings(id, KeyFile, Agent, AllowsOlderAlgorithms);
     }
 }

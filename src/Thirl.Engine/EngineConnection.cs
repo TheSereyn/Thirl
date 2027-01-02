@@ -39,7 +39,7 @@ internal sealed class EngineConnection : IAsyncDisposable
     private readonly JsonRpc _rpc;
     private readonly Task _sending;
 
-    private EngineConnection(Stream output, Stream input, string dataFolder, TimeSpan stepLimit, TimeSpan heartBeat, KeySettings vaultKeys)
+    private EngineConnection(Stream output, Stream input, string dataFolder, TimeSpan stepLimit, TimeSpan heartBeat, KeySettings vaultKeys, SshAgents agents)
     {
         var trustedHosts = new TrustedHosts(new TrustedHostsFile(dataFolder));
         _settings = new SettingsFile(dataFolder);
@@ -48,7 +48,7 @@ internal sealed class EngineConnection : IAsyncDisposable
         var passwords = new PasswordKeeping(guard, IsKeepingWantedAsync);
         _vaultFile = new VaultFile(dataFolder);
         _vault = new PasswordVault(_vaultFile, guard, () => _changes.Writer.TryWrite(("vault/changed", new VaultChanged())), vaultKeys);
-        var transports = new Transports(new SshTransport(stepLimit, heartBeat), new TelnetTransport(stepLimit, heartBeat), new SerialTransport());
+        var transports = new Transports(new SshTransport(stepLimit, heartBeat, agents), new TelnetTransport(stepLimit, heartBeat), new SerialTransport());
         _sessions = new SessionList(
             transports,
             trustedHosts,
@@ -57,7 +57,7 @@ internal sealed class EngineConnection : IAsyncDisposable
             TimeProvider.System,
             passwords,
             _vault);
-        _rpc = Create(output, input, new EngineApi(_sessions, _settings, _hosts, _vault));
+        _rpc = Create(output, input, new EngineApi(_sessions, _settings, _hosts, _vault, agents));
         _rpc.StartListening();
         _sending = SendChangesAsync();
     }
@@ -71,9 +71,10 @@ internal sealed class EngineConnection : IAsyncDisposable
     /// <param name="stepLimit">The time for each step of connecting.</param>
     /// <param name="heartBeat">How long a session is quiet before the host is asked if it is still there.</param>
     /// <param name="vaultKeys">How much work it is to try a master password for a new vault.</param>
-    public static EngineConnection Open(Stream output, Stream input, string dataFolder, TimeSpan? stepLimit = null, TimeSpan? heartBeat = null, KeySettings? vaultKeys = null)
+    /// <param name="agents">The SSH agents to sign in with.</param>
+    public static EngineConnection Open(Stream output, Stream input, string dataFolder, TimeSpan? stepLimit = null, TimeSpan? heartBeat = null, KeySettings? vaultKeys = null, SshAgents? agents = null)
     {
-        return new EngineConnection(output, input, dataFolder, stepLimit ?? _defaultStepLimit, heartBeat ?? _defaultHeartBeat, vaultKeys ?? KeySettings.Usual);
+        return new EngineConnection(output, input, dataFolder, stepLimit ?? _defaultStepLimit, heartBeat ?? _defaultHeartBeat, vaultKeys ?? KeySettings.Usual, agents ?? SshAgents.OfThisComputer());
     }
 
     public async ValueTask DisposeAsync()

@@ -203,6 +203,7 @@
         "dependencies": {
           "BouncyCastle.Cryptography": "[2.7.0, )",
           "SSH.NET": "[2026.0.1, )",
+          "SshNet.Agent": "[2026.0.0, )",
           "Thirl.Sessions": "[1.0.0, )"
         }
       },
@@ -232,6 +233,15 @@
         "contentHash": "74/nnq/n7EZLGLsUTt4aEE+/iet3B6ahi2iFfXgRXb6rNAvxsxLwbhLZ6lzITfAEB1vkmuAI3gXxOp2HcUMa2g==",
         "dependencies": {
           "BouncyCastle.Cryptography": "2.7.0"
+        }
+      },
+      "SshNet.Agent": {
+        "type": "CentralTransitive",
+        "requested": "[2026.0.0, )",
+        "resolved": "2026.0.0",
+        "contentHash": "1Q31ysRgeCBCa6rm87AWe+Tert+Pbk2cRovf+Owr04yDwv5kVaSZdilzgG3XYdriH06FWz/8H9A/uR1cKIIIew==",
+        "dependencies": {
+          "SSH.NET": "[2026.0.0, 2027.0.0)"
         }
       },
       "System.IO.Ports": {

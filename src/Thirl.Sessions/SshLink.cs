@@ -283,7 +283,12 @@ internal sealed class SshLink(Session session, ISshTransport transport, TrustedH
         _hasTyped = false;
         _keyResult = null;
         _knowsKeyResult = false;
-        var key = settings.KeyFile is { } path ? new KeyRequest(path, AskPassphraseAsync, SetKeyResult) : null;
+        KeyRequest? key = settings switch
+        {
+            { KeyFile: { } path } => new KeyFileRequest(path, AskPassphraseAsync, SetKeyResult),
+            { Agent: { } choice } => new AgentRequest(choice, SetKeyResult),
+            _ => null,
+        };
         List<string> types = [.. preferred.Select(key => key.Type)];
         try
         {
@@ -453,7 +458,7 @@ internal sealed class SshLink(Session session, ISshTransport transport, TrustedH
     /// <summary>Why the user is asked although the session has a key. Only until they answered, because then they know.</summary>
     private KeyResult? KeyToTell()
     {
-        return settings.KeyFile is null || _knowsKeyResult ? null : _keyResult ?? Sessions.KeyResult.NotWanted;
+        return !settings.UsesKey || _knowsKeyResult ? null : _keyResult ?? Sessions.KeyResult.NotWanted;
     }
 
     private async Task<IReadOnlyList<string>> AskQuestionsAsync(HostQuestions questions, CancellationToken cancellationToken)

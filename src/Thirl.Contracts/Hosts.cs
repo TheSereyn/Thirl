@@ -11,9 +11,10 @@ namespace Thirl.Contracts;
 /// <param name="Line">How to use a serial port, and only for that.</param>
 /// <param name="FolderId">The folder that it is in, or null at the top.</param>
 /// <param name="PasswordId">The saved password of an SSH host, by its id in the vault. Null when the user is asked each time.</param>
-/// <param name="KeyFile">The path of the private key to sign in to an SSH host with, or null for a password. Never the key itself.</param>
+/// <param name="KeyFile">The path of the private key to sign in to an SSH host with, or null for another way. Never the key itself.</param>
+/// <param name="Agent">How to sign in to an SSH host with the SSH agent, or null for another way. Left out then, as the next one is.</param>
 /// <param name="AllowsOlderAlgorithms">The user allowed algorithms for this SSH host that are less safe, for when it has no better ones. Left out when false, because an earlier Thirl takes a file with a member that it does not know for damaged.</param>
-public sealed record SavedHostInfo(string Id, string Name, SessionKind Kind, string Address, string Notes, LineSettingsInfo? Line = null, string? FolderId = null, string? PasswordId = null, string? KeyFile = null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool AllowsOlderAlgorithms = false);
+public sealed record SavedHostInfo(string Id, string Name, SessionKind Kind, string Address, string Notes, LineSettingsInfo? Line = null, string? FolderId = null, string? PasswordId = null, string? KeyFile = null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AgentChoiceInfo? Agent = null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool AllowsOlderAlgorithms = false);
 
 /// <summary>A folder with saved hosts. The file has it in this form as well.</summary>
 /// <param name="Id">Tells it from the others.</param>
@@ -37,7 +38,7 @@ public sealed record ReadHostsResponse(IReadOnlyList<SavedHostInfo> Hosts, IRead
 /// <param name="PasswordId">A saved password that the user chose for it. The vault has to be open.</param>
 /// <param name="NewPassword">A password to save for it in the vault, which has to be open.</param>
 /// <param name="PasswordName">What to call the new one. Without it, it is called after the address.</param>
-public sealed record AddHostRequest(string Name, SessionKind Kind, string Address, string Notes, LineSettingsInfo? Line = null, string? FolderId = null, string? PasswordId = null, string? NewPassword = null, string? PasswordName = null, string? KeyFile = null, bool AllowsOlderAlgorithms = false)
+public sealed record AddHostRequest(string Name, SessionKind Kind, string Address, string Notes, LineSettingsInfo? Line = null, string? FolderId = null, string? PasswordId = null, string? NewPassword = null, string? PasswordName = null, string? KeyFile = null, AgentChoiceInfo? Agent = null, bool AllowsOlderAlgorithms = false)
 {
     /// <summary>Leaves the password out, so that no log can hold it.</summary>
     public override string ToString()
@@ -50,7 +51,7 @@ public sealed record AddHostRequest(string Name, SessionKind Kind, string Addres
 /// <param name="PasswordId">The saved password that it has already, to keep it, or another one that the user chose. For another one, the vault has to be open. With neither this nor a new one, the user is asked each time.</param>
 /// <param name="NewPassword">A password to save for it in the vault, which has to be open.</param>
 /// <param name="PasswordName">What to call the new one. Without it, it is called after the address.</param>
-public sealed record ChangeHostRequest(string Id, string Name, SessionKind Kind, string Address, string Notes, LineSettingsInfo? Line = null, string? FolderId = null, string? PasswordId = null, string? NewPassword = null, string? PasswordName = null, string? KeyFile = null, bool AllowsOlderAlgorithms = false)
+public sealed record ChangeHostRequest(string Id, string Name, SessionKind Kind, string Address, string Notes, LineSettingsInfo? Line = null, string? FolderId = null, string? PasswordId = null, string? NewPassword = null, string? PasswordName = null, string? KeyFile = null, AgentChoiceInfo? Agent = null, bool AllowsOlderAlgorithms = false)
 {
     /// <summary>Leaves the password out, so that no log can hold it.</summary>
     public override string ToString()

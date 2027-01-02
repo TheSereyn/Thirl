@@ -17,6 +17,15 @@
           "BouncyCastle.Cryptography": "2.7.0"
         }
       },
+      "SshNet.Agent": {
+        "type": "Direct",
+        "requested": "[2026.0.0, )",
+        "resolved": "2026.0.0",
+        "contentHash": "1Q31ysRgeCBCa6rm87AWe+Tert+Pbk2cRovf+Owr04yDwv5kVaSZdilzgG3XYdriH06FWz/8H9A/uR1cKIIIew==",
+        "dependencies": {
+          "SSH.NET": "[2026.0.0, 2027.0.0)"
+        }
+      },
       "thirl.sessions": {
         "type": "Project"
       }

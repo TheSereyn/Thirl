@@ -72,7 +72,7 @@ internal sealed class TestHost : ISshTransport
 
         public Task<Secret> AskPassphraseAsync(bool again = false)
         {
-            return Key.AskPassphraseAsync(again, cancellationToken);
+            return ((KeyFileRequest)Key).AskPassphraseAsync(again, cancellationToken);
         }
 
         public void Fail(EndReason reason)

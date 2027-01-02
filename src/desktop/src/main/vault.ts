@@ -9,17 +9,17 @@ import {
   type VaultState
 } from '../shared/vault'
 import { callsTo, checkCount, checkId, checkText, nothing, type Call } from './calls'
-import type { KeyFiles } from './keyFiles'
+import type { KeyAccess } from './keyAccess'
 import { parseHostList, parsePasswords, parseVaultState } from './messages'
 
 /** The calls about the vault that the page can make. No answer ever holds a password. */
 export class VaultCalls {
   readonly #call: Call
-  readonly #keyFiles: KeyFiles
+  readonly #keys: KeyAccess
 
-  constructor(connection: () => MessageConnection, keyFiles: KeyFiles) {
+  constructor(connection: () => MessageConnection, keys: KeyAccess) {
     this.#call = callsTo(connection)
-    this.#keyFiles = keyFiles
+    this.#keys = keys
   }
 
   read(): Promise<Result<VaultState>> {
@@ -67,7 +67,7 @@ export class VaultCalls {
   deletePassword(id: unknown, hosts?: unknown): Promise<Result<HostList>> {
     const request = { id: checkId(id), ...(hosts !== undefined && { hosts: checkCount(hosts) }) }
     return this.#call('vault/deletePassword', request, (answer) =>
-      this.#keyFiles.learn(parseHostList(answer))
+      this.#keys.learn(parseHostList(answer))
     )
   }
 }

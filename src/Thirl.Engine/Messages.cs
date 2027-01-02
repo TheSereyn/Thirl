@@ -134,6 +134,12 @@ internal static class Messages
         return HostDetails.Create(name, hostKind, address, line is null ? null : ToSettings(line), notes, folderId, ssh, out details);
     }
 
+    /// <exception cref="ArgumentException">One of them is not valid, or there is more than one way to sign in.</exception>
+    public static SshSettings ToSsh(string? passwordId, string? keyFile, AgentChoiceInfo? agent, bool allowsOlderAlgorithms)
+    {
+        return new SshSettings(passwordId, keyFile, agent is null ? null : new AgentChoice(agent.Key), allowsOlderAlgorithms);
+    }
+
     public static HostListInfo ToInfo(HostList list)
     {
         return new HostListInfo([.. list.Hosts.Select(ToInfo)], [.. list.Folders.Select(folder => new FolderInfo(folder.Id, folder.Name, folder.ParentId))]);
@@ -161,7 +167,7 @@ internal static class Messages
             HostKind.Serial => SessionKind.Serial,
             _ => throw new ArgumentOutOfRangeException(nameof(host), details.Kind, "Unknown kind."),
         };
-        return new SavedHostInfo(host.Id, details.Name, kind, details.Address, details.Notes, details.Line is null ? null : ToInfo(details.Line), details.FolderId, details.Ssh.PasswordId, details.Ssh.KeyFile, details.Ssh.AllowsOlderAlgorithms);
+        return new SavedHostInfo(host.Id, details.Name, kind, details.Address, details.Notes, details.Line is null ? null : ToInfo(details.Line), details.FolderId, details.Ssh.PasswordId, details.Ssh.KeyFile, details.Ssh.Agent is { } agent ? new AgentChoiceInfo(agent.Fingerprint) : null, details.Ssh.AllowsOlderAlgorithms);
     }
 
     private static LineSettingsInfo ToInfo(LineSettings line)

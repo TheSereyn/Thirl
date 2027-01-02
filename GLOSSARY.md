@@ -71,6 +71,10 @@ _Avoid_: Credential, login, and stored password
 A file with the user's private key, which a saved host can use to sign in instead of a password. Thirl saves only where it is.
 _Avoid_: Identity file, certificate, and key alone, which can also be the key of a host
 
+**SSH agent**:
+A program of the user that keeps private keys and signs with them, such as the one of OpenSSH, or Pageant. A saved host can use it to sign in instead of a password or a key file.
+_Avoid_: Key agent, and agent forwarding, which Thirl does not do
+
 **Passphrase**:
 What opens a key file that is encrypted. It never goes to the host.
 _Avoid_: Password, key password

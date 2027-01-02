@@ -107,7 +107,7 @@ test('an address without a key file says how to use one, when the host wants one
     signInMethods: ['publickey', 'gssapi-with-mic']
   })
 
-  await page.getByRole('alert').getByText('choose your key file there').waitFor()
+  await page.getByRole('alert').getByText('choose your key file or SSH agent there').waitFor()
 })
 
 test('another key file counts from the next session on', async () => {

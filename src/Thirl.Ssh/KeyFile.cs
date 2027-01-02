@@ -9,7 +9,7 @@ using Thirl.Sessions;
 namespace Thirl.Ssh;
 
 /// <summary>A private key that was read from a file, for one sign-in.</summary>
-internal sealed class KeyFile : IPrivateKeySource, IDisposable
+internal sealed class KeyFile : UserKeys
 {
     /// <summary>Several times the size of the largest key that OpenSSH makes, so that another file is not read to its end.</summary>
     private const int LongestFile = 64 * 1024;
@@ -32,11 +32,9 @@ internal sealed class KeyFile : IPrivateKeySource, IDisposable
         HostKeyAlgorithms = _older is null ? newer : [.. newer, new KeyHostAlgorithm(Algorithms.RsaWithSha1, rsa, _older)];
     }
 
-    /// <summary>The ways to sign with the key, best first.</summary>
-    public IReadOnlyCollection<HostAlgorithm> HostKeyAlgorithms { get; }
+    public override IReadOnlyCollection<HostAlgorithm> HostKeyAlgorithms { get; }
 
-    /// <summary>It signed something with SHA-1, which it only does when the host took nothing better.</summary>
-    public bool HasUsedSha1 => _older?.HasSigned == true;
+    public override bool HasUsedSha1 => _older?.HasSigned == true;
 
     /// <summary>Reads a key, and asks for its passphrase if it has one, until that opens it.</summary>
     /// <param name="path">Where the file is.</param>
@@ -45,7 +43,7 @@ internal sealed class KeyFile : IPrivateKeySource, IDisposable
     /// <param name="limit">The time to read the file.</param>
     /// <param name="cancellationToken">Stops the wait for any of it.</param>
     /// <returns>The key, or else what is wrong with the file.</returns>
-    public static async Task<(KeyFile? Key, KeyResult? Problem)> LoadAsync(string path, bool allowsOlder, Func<bool, CancellationToken, Task<Secret>> askPassphrase, TimeSpan limit, CancellationToken cancellationToken)
+    public static async Task<(UserKeys? Keys, KeyResult? Problem)> LoadAsync(string path, bool allowsOlder, Func<bool, CancellationToken, Task<Secret>> askPassphrase, TimeSpan limit, CancellationToken cancellationToken)
     {
         if (ProblemOf(path) is { } problem)
         {
@@ -95,9 +93,14 @@ internal sealed class KeyFile : IPrivateKeySource, IDisposable
         }
     }
 
-    public void Dispose()
+    protected override void Dispose(bool disposing)
     {
-        _file.Dispose();
+        if (disposing)
+        {
+            _file.Dispose();
+        }
+
+        base.Dispose(disposing);
     }
 
     private static KeyResult? ProblemOf(string path)

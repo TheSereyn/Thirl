@@ -1,5 +1,3 @@
-using System.Diagnostics;
-
 namespace Thirl.Engine.Tests;
 
 /// <summary>Signing in with a key file, to a real OpenSSH server.</summary>
@@ -253,12 +251,9 @@ public sealed class KeySignInTests : IDisposable
         await engine.ReadUntilAsync(session, "42", cancellationToken);
     }
 
-    /// <summary>Makes a key with ssh-keygen. Returns where it is, and the line for the host.</summary>
-    private async Task<(string Path, string PublicKey)> MakeKeyAsync(string type, CancellationToken cancellationToken, string options = "", string passphrase = "")
+    private Task<(string Path, string PublicKey)> MakeKeyAsync(string type, CancellationToken cancellationToken, string options = "", string passphrase = "")
     {
-        var path = Path.Combine(_folder, $"id_{type}");
-        await RunAsync("ssh-keygen", ["-q", "-t", type, .. options.Split(' ', StringSplitOptions.RemoveEmptyEntries), "-N", passphrase, "-f", path], cancellationToken);
-        return (path, (await File.ReadAllTextAsync($"{path}.pub", cancellationToken)).Trim());
+        return OpenSshTools.MakeKeyAsync(_folder, type, cancellationToken, options, passphrase);
     }
 
     private async Task<string> MakeBadFileAsync(string kind, CancellationToken cancellationToken)
@@ -290,26 +285,15 @@ public sealed class KeySignInTests : IDisposable
                 await File.WriteAllTextAsync(path, key + new string('\n', 64 * 1024), cancellationToken);
                 break;
             case "silent":
-                await RunAsync("mkfifo", [path], cancellationToken);
+                await OpenSshTools.RunAsync("mkfifo", [path], cancellationToken);
                 break;
             case "dsa":
-                await RunAsync("openssl", ["dsaparam", "-genkey", "-noout", "-out", path, "1024"], cancellationToken);
+                await OpenSshTools.RunAsync("openssl", ["dsaparam", "-genkey", "-noout", "-out", path, "1024"], cancellationToken);
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown kind of file.");
         }
 
         return path;
-    }
-
-    private static async Task RunAsync(string program, string[] arguments, CancellationToken cancellationToken)
-    {
-        using var process = Process.Start(new ProcessStartInfo(program, arguments) { RedirectStandardError = true }) ?? throw new InvalidOperationException($"{program} did not start.");
-        var error = await process.StandardError.ReadToEndAsync(cancellationToken);
-        await process.WaitForExitAsync(cancellationToken);
-        if (process.ExitCode != 0)
-        {
-            throw new InvalidOperationException($"{program} failed: {error}");
-        }
     }
 }

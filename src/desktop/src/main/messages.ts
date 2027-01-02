@@ -7,6 +7,8 @@ import {
   parities,
   savedPasswordProblems,
   sessionKinds,
+  type AgentChoice,
+  type AgentKeys,
   type ControlLines,
   type EndReason,
   type HostKey,
@@ -87,7 +89,7 @@ function parseFolder(value: unknown): Folder {
 function parseHost(value: unknown): SavedHost {
   const host = asRecord(value)
   const { id, name, kind, address, notes, line, folderId } = host
-  const { passwordId, keyFile, allowsOlderAlgorithms } = host
+  const { passwordId, keyFile, agent, allowsOlderAlgorithms } = host
   return {
     id: asString(id),
     name: asString(name),
@@ -98,8 +100,29 @@ function parseHost(value: unknown): SavedHost {
     ...(isThere(folderId) && { folderId: asString(folderId) }),
     ...(isThere(passwordId) && { passwordId: asString(passwordId) }),
     ...(isThere(keyFile) && { keyFile: asString(keyFile) }),
+    ...(isThere(agent) && { agent: parseAgentChoice(agent) }),
     ...(isThere(allowsOlderAlgorithms) &&
       asBoolean(allowsOlderAlgorithms) && { allowsOlderAlgorithms: true })
+  }
+}
+
+function parseAgentChoice(value: unknown): AgentChoice {
+  const { key } = asRecord(value)
+  return isThere(key) ? { key: asString(key) } : {}
+}
+
+export function parseAgentKeys(value: unknown): AgentKeys {
+  const { isRunning, keys } = asRecord(value)
+  return {
+    isRunning: asBoolean(isRunning),
+    keys: asArray(keys).map((key) => {
+      const { fingerprint, type, comment } = asRecord(key)
+      return {
+        fingerprint: asString(fingerprint),
+        type: asString(type),
+        comment: asString(comment)
+      }
+    })
   }
 }
 

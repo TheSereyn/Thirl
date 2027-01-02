@@ -30,6 +30,10 @@ export function saveProblemOf(code: number): SaveProblem {
       return {
         text: 'The list has changed in the meantime, and this is no longer in the list.'
       }
+    case errorCodes.agentNotAllowed:
+      return {
+        text: 'The host was not saved, because you did not allow Thirl to use your SSH agent. Save again to be asked again, or choose another way to sign in.'
+      }
     case errorCodes.folderChanged:
       return {
         text: 'What the folder holds has changed in the meantime, so nothing was deleted. Look at it again.'

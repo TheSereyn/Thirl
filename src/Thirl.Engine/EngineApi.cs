@@ -3,18 +3,22 @@ using Thirl.Contracts;
 using Thirl.Hosts;
 using Thirl.Serial;
 using Thirl.Sessions;
+using Thirl.Ssh;
 using Thirl.Vault;
 
 namespace Thirl.Engine;
 
 /// <summary>The calls that the engine answers. It checks each one, although the main process has done so too.</summary>
-internal sealed class EngineApi(SessionList sessions, SettingsFile settings, HostListFile hosts, PasswordVault vault)
+internal sealed class EngineApi(SessionList sessions, SettingsFile settings, HostListFile hosts, PasswordVault vault, SshAgents agents)
 {
     private const int MaxWrite = 1024 * 1024;
     private const int MaxAnswer = 4096;
 
     /// <summary>In UTF-16, as the vault counts it.</summary>
     private const int MaxMasterPassword = 1024;
+
+    /// <summary>Short, because the user waits for the list.</summary>
+    private static readonly TimeSpan _agentLimit = TimeSpan.FromSeconds(5);
 
     private readonly HostPasswords _hostPasswords = new(hosts, vault);
 
@@ -34,10 +38,10 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings, Hos
     public OpenSessionResponse OpenSession(OpenSessionRequest request)
     {
         var size = SizeOf(request.Columns, request.Rows);
-        var ssh = SshOf(request.PasswordId, request.KeyFile, request.AllowsOlderAlgorithms);
+        var ssh = SshOf(request.PasswordId, request.KeyFile, request.Agent, request.AllowsOlderAlgorithms);
         if (request.Kind != SessionKind.Ssh && ssh != SshSettings.Default)
         {
-            throw RefuseValue("Only an SSH host has a saved password, a key file or older algorithms.");
+            throw RefuseValue("Only an SSH host has a way to sign in or older algorithms.");
         }
 
         AddressProblem? problem;
@@ -63,6 +67,14 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings, Hos
         return session is null
             ? throw RefuseAddress(problem)
             : new OpenSessionResponse(session.Id);
+    }
+
+    /// <summary>The keys of the user's SSH agent, to choose from.</summary>
+    [JsonRpcMethod("agent/listKeys")]
+    public async Task<ListAgentKeysResponse> ListAgentKeysAsync(CancellationToken cancellationToken)
+    {
+        var keys = await agents.ListKeysAsync(_agentLimit, cancellationToken);
+        return new ListAgentKeysResponse(keys is not null, [.. (keys ?? []).Select(key => new AgentKeyInfo(key.Fingerprint, key.Type, key.Comment))]);
     }
 
     [JsonRpcMethod("session/answerHostKey", UseSingleObjectParameterDeserialization = true)]
@@ -277,7 +289,7 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings, Hos
     [JsonRpcMethod("hosts/add", UseSingleObjectParameterDeserialization = true)]
     public Task<HostListInfo> AddHostAsync(AddHostRequest request, CancellationToken cancellationToken)
     {
-        var details = DetailsOf(request.Name, request.Kind, request.Address, request.Line, request.Notes, request.FolderId, SshOf(request.PasswordId, request.KeyFile, request.AllowsOlderAlgorithms));
+        var details = DetailsOf(request.Name, request.Kind, request.Address, request.Line, request.Notes, request.FolderId, SshOf(request.PasswordId, request.KeyFile, request.Agent, request.AllowsOlderAlgorithms));
         var newPassword = NewPasswordOf(details.Ssh, request.NewPassword, request.PasswordName);
         return SaveHostsAsync(() => _hostPasswords.AddAsync(details, newPassword, cancellationToken));
     }
@@ -285,7 +297,7 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings, Hos
     [JsonRpcMethod("hosts/change", UseSingleObjectParameterDeserialization = true)]
     public Task<HostListInfo> ChangeHostAsync(ChangeHostRequest request, CancellationToken cancellationToken)
     {
-        var details = DetailsOf(request.Name, request.Kind, request.Address, request.Line, request.Notes, request.FolderId, SshOf(request.PasswordId, request.KeyFile, request.AllowsOlderAlgorithms));
+        var details = DetailsOf(request.Name, request.Kind, request.Address, request.Line, request.Notes, request.FolderId, SshOf(request.PasswordId, request.KeyFile, request.Agent, request.AllowsOlderAlgorithms));
         var newPassword = NewPasswordOf(details.Ssh, request.NewPassword, request.PasswordName);
         return SaveHostsAsync(() => _hostPasswords.ChangeAsync(request.Id, details, newPassword, cancellationToken));
     }
@@ -470,14 +482,14 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings, Hos
         }
     }
 
-    /// <param name="ssh">What the host is to have. A saved password or a key file rules out a new password.</param>
+    /// <param name="ssh">What the host is to have. A saved password or a key rules out a new password.</param>
     /// <param name="password">The new one.</param>
     /// <param name="name">What to call the new one.</param>
     private static NewPassword? NewPasswordOf(SshSettings ssh, string? password, string? name)
     {
-        if (password is not null && (ssh.PasswordId is not null || ssh.KeyFile is not null))
+        if (password is not null && (ssh.PasswordId is not null || ssh.UsesKey))
         {
-            throw RefuseValue("A host has one password or a key file.");
+            throw RefuseValue("A host has one way to sign in.");
         }
 
         if (password is null)
@@ -528,11 +540,11 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings, Hos
         }
     }
 
-    private static SshSettings SshOf(string? passwordId, string? keyFile, bool allowsOlderAlgorithms)
+    private static SshSettings SshOf(string? passwordId, string? keyFile, AgentChoiceInfo? agent, bool allowsOlderAlgorithms)
     {
         try
         {
-            return new SshSettings(passwordId, keyFile, allowsOlderAlgorithms);
+            return Messages.ToSsh(passwordId, keyFile, agent, allowsOlderAlgorithms);
         }
         catch (ArgumentException error)
         {

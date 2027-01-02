@@ -1,9 +1,10 @@
 /** What a call returns, because an error's code does not survive `ipcMain.handle`. */
 export type Result<T> = { ok: true; value: T } | { ok: false; code: number }
 
-/** Matches ErrorCodes in Thirl.Contracts, apart from the first. */
+/** Matches ErrorCodes in Thirl.Contracts, apart from the negative ones, which come from the main process. */
 export const errorCodes = {
   engineUnavailable: -1,
+  agentNotAllowed: -2,
   unknownSession: 1002,
   wrongState: 1003,
   invalidHost: 1004,

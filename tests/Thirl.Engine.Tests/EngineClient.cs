@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using Nerdbank.Streams;
 using StreamJsonRpc;
+using Thirl.Ssh;
 using Thirl.Vault;
 
 namespace Thirl.Engine.Tests;
@@ -22,12 +23,13 @@ internal sealed class EngineClient : IAsyncDisposable
     /// <param name="dataFolder">The folder for what Thirl remembers. Without one, the client has a new one of its own.</param>
     /// <param name="stepLimit">The time for each step of connecting, when the usual one is too long for a test.</param>
     /// <param name="heartBeat">How long a session is quiet before the host is asked if it is still there, likewise.</param>
-    public EngineClient(string? dataFolder = null, TimeSpan? stepLimit = null, TimeSpan? heartBeat = null)
+    /// <param name="agentSocket">Where the SSH agent listens. Without one there is none, whatever the computer has.</param>
+    public EngineClient(string? dataFolder = null, TimeSpan? stepLimit = null, TimeSpan? heartBeat = null, string? agentSocket = null)
     {
         _ownsDataFolder = dataFolder is null;
         _dataFolder = dataFolder ?? Directory.CreateTempSubdirectory("thirl-").FullName;
         var (engineSide, clientSide) = FullDuplexStream.CreatePair();
-        _engine = EngineConnection.Open(engineSide, engineSide, _dataFolder, stepLimit, heartBeat, KeySettings.Least);
+        _engine = EngineConnection.Open(engineSide, engineSide, _dataFolder, stepLimit, heartBeat, KeySettings.Least, new SshAgents(agentSocket));
         _client = CreateClient(clientSide);
         _client.AddLocalRpcMethod("session/changed", OnSessionChanged);
         _client.AddLocalRpcMethod("session/pasteChanged", OnPasteChanged);
@@ -40,9 +42,9 @@ internal sealed class EngineClient : IAsyncDisposable
     }
 
     /// <summary>Asks for a session, and returns its id.</summary>
-    public async Task<string> OpenAsync(string address, CancellationToken cancellationToken, int columns = 80, int rows = 24, string kind = "ssh", bool allowsOlderAlgorithms = false, string? keyFile = null)
+    public async Task<string> OpenAsync(string address, CancellationToken cancellationToken, int columns = 80, int rows = 24, string kind = "ssh", bool allowsOlderAlgorithms = false, string? keyFile = null, object? agent = null)
     {
-        var answer = await CallAsync("session/open", new { kind, address, columns, rows, allowsOlderAlgorithms, keyFile }, cancellationToken);
+        var answer = await CallAsync("session/open", new { kind, address, columns, rows, allowsOlderAlgorithms, keyFile, agent }, cancellationToken);
         return answer.GetProperty("sessionId").GetString() ?? "";
     }
 
@@ -59,6 +61,16 @@ internal sealed class EngineClient : IAsyncDisposable
     public async Task<string> OpenWithKeyAsync(OpenSshServer server, string keyFile, CancellationToken cancellationToken, int? port = null, bool allowsOlderAlgorithms = false)
     {
         var sessionId = await OpenAsync($"{server.User}@127.0.0.1:{port ?? server.Port}", cancellationToken, allowsOlderAlgorithms: allowsOlderAlgorithms, keyFile: keyFile);
+        await WaitForAsync(sessionId, "awaitingHostKey", cancellationToken);
+        await CallAsync("session/answerHostKey", new { sessionId, answer = "once" }, cancellationToken);
+        return sessionId;
+    }
+
+    /// <summary>Opens a session that signs in with the SSH agent, likewise.</summary>
+    /// <param name="key">The fingerprint of the one key to use, or null for all of them.</param>
+    public async Task<string> OpenWithAgentAsync(OpenSshServer server, CancellationToken cancellationToken, string? key = null, int? port = null, bool allowsOlderAlgorithms = false)
+    {
+        var sessionId = await OpenAsync($"{server.User}@127.0.0.1:{port ?? server.Port}", cancellationToken, allowsOlderAlgorithms: allowsOlderAlgorithms, agent: new { key });
         await WaitForAsync(sessionId, "awaitingHostKey", cancellationToken);
         await CallAsync("session/answerHostKey", new { sessionId, answer = "once" }, cancellationToken);
         return sessionId;

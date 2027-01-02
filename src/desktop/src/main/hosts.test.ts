@@ -2,12 +2,16 @@ import { ResponseError, type MessageConnection } from 'vscode-jsonrpc/node'
 import { expect, test } from 'vitest'
 import { defaultLine } from '../shared/session'
 import { HostCalls } from './hosts'
-import { KeyFiles } from './keyFiles'
+import { KeyAccess } from './keyAccess'
 
-/** @param chosen The key file that the user chooses when they are asked. */
+/**
+ * @param chosen The key file that the user chooses when they are asked.
+ * @param allowsAgent Whether they let Thirl use the SSH agent, likewise.
+ */
 function hostsThatAnswer(
   answer: () => unknown,
-  chosen?: string
+  chosen?: string,
+  allowsAgent = false
 ): { hosts: HostCalls; sent: unknown[][] } {
   const sent: unknown[][] = []
   const sendRequest = async (...request: unknown[]): Promise<unknown> => {
@@ -15,8 +19,11 @@ function hostsThatAnswer(
     return answer()
   }
   const connection = { sendRequest } as unknown as MessageConnection
-  const keyFiles = new KeyFiles(async () => chosen)
-  return { hosts: new HostCalls(() => connection, keyFiles), sent }
+  const keys = new KeyAccess({
+    chooseFile: async () => chosen,
+    allowAgent: async () => allowsAgent
+  })
+  return { hosts: new HostCalls(() => connection, keys), sent }
 }
 
 const ssh = { name: 'Core', kind: 'ssh', address: 'admin@switch-1', notes: '' }
@@ -278,4 +285,39 @@ test('knows no key file after the user chose none', async () => {
 
   expect(await hosts.pickKeyFile()).toBeUndefined()
   expect(() => hosts.add({ ...ssh, keyFile: 'undefined' })).toThrow('Invalid value from the page')
+})
+
+const agentKey = {
+  fingerprint: 'SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU',
+  type: 'ssh-ed25519',
+  comment: 'work'
+}
+
+test('asks the agent for its keys only when the user allows that', async () => {
+  const answer = { isRunning: true, keys: [{ ...agentKey, extra: 1 }] }
+  const refused = hostsThatAnswer(() => answer)
+  expect(await refused.hosts.listAgentKeys()).toEqual({ ok: false, code: -2 })
+  expect(refused.sent).toEqual([])
+
+  const { hosts, sent } = hostsThatAnswer(() => answer, undefined, true)
+  expect(await hosts.listAgentKeys()).toEqual({
+    ok: true,
+    value: { isRunning: true, keys: [agentKey] }
+  })
+  expect(sent).toEqual([['agent/listKeys']])
+})
+
+test('a host can use the agent only when the user allows that', async () => {
+  const agent = { key: agentKey.fingerprint }
+  const list = { hosts: [{ id: 'a', ...ssh, agent: { key: null } }], folders: [] }
+  const refused = hostsThatAnswer(() => list)
+  expect(await refused.hosts.add({ ...ssh, agent })).toEqual({ ok: false, code: -2 })
+  expect(refused.sent).toEqual([])
+
+  const { hosts, sent } = hostsThatAnswer(() => list, undefined, true)
+  expect(await hosts.add({ ...ssh, agent })).toEqual({
+    ok: true,
+    value: { hosts: [{ id: 'a', ...ssh, agent: {} }], folders: [] }
+  })
+  expect(sent).toEqual([['hosts/add', { ...ssh, agent }]])
 })

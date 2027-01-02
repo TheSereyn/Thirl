@@ -129,6 +129,7 @@ public sealed class HostListTests : IDisposable
         await Assert.That(await engine.RefusalAsync("hosts/add", new { name = "", kind = "telnet", address = "console-1", notes = "", keyFile = "/key" }, cancellationToken)).IsEqualTo(InvalidParams);
         await Assert.That(await engine.RefusalAsync("hosts/add", new { name = "", kind = "ssh", address = Address, notes = "", keyFile = new string('a', 4097) }, cancellationToken)).IsEqualTo(InvalidParams);
         await Assert.That(await engine.RefusalAsync("hosts/add", new { name = "", kind = "ssh", address = Address, notes = "", keyFile = "/key", newPassword = "secret" }, cancellationToken)).IsEqualTo(InvalidParams);
+        await Assert.That(await engine.RefusalAsync("hosts/add", new { name = "", kind = "ssh", address = Address, notes = "", agent = new { }, newPassword = "secret" }, cancellationToken)).IsEqualTo(InvalidParams);
         await Assert.That(File.Exists(HostsFile)).IsFalse();
     }
 
@@ -145,6 +146,26 @@ public sealed class HostListTests : IDisposable
         var host = (await ReadAsync(cancellationToken)).GetProperty("hosts")[0];
 
         await Assert.That(host.GetProperty("keyFile").GetString()).IsEqualTo(KeyFile);
+    }
+
+    [Test]
+    public async Task Add_OfAHostWithTheAgent_RemembersWhichKey(CancellationToken cancellationToken)
+    {
+        const string Key = "SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU";
+        await using (var engine = new EngineClient(_dataFolder))
+        {
+            await engine.CallAsync("hosts/add", new { name = "", kind = "ssh", address = "switch-1", notes = "", agent = new { key = Key } }, cancellationToken);
+            await engine.CallAsync("hosts/add", new { name = "", kind = "ssh", address = "switch-2", notes = "", agent = new { } }, cancellationToken);
+            await engine.CallAsync("hosts/add", new { name = "", kind = "ssh", address = "switch-3", notes = "" }, cancellationToken);
+        }
+
+        var agents = (await ReadAsync(cancellationToken)).GetProperty("hosts").EnumerateArray().Select(host => host.TryGetProperty("agent", out var agent) ? agent.GetRawText() : null).ToList();
+
+        await Assert.That(agents[0]).Contains("47DEQpj8HBSa");
+        await Assert.That(agents[1]).IsNotNull();
+        await Assert.That(agents[2]).IsNull();
+        // An earlier Thirl reads the file as long as no host uses the agent, so the member is there for two hosts only.
+        await Assert.That((await File.ReadAllTextAsync(HostsFile, cancellationToken)).Split("\"agent\"")).Count().IsEqualTo(3);
     }
 
     [Test]

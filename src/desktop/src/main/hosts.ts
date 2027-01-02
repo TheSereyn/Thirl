@@ -7,43 +7,62 @@ import {
   type HostList,
   type StoredHosts
 } from '../shared/hosts'
-import type { Result } from '../shared/result'
+import { errorCodes, type Result } from '../shared/result'
+import type { AgentKeys } from '../shared/session'
 import { longestPassword, longestPasswordName } from '../shared/vault'
 import { callsTo, checkCount, checkId, checkText, invalid, type Call } from './calls'
-import type { KeyFiles } from './keyFiles'
-import { parseHostList, parseStoredHosts } from './messages'
+import type { KeyAccess } from './keyAccess'
+import { parseAgentKeys, parseHostList, parseStoredHosts } from './messages'
 import { checkDestination } from './sessions'
 
 /** The calls about saved hosts that the page can make. The engine keeps the hosts. */
 export class HostCalls {
   readonly #call: Call
-  readonly #keyFiles: KeyFiles
+  readonly #keys: KeyAccess
 
-  constructor(connection: () => MessageConnection, keyFiles: KeyFiles) {
+  constructor(connection: () => MessageConnection, keys: KeyAccess) {
     this.#call = callsTo(connection)
-    this.#keyFiles = keyFiles
+    this.#keys = keys
   }
 
   read(): Promise<Result<StoredHosts>> {
     return this.#call('hosts/read', undefined, (answer) =>
-      this.#keyFiles.learn(parseStoredHosts(answer))
+      this.#keys.learn(parseStoredHosts(answer))
     )
   }
 
   /** Returns the list with the new one. A new password goes into the vault. */
   add(details: unknown, newPassword?: unknown): Promise<Result<HostList>> {
-    const host = { ...checkDetails(details, this.#keyFiles), ...checkNewPassword(newPassword) }
-    return this.#change('hosts/add', host)
+    return this.#save('hosts/add', {}, details, newPassword)
   }
 
   /** Replaces every detail of a host. Returns the new list. A new password goes into the vault. */
   change(id: unknown, details: unknown, newPassword?: unknown): Promise<Result<HostList>> {
+    return this.#save('hosts/change', { id: checkId(id) }, details, newPassword)
+  }
+
+  /** Asks the user first when the host is to use the agent, and they have not allowed that yet. */
+  #save(
+    method: string,
+    which: { id?: string },
+    details: unknown,
+    newPassword: unknown
+  ): Promise<Result<HostList>> {
+    if (wantsAgent(details) && !this.#keys.isAgentAllowed) {
+      return this.#keys
+        .mayUseAgent()
+        .then((isAllowed) =>
+          isAllowed
+            ? this.#save(method, which, details, newPassword)
+            : { ok: false, code: errorCodes.agentNotAllowed }
+        )
+    }
     const host = {
-      id: checkId(id),
-      ...checkDetails(details, this.#keyFiles),
+      ...which,
+      ...checkDetails(details, this.#keys),
       ...checkNewPassword(newPassword)
     }
-    return this.#change('hosts/change', host)
+    return this.#change(method, host)
   }
 
   /** Returns what is left. */
@@ -82,17 +101,30 @@ export class HostCalls {
 
   /** Lets the user choose the private key to sign in to a host with. Undefined when they chose none. */
   pickKeyFile(): Promise<string | undefined> {
-    return this.#keyFiles.pick()
+    return this.#keys.pickFile()
+  }
+
+  /**
+   * The keys that the user's SSH agent has. Before the first time, the user has to allow Thirl to use the agent, in a
+   * window of the system.
+   */
+  async listAgentKeys(): Promise<Result<AgentKeys>> {
+    if (!(await this.#keys.mayUseAgent())) return { ok: false, code: errorCodes.agentNotAllowed }
+    return this.#call('agent/listKeys', undefined, parseAgentKeys)
   }
 
   /** Every change is answered with the new list. */
   #change(method: string, request: object): Promise<Result<HostList>> {
-    return this.#call(method, request, (answer) => this.#keyFiles.learn(parseHostList(answer)))
+    return this.#call(method, request, (answer) => this.#keys.learn(parseHostList(answer)))
   }
 }
 
-function checkDetails(value: unknown, keyFiles: KeyFiles): HostDetails {
-  const destination = checkDestination(value, keyFiles)
+function wantsAgent(details: unknown): boolean {
+  return typeof details === 'object' && details !== null && 'agent' in details
+}
+
+function checkDetails(value: unknown, keys: KeyAccess): HostDetails {
+  const destination = checkDestination(value, keys)
   if (typeof value !== 'object' || value === null || !('name' in value) || !('notes' in value)) {
     throw invalid()
   }

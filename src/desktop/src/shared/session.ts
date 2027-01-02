@@ -12,8 +12,30 @@ export interface Destination {
   passwordId?: string
   /** The path of the private key to sign in with over SSH, instead of a password. */
   keyFile?: string
+  /** Signs in with the SSH agent over SSH, instead of a password or a key file. */
+  agent?: AgentChoice
   /** The user allowed algorithms for this SSH host that are less safe, for when it has no better ones. */
   allowsOlderAlgorithms?: boolean
+}
+
+export interface AgentChoice {
+  /** The fingerprint of the one key to use. Without it, any key that the agent has. */
+  key?: string
+}
+
+/** A key that the SSH agent has. */
+export interface AgentKey {
+  fingerprint: string
+  /** Its name in SSH, such as ssh-ed25519. */
+  type: string
+  /** What the user calls it. Can be empty. */
+  comment: string
+}
+
+export interface AgentKeys {
+  /** Whether an SSH agent answered. */
+  isRunning: boolean
+  keys: AgentKey[]
 }
 
 export const parities = ['none', 'odd', 'even'] as const
@@ -169,10 +191,17 @@ export const keyResults = [
   /** On another computer, where Windows would sign in to open it. */
   'fileNotLocal',
   'fileDamaged',
-  'fileNotSupported'
+  'fileNotSupported',
+  'agentNotRunning',
+  /** It has no key that Thirl can use. One that is locked says the same. */
+  'agentEmpty',
+  /** It does not have the key that the user chose for the host. */
+  'agentKeyMissing',
+  /** It did not sign, for example because the user did not allow it there. */
+  'agentDeclined'
 ] as const
 
-/** What came of the key file of a host, when it did not sign the user in by itself. */
+/** What came of the key file or the SSH agent of a host, when it did not sign the user in by itself. */
 export type KeyResult = (typeof keyResults)[number]
 
 export const savedPasswordProblems = [

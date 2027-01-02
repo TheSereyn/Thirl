@@ -19,7 +19,7 @@ import {
 } from '../shared/session'
 import { longestPassword } from '../shared/vault'
 import { callsTo, checkText, invalid, nothing, type Call } from './calls'
-import type { KeyFiles } from './keyFiles'
+import type { KeyAccess } from './keyAccess'
 import { parseHostList, parseOutput, parsePorts, parseSessionId } from './messages'
 
 const hostKeyAnswers: HostKeyAnswer[] = ['cancel', 'once', 'trust', 'replace']
@@ -30,7 +30,7 @@ const hostKeyAnswers: HostKeyAnswer[] = ['cancel', 'once', 'trust', 'replace']
  */
 export class Sessions {
   readonly #call: Call
-  readonly #keyFiles: KeyFiles
+  readonly #keys: KeyAccess
   /** The sessions that have not ended. */
   readonly #live = new Map<string, SessionStatus>()
   /** Asks the user where the page cannot answer. */
@@ -41,10 +41,10 @@ export class Sessions {
   constructor(
     connection: () => MessageConnection,
     confirmHost: (question: PasswordQuestion) => Promise<boolean>,
-    keyFiles: KeyFiles
+    keys: KeyAccess
   ) {
     this.#call = callsTo(connection)
-    this.#keyFiles = keyFiles
+    this.#keys = keys
     this.#confirmHost = confirmHost
   }
 
@@ -70,7 +70,7 @@ export class Sessions {
   }
 
   open(destination: unknown, size: unknown): Promise<Result<string>> {
-    const request = { ...checkDestination(destination, this.#keyFiles), ...checkSize(size) }
+    const request = { ...checkDestination(destination, this.#keys), ...checkSize(size) }
     return this.#call('session/open', request, (answer) => {
       const id = parseSessionId(answer)
       // The engine can stop before it announces the first change.
@@ -151,7 +151,7 @@ export class Sessions {
       forAll: checkFlag(forAll)
     }
     return this.#call('session/saveTypedPassword', request, (answer) =>
-      this.#keyFiles.learn(parseHostList(answer))
+      this.#keys.learn(parseHostList(answer))
     )
   }
 
@@ -237,7 +237,7 @@ function checkId(value: unknown): string {
   return checkText(value, 64)
 }
 
-export function checkDestination(value: unknown, keyFiles: KeyFiles): Destination {
+export function checkDestination(value: unknown, keys: KeyAccess): Destination {
   if (typeof value !== 'object' || value === null || !('kind' in value) || !('address' in value)) {
     throw invalid()
   }
@@ -248,13 +248,14 @@ export function checkDestination(value: unknown, keyFiles: KeyFiles): Destinatio
     return { kind, address, line: checkLine('line' in value ? value.line : undefined) }
   }
   const fields: Partial<Record<keyof Destination, unknown>> = value
-  const { passwordId, keyFile, allowsOlderAlgorithms } = fields
+  const { passwordId, keyFile, agent, allowsOlderAlgorithms } = fields
   const allowsOlder = allowsOlderAlgorithms !== undefined && checkFlag(allowsOlderAlgorithms)
   return {
     kind,
     address,
     ...(passwordId !== undefined && { passwordId: checkText(passwordId, 100) }),
-    ...(keyFile !== undefined && { keyFile: keyFiles.check(keyFile) }),
+    ...(keyFile !== undefined && { keyFile: keys.checkFile(keyFile) }),
+    ...(agent !== undefined && { agent: keys.checkAgent(agent) }),
     ...(allowsOlder && kind === 'ssh' && { allowsOlderAlgorithms: true })
   }
 }

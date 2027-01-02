@@ -64,9 +64,9 @@ public abstract class SessionScenario : IAsyncDisposable
     }
 
     /// <summary>Connects a session until the host can ask who signs in.</summary>
-    private protected async Task<(Session Session, TestHost.Attempt Attempt)> ConnectToSignInAsync(CancellationToken cancellationToken, HostKeyDecision decision = HostKeyDecision.Once, string? savedPasswordId = null, string address = "deploy@web-01", bool allowsOlderAlgorithms = false, string? keyFile = null)
+    private protected async Task<(Session Session, TestHost.Attempt Attempt)> ConnectToSignInAsync(CancellationToken cancellationToken, HostKeyDecision decision = HostKeyDecision.Once, string? savedPasswordId = null, string address = "deploy@web-01", bool allowsOlderAlgorithms = false, string? keyFile = null, AgentChoice? agent = null)
     {
-        var session = Sessions.Open(Address(address), new TerminalSize(80, 24), new SshSettings(savedPasswordId, keyFile, allowsOlderAlgorithms));
+        var session = Sessions.Open(Address(address), new TerminalSize(80, 24), new SshSettings(savedPasswordId, keyFile, agent, allowsOlderAlgorithms));
         (await Host.NextAsync(cancellationToken)).Show(Key);
         await NextAsync<SessionStatus.Connecting>(cancellationToken);
         await NextAsync<SessionStatus.AwaitingHostKey>(cancellationToken);

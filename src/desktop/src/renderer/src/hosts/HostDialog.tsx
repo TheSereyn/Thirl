@@ -18,6 +18,7 @@ import { useDestination } from '../session/useDestination'
 import { kindNames } from '../session/words'
 import { openVault, useVault } from '../vault/useVault'
 import styles from './HostDialog.module.css'
+import { AgentField } from './AgentField'
 import { KeyFileField } from './KeyFileField'
 import { OlderAlgorithmsField } from './OlderAlgorithmsField'
 import { PasswordFields, type PasswordChoice } from './PasswordFields'
@@ -31,6 +32,14 @@ import type { SaveProblem } from './words'
 const passwordFields: SaveProblem['field'][] = ['masterPassword', 'passwordName', 'savedPassword']
 
 const placeholders = { ssh: 'user@host or user@host:port', telnet: 'host or host:port' }
+
+const signIns = ['password', 'key', 'agent'] as const
+type SignIn = (typeof signIns)[number]
+const signInNames: Record<SignIn, string> = {
+  password: 'Password',
+  key: 'Key file',
+  agent: 'SSH agent'
+}
 
 interface HostDialogProps {
   /** The one to change. Without it, the form is for a new one. */
@@ -72,14 +81,17 @@ function HostForm(props: HostDialogProps): React.JSX.Element {
   const start = host ?? session ?? { kind: 'ssh', address: '' }
   const input = useDestination(start)
   const [allowsOlder, setAllowsOlder] = useState(start.allowsOlderAlgorithms ?? false)
-  const [signsInWith, setSignsInWith] = useState<'password' | 'key'>(
-    start.keyFile ? 'key' : 'password'
+  const [signsInWith, setSignsInWith] = useState<SignIn>(
+    start.agent ? 'agent' : start.keyFile ? 'key' : 'password'
   )
+  const [agent, setAgent] = useState(start.agent ?? {})
   const [keyFile, setKeyFile] = useState(start.keyFile)
   /** How often the user tried to save without a key file, since they last changed that. */
   const [misses, setMisses] = useState(0)
   const { kind, address, port, line, destination } = input
   const usesKey = kind === 'ssh' && signsInWith === 'key'
+  const usesAgent = kind === 'ssh' && signsInWith === 'agent'
+  const usesPassword = kind === 'ssh' && signsInWith === 'password'
   const { problem, isSaving, save } = useSave()
   const id = useId()
   const isAddressWrong = problem?.field === 'address'
@@ -88,8 +100,7 @@ function HostForm(props: HostDialogProps): React.JSX.Element {
   const [chosenId, setChosenId] = useState('')
   const vault = useVault(ready)
   // The names are in the vault too.
-  const hasToUnlock =
-    kind === 'ssh' && !usesKey && choice === 'existing' && vault.state === 'closed'
+  const hasToUnlock = usesPassword && choice === 'existing' && vault.state === 'closed'
   const password = useRef<HTMLInputElement>(null)
   const passwordName = useRef<HTMLInputElement>(null)
   const masterPassword = useRef<HTMLInputElement>(null)
@@ -110,7 +121,8 @@ function HostForm(props: HostDialogProps): React.JSX.Element {
       ...(kind === 'ssh' && allowsOlder && { allowsOlderAlgorithms: true })
     }
     if (usesKey) return onSave({ ...details, keyFile })
-    if (kind !== 'ssh' || choice === 'ask') return onSave(details)
+    if (usesAgent) return onSave({ ...details, agent })
+    if (!usesPassword || choice === 'ask') return onSave(details)
     if (choice === 'saved') return onSave({ ...details, passwordId: host?.passwordId })
     if (choice === 'existing') return onSave({ ...details, passwordId: chosenId })
     const called = passwordName.current?.value.trim()
@@ -203,12 +215,15 @@ function HostForm(props: HostDialogProps): React.JSX.Element {
           label="Sign in with"
           value={signsInWith}
           onChange={(event) => {
-            setSignsInWith(event.target.value === 'key' ? 'key' : 'password')
+            setSignsInWith(signIns[event.target.selectedIndex])
             setMisses(0)
           }}
         >
-          <option value="password">Password</option>
-          <option value="key">Key file</option>
+          {signIns.map((signIn) => (
+            <option key={signIn} value={signIn}>
+              {signInNames[signIn]}
+            </option>
+          ))}
         </SelectField>
       )}
       {usesKey && (
@@ -221,7 +236,8 @@ function HostForm(props: HostDialogProps): React.JSX.Element {
           }}
         />
       )}
-      {kind === 'ssh' && !usesKey && (
+      {usesAgent && <AgentField ready={ready} choice={agent} onChoice={setAgent} />}
+      {usesPassword && (
         <PasswordFields
           choice={choice}
           onChoice={setChoice}

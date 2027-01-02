@@ -6,9 +6,10 @@ namespace Thirl.Contracts;
 /// </summary>
 /// <param name="Line">How to use a serial port, and only for that.</param>
 /// <param name="PasswordId">The saved password to sign in with over SSH, or null to ask the user.</param>
-/// <param name="KeyFile">The path of the private key to sign in with over SSH, or null for a password.</param>
+/// <param name="KeyFile">The path of the private key to sign in with over SSH, or null for another way.</param>
+/// <param name="Agent">How to sign in with the SSH agent, or null for another way.</param>
 /// <param name="AllowsOlderAlgorithms">The user allowed algorithms for this SSH host that are less safe, for when it has no better ones.</param>
-public sealed record OpenSessionRequest(SessionKind Kind, string Address, int Columns, int Rows, LineSettingsInfo? Line = null, string? PasswordId = null, string? KeyFile = null, bool AllowsOlderAlgorithms = false);
+public sealed record OpenSessionRequest(SessionKind Kind, string Address, int Columns, int Rows, LineSettingsInfo? Line = null, string? PasswordId = null, string? KeyFile = null, AgentChoiceInfo? Agent = null, bool AllowsOlderAlgorithms = false);
 
 /// <param name="BaudRate">Any that the port can do.</param>
 /// <param name="DataBits">From 5 to 8.</param>
@@ -164,7 +165,7 @@ public sealed record StopRetryingRequest(string SessionId);
 /// <param name="SignInMethods">What the host wants, when it ended because Thirl supports none of it. Names from SSH, such as <c>publickey</c>.</param>
 /// <param name="PortGroup">Whose members may use the serial port, when it ended because the user may not and this is known.</param>
 /// <param name="OlderAlgorithms">The older algorithms that the host needs, when it ended because the two share none that are allowed. Empty when allowing them would not help, and null when that is not known.</param>
-/// <param name="KeyResult">Why the key file did not sign it in by itself, in <see cref="SessionPhase.AwaitingPassword"/>, <see cref="SessionPhase.AwaitingAnswers"/> and <see cref="SessionPhase.Ended"/>, when it has one. A code, such as <c>refused</c>.</param>
+/// <param name="KeyResult">Why the key file or the SSH agent did not sign it in by itself, in <see cref="SessionPhase.AwaitingPassword"/>, <see cref="SessionPhase.AwaitingAnswers"/> and <see cref="SessionPhase.Ended"/>, when it has one. A code, such as <c>refused</c>.</param>
 /// <param name="Again">Whether the last answer was wrong, in <see cref="SessionPhase.AwaitingPassphrase"/>, <see cref="SessionPhase.AwaitingPassword"/> and <see cref="SessionPhase.AwaitingAnswers"/>.</param>
 /// <param name="SavedPassword">Why the saved password did not sign it in, likewise, when it has one. A code, such as <c>refused</c>.</param>
 /// <param name="RefusedPassword">The saved password that the host refused, likewise, also when a typed one was wrong after that.</param>

@@ -3,6 +3,7 @@ import type { EngineStatus } from '../src/shared/engineStatus'
 import type { Folder, HostDetails, HostList, SavedHost } from '../src/shared/hosts'
 import type { Result } from '../src/shared/result'
 import type {
+  AgentKeys,
   OutputBatch,
   PasteChange,
   PasteProgress,
@@ -34,6 +35,8 @@ export interface Fake {
   hostRefusal: number | undefined
   /** What the user chooses in the window for a key file. Undefined for nothing, and null when it cannot open. */
   keyFile: string | undefined | null
+  /** The answer to hosts.listAgentKeys(). Without it, the user does not allow that. */
+  agent: AgentKeys | undefined
   /** The answer to vault.read(). Creating or unlocking it opens it. */
   vault: VaultState
   /** What is in it. A password that is saved with a host gets the id password-1, password-2 and so on. */
@@ -104,6 +107,7 @@ export function installFakeApi(): void {
     arePasswordsStillInFile: false,
     hostRefusal: undefined,
     keyFile: undefined,
+    agent: undefined,
     vault: 'none',
     passwords: [],
     vaultRefusal: undefined,
@@ -189,8 +193,13 @@ export function installFakeApi(): void {
       }
     },
     sessions: {
-      open: async ({ kind, address, line, passwordId, keyFile, allowsOlderAlgorithms }, size) => {
-        const more = [line, passwordId, keyFile, allowsOlderAlgorithms && 'older'].filter(Boolean)
+      open: async (
+        { kind, address, line, passwordId, keyFile, agent, allowsOlderAlgorithms },
+        size
+      ) => {
+        const more = [line, passwordId, keyFile, agent, allowsOlderAlgorithms && 'older'].filter(
+          Boolean
+        )
         fake.calls.push(['open', address, size, kind, ...more])
         const id = fake.refusal === undefined ? `session-${++opened}` : ''
         await fake.beforeOpened
@@ -298,6 +307,10 @@ export function installFakeApi(): void {
       pickKeyFile: async () => {
         if (fake.keyFile === null) throw new Error('No window')
         return fake.keyFile
+      },
+      listAgentKeys: async () => {
+        fake.calls.push(['listAgentKeys'])
+        return fake.agent ? { ok: true, value: fake.agent } : { ok: false, code: -2 }
       },
       delete: async (id) => {
         fake.calls.push(['deleteHost', id])

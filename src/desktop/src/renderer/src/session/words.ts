@@ -5,8 +5,8 @@ import {
   type EndReason,
   type LineSettings,
   type PasteProgress,
-  type PortGroup,
-  type SessionKind
+  type SessionKind,
+  type SessionStatus
 } from '../../../shared/session'
 import {
   isNotEncrypted,
@@ -186,13 +186,24 @@ export function describeLine(line: LineSettings): string {
     .join(', ')
 }
 
+function describeAlgorithms(address: string, older: string[] | undefined): string {
+  if (!older) {
+    return `${address} offers no algorithm that Thirl allows. Try again, or update the SSH server on the host.`
+  }
+  if (older.length === 0) {
+    return `${address} needs algorithms that Thirl does not have. Update the SSH server on the host.`
+  }
+  return `${address} offers only older algorithms, which Thirl refuses unless you allow them: ${older.join(', ')}.`
+}
+
 export function describeEnd(
   { kind, address }: Destination,
   {
     reason,
     signInMethods,
-    portGroup
-  }: { reason: EndReason; signInMethods: string[]; portGroup?: PortGroup }
+    portGroup,
+    olderAlgorithms
+  }: Omit<Extract<SessionStatus, { state: 'ended' }>, 'state'>
 ): string {
   switch (reason) {
     case 'failed':
@@ -207,7 +218,7 @@ export function describeEnd(
     case 'noAnswer':
       return `${address} did not answer. Check the address, your network, and whether a firewall is in the way.`
     case 'noSharedAlgorithm':
-      return `${address} offers only old encryption that Thirl does not allow, because it is no longer safe. Update the SSH server on the host.`
+      return describeAlgorithms(address, olderAlgorithms)
     case 'signInFailed':
       return `${address} did not accept the sign-in, and allows no more attempts. Check the username, and the password or code, then connect again.`
     case 'noSupportedSignIn':

@@ -1,0 +1,11 @@
+.help {
+    --stack-space: var(--space-xs);
+}
+
+.title {
+    font-size: var(--font-size-body);
+}
+
+.problem {
+    color: var(--color-danger);
+}

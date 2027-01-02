@@ -238,7 +238,7 @@ test.each([
   ['nameNotFound', 'Could not find deploy@web-01'],
   ['refused', 'refused the connection'],
   ['noAnswer', 'did not answer'],
-  ['noSharedAlgorithm', 'offers only old encryption'],
+  ['noSharedAlgorithm', 'offers no algorithm that Thirl allows'],
   ['signInFailed', 'allows no more attempts']
 ] as const)('announces a connection that ends with %s', async (reason, words) => {
   const page = await openReady()

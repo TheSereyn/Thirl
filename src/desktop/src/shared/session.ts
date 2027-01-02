@@ -230,9 +230,16 @@ export type SessionStatus =
   | { state: 'waitingToReconnect'; reason: EndReason; attempt: number; delayMilliseconds: number }
   /**
    * `signInMethods` are the SSH names of what the host wants, for `noSupportedSignIn`. `portGroup` is for
-   * `noPermission`, when it is known.
+   * `noPermission`, when it is known. `olderAlgorithms` are the names of those that the host needs, for
+   * `noSharedAlgorithm`. Empty when allowing them would not help, and missing when that is not known.
    */
-  | { state: 'ended'; reason: EndReason; signInMethods: string[]; portGroup?: PortGroup }
+  | {
+      state: 'ended'
+      reason: EndReason
+      signInMethods: string[]
+      portGroup?: PortGroup
+      olderAlgorithms?: string[]
+    }
 
 export interface SessionChange {
   sessionId: string

@@ -44,12 +44,13 @@ internal static class Messages
                 Reason: ToCode(reason),
                 Attempt: attempt,
                 DelayMilliseconds: (int)delay.TotalMilliseconds),
-            SessionStatus.Ended(var reason, var methods, var group) => new(
+            SessionStatus.Ended(var reason, var methods, var group, var older) => new(
                 sessionId,
                 SessionPhase.Ended,
                 Reason: ToCode(reason),
                 SignInMethods: methods,
-                PortGroup: group is null ? null : new PortGroupInfo(group.Name, group.IsOnlyInSystemFile, group.HasUser)),
+                PortGroup: group is null ? null : new PortGroupInfo(group.Name, group.IsOnlyInSystemFile, group.HasUser),
+                OlderAlgorithms: older),
             _ => throw new ArgumentOutOfRangeException(nameof(status), status, "Unknown status."),
         };
     }

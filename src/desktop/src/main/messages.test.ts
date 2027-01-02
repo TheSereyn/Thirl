@@ -93,6 +93,11 @@ test('parseChange keeps what belongs to a serial port', () => {
   ).toEqual({ ...connected, controlLines: { dtr: true } })
   expect(parseChange({ ...change, ...ended }).status).toEqual(ended)
   expect(parseChange({ ...change, ...ended, portGroup }).status).toEqual({ ...ended, portGroup })
+  for (const olderAlgorithms of [[], ['ssh-rsa']]) {
+    const older = { ...ended, olderAlgorithms }
+    expect(parseChange({ ...change, ...older }).status).toEqual(older)
+  }
+  expect(() => parseChange({ ...change, ...ended, olderAlgorithms: [1] })).toThrow()
 })
 
 test('parseChange tells why a saved password was not used, and that the vault is closed', () => {

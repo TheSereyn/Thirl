@@ -70,6 +70,10 @@ _Avoid_: Credential, login, and stored password
 **Master password**:
 The password that unlocks the vault. It cannot be recovered.
 
+**Older algorithms**:
+The ways to protect an SSH session that are less safe than today's, such as SHA-1 and CBC. Thirl refuses them unless the user allows them for a host that has nothing newer.
+_Avoid_: Legacy, weak or insecure algorithms
+
 The next five terms belong to plans that are on hold ([ADR 0008](docs/adr/0008-the-engine-enforces-the-lock.md)). Thirl has none of them yet.
 
 **Launch screen** (on hold):

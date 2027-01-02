@@ -59,11 +59,29 @@ test.each([
 
   await change(page, {
     state: 'connected',
-    protection: { kind: 'encrypted', keyExchange },
+    protection: { kind: 'encrypted', keyExchange, olderAlgorithms: [] },
     canBreak: false
   })
 
   await page.getByText(`${kind} ${keyExchange.name}`).waitFor()
+})
+
+test('says in words that a session relies on older algorithms, and names them', async () => {
+  const page = await openReady()
+  await connect(page)
+
+  await change(page, {
+    state: 'connected',
+    protection: {
+      kind: 'encrypted',
+      keyExchange: { name: 'mlkem768x25519-sha256', isPostQuantum: true },
+      olderAlgorithms: ['ssh-rsa', 'aes128-cbc']
+    },
+    canBreak: false
+  })
+
+  await page.getByText('Older algorithms ssh-rsa, aes128-cbc').waitFor()
+  expect(await page.getByText('Post-quantum').count()).toBe(0)
 })
 
 test('Ctrl+C goes to the host when nothing is selected', async () => {

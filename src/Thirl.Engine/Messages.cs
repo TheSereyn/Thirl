@@ -118,7 +118,7 @@ internal static class Messages
 
     /// <returns>What is wrong with the address, or null when nothing is.</returns>
     /// <exception cref="ArgumentException">Something else is wrong.</exception>
-    public static AddressProblem? ToDetails(string name, SessionKind kind, string address, LineSettingsInfo? line, string notes, string? folderId, string? passwordId, out HostDetails? details)
+    public static AddressProblem? ToDetails(string name, SessionKind kind, string address, LineSettingsInfo? line, string notes, string? folderId, string? passwordId, bool allowsOlderAlgorithms, out HostDetails? details)
     {
         var hostKind = kind switch
         {
@@ -127,7 +127,7 @@ internal static class Messages
             SessionKind.Serial => HostKind.Serial,
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown kind."),
         };
-        return HostDetails.Create(name, hostKind, address, line is null ? null : ToSettings(line), notes, folderId, passwordId, out details);
+        return HostDetails.Create(name, hostKind, address, line is null ? null : ToSettings(line), notes, folderId, passwordId, allowsOlderAlgorithms, out details);
     }
 
     public static HostListInfo ToInfo(HostList list)
@@ -157,7 +157,7 @@ internal static class Messages
             HostKind.Serial => SessionKind.Serial,
             _ => throw new ArgumentOutOfRangeException(nameof(host), details.Kind, "Unknown kind."),
         };
-        return new SavedHostInfo(host.Id, details.Name, kind, details.Address, details.Notes, details.Line is null ? null : ToInfo(details.Line), details.FolderId, details.PasswordId);
+        return new SavedHostInfo(host.Id, details.Name, kind, details.Address, details.Notes, details.Line is null ? null : ToInfo(details.Line), details.FolderId, details.PasswordId, details.AllowsOlderAlgorithms);
     }
 
     private static LineSettingsInfo ToInfo(LineSettings line)
@@ -229,7 +229,7 @@ internal static class Messages
     {
         return protection switch
         {
-            Protection.Encrypted(var method) => new(ProtectionKind.Encrypted, new KeyExchangeInfo(method.Name, method.IsPostQuantum)),
+            Protection.Encrypted(var method, var older) => new(ProtectionKind.Encrypted, new KeyExchangeInfo(method.Name, method.IsPostQuantum), older),
             Protection.NotEncrypted => new(ProtectionKind.NotEncrypted),
             Protection.LocalSerial => new(ProtectionKind.LocalSerial),
             _ => throw new ArgumentOutOfRangeException(nameof(protection), protection, "Unknown protection."),

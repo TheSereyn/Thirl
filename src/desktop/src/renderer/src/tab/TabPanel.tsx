@@ -86,7 +86,9 @@ export const TabPanel = memo(function TabPanel(props: TabPanelProps): React.JSX.
   const connectTyped = (typed: Destination): void => {
     const isSame = typed.kind === view.kind && typed.address.trim() === address
     const { host, passwordId } = view
-    open(isSame ? { ...typed, host, passwordId } : typed)
+    // As it is now, because the user can have changed it since.
+    const { allowsOlderAlgorithms } = saved ?? view
+    open(isSame && host ? { ...typed, host, passwordId, allowsOlderAlgorithms } : typed)
   }
 
   const connect = useEffectEvent((destination: LinkedDestination) => {

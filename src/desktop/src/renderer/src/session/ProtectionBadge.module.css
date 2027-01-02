@@ -7,6 +7,10 @@
     border: var(--border-width) solid var(--color-primary);
 }
 
+.badge[data-level='older'] {
+    border-color: var(--color-danger);
+}
+
 .badge[data-level='none'] {
     border: var(--border-width) solid var(--color-danger);
 }
@@ -14,6 +18,16 @@
 .name {
     color: var(--color-text-muted);
     font-family: var(--font-family-mono);
+}
+
+/* Several of them would take a row of the terminal. The title has them all, and a screen reader reads them. */
+.badge[data-level='older'] .name {
+    display: inline-block;
+    max-inline-size: 24ch;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    vertical-align: bottom;
+    white-space: nowrap;
 }
 
 /* In a narrow tab only a screen reader gets the name, and the mouse finds it in the title. */

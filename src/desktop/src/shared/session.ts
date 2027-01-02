@@ -10,6 +10,8 @@ export interface Destination {
   line?: LineSettings
   /** The saved password to sign in with over SSH, by its id. Without it, the user is asked. */
   passwordId?: string
+  /** The user allowed algorithms for this SSH host that are less safe, for when it has no better ones. */
+  allowsOlderAlgorithms?: boolean
 }
 
 export const parities = ['none', 'odd', 'even'] as const
@@ -108,7 +110,12 @@ export interface KeyExchange {
 
 /** What protects a session on its way to the host. */
 export type Protection =
-  | { kind: 'encrypted'; keyExchange: KeyExchange }
+  | {
+      kind: 'encrypted'
+      keyExchange: KeyExchange
+      /** The names of the older algorithms that it relies on. Empty for most. */
+      olderAlgorithms: string[]
+    }
   /** Anybody on the way can read and change it. */
   | { kind: 'notEncrypted' }
   /** A cable from this computer to the device. */

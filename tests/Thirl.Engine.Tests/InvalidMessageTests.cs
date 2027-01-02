@@ -74,6 +74,7 @@ public sealed class InvalidMessageTests
             ("session/open", new { kind = "ssh", address = "deploy@web-01" }),
             ("session/open", new { address = "deploy@web-01", columns = 80, rows = 24 }),
             ("session/open", new { kind = "rlogin", address = "deploy@web-01", columns = 80, rows = 24 }),
+            ("session/open", new { kind = "telnet", address = "web-01", columns = 80, rows = 24, allowsOlderAlgorithms = true }),
             ("session/open", new { kind = 1, address = "web-01", columns = 80, rows = 24 }),
             ("session/sendBreak", new { }),
             ("session/setControlLine", new { sessionId = "x", line = "cts", isOn = true }),

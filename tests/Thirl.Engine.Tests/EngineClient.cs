@@ -40,25 +40,25 @@ internal sealed class EngineClient : IAsyncDisposable
     }
 
     /// <summary>Asks for a session, and returns its id.</summary>
-    public async Task<string> OpenAsync(string address, CancellationToken cancellationToken, int columns = 80, int rows = 24, string kind = "ssh")
+    public async Task<string> OpenAsync(string address, CancellationToken cancellationToken, int columns = 80, int rows = 24, string kind = "ssh", bool allowsOlderAlgorithms = false)
     {
-        var answer = await CallAsync("session/open", new { kind, address, columns, rows }, cancellationToken);
+        var answer = await CallAsync("session/open", new { kind, address, columns, rows, allowsOlderAlgorithms }, cancellationToken);
         return answer.GetProperty("sessionId").GetString() ?? "";
     }
 
     /// <summary>Signs in to a server, whatever its key is, and returns the id of the session.</summary>
-    public async Task<string> ConnectAsync(OpenSshServer server, CancellationToken cancellationToken, int columns = 80, int rows = 24, int? port = null)
+    public async Task<string> ConnectAsync(OpenSshServer server, CancellationToken cancellationToken, int columns = 80, int rows = 24, int? port = null, bool allowsOlderAlgorithms = false)
     {
-        var sessionId = await OpenToPasswordAsync(server, cancellationToken, columns, rows, port);
+        var sessionId = await OpenToPasswordAsync(server, cancellationToken, columns, rows, port, allowsOlderAlgorithms);
         await CallAsync("session/answerPassword", new { sessionId, password = server.Password }, cancellationToken);
         await WaitForAsync(sessionId, "connected", cancellationToken);
         return sessionId;
     }
 
     /// <summary>Connects to a server, whatever its key is, until it asks for the password.</summary>
-    public async Task<string> OpenToPasswordAsync(OpenSshServer server, CancellationToken cancellationToken, int columns = 80, int rows = 24, int? port = null)
+    public async Task<string> OpenToPasswordAsync(OpenSshServer server, CancellationToken cancellationToken, int columns = 80, int rows = 24, int? port = null, bool allowsOlderAlgorithms = false)
     {
-        var sessionId = await OpenAsync($"{server.User}@127.0.0.1:{port ?? server.Port}", cancellationToken, columns, rows);
+        var sessionId = await OpenAsync($"{server.User}@127.0.0.1:{port ?? server.Port}", cancellationToken, columns, rows, allowsOlderAlgorithms: allowsOlderAlgorithms);
         await WaitForAsync(sessionId, "awaitingHostKey", cancellationToken);
         await CallAsync("session/answerHostKey", new { sessionId, answer = "once" }, cancellationToken);
         await WaitForAsync(sessionId, "awaitingPassword", cancellationToken);

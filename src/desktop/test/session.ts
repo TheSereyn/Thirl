@@ -16,7 +16,8 @@ export const connected: SessionStatus = {
   state: 'connected',
   protection: {
     kind: 'encrypted',
-    keyExchange: { name: 'mlkem768x25519-sha256', isPostQuantum: true }
+    keyExchange: { name: 'mlkem768x25519-sha256', isPostQuantum: true },
+    olderAlgorithms: []
   },
   canBreak: false
 }

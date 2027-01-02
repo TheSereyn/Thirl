@@ -62,8 +62,14 @@ export interface SessionView extends LinkedDestination {
 
 /** Only where to connect, of a view or a saved host, which know more. */
 export function destinationOf(known: Destination): Destination {
-  const { kind, address, line, passwordId } = known
-  return { kind, address, line, ...(passwordId !== undefined && { passwordId }) }
+  const { kind, address, line, passwordId, allowsOlderAlgorithms } = known
+  return {
+    kind,
+    address,
+    line,
+    ...(passwordId !== undefined && { passwordId }),
+    ...(allowsOlderAlgorithms && { allowsOlderAlgorithms })
+  }
 }
 
 export function linkedTo({ id, name, ...host }: SavedHost): LinkedDestination {
@@ -79,13 +85,14 @@ export function usesEarlierDetails(view: SessionView, saved: Destination | undef
 
 /** Whether a session with the one would be the same with the other. The wait in a paste can change in a session, and the saved password only counts at a sign-in. */
 export function isSameSession(one: Destination, other: Destination): boolean {
-  const fixed = ({ kind, address, line }: Destination): string =>
+  const fixed = ({ kind, address, line, allowsOlderAlgorithms }: Destination): string =>
     JSON.stringify([
       kind,
       address.trim(),
       Object.entries(line ?? {})
         .filter(([name]) => name !== 'pasteWaitMilliseconds')
-        .toSorted(([name], [other]) => name.localeCompare(other))
+        .toSorted(([name], [other]) => name.localeCompare(other)),
+      allowsOlderAlgorithms ?? false
     ])
   return fixed(one) === fixed(other)
 }

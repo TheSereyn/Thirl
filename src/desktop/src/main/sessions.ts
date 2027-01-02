@@ -232,9 +232,14 @@ export function checkDestination(value: unknown): Destination {
   if (kind === 'serial') {
     return { kind, address, line: checkLine('line' in value ? value.line : undefined) }
   }
-  const passwordId = 'passwordId' in value ? value.passwordId : undefined
-  if (passwordId === undefined) return { kind, address }
-  return { kind, address, passwordId: checkText(passwordId, 100) }
+  const { passwordId, allowsOlderAlgorithms }: Partial<Record<keyof Destination, unknown>> = value
+  const allowsOlder = allowsOlderAlgorithms !== undefined && checkFlag(allowsOlderAlgorithms)
+  return {
+    kind,
+    address,
+    ...(passwordId !== undefined && { passwordId: checkText(passwordId, 100) }),
+    ...(allowsOlder && kind === 'ssh' && { allowsOlderAlgorithms: true })
+  }
 }
 
 function checkLine(value: unknown): LineSettings {

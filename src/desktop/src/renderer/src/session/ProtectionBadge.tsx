@@ -26,6 +26,19 @@ export function ProtectionBadge({ protection }: { protection: Protection }): Rea
     )
   }
 
+  if (protection.olderAlgorithms.length > 0) {
+    return (
+      <span
+        className={styles.badge}
+        data-level="older"
+        title={`${protection.olderAlgorithms.join(', ')}. You allowed older algorithms for the host. They are less safe than those that Thirl uses otherwise.`}
+      >
+        Older algorithms{' '}
+        <span className={styles.name}>{protection.olderAlgorithms.join(', ')}</span>
+      </span>
+    )
+  }
+
   const { name, isPostQuantum } = protection.keyExchange
   return (
     <span

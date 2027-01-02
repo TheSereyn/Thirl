@@ -39,13 +39,18 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings, Hos
             throw RefuseValue("The id of the password is not valid.");
         }
 
+        if (request.AllowsOlderAlgorithms && request.Kind != SessionKind.Ssh)
+        {
+            throw RefuseValue("Only an SSH host can have older algorithms.");
+        }
+
         AddressProblem? problem;
         Session? session = null;
         switch (request.Kind)
         {
             case SessionKind.Ssh:
                 problem = HostAddress.Parse(request.Address, out var host);
-                session = host is null ? null : sessions.Open(host, size, request.PasswordId);
+                session = host is null ? null : sessions.Open(host, size, request.PasswordId, request.AllowsOlderAlgorithms);
                 break;
             case SessionKind.Telnet:
                 problem = TelnetAddress.Parse(request.Address, out var telnetHost);
@@ -265,7 +270,7 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings, Hos
     [JsonRpcMethod("hosts/add", UseSingleObjectParameterDeserialization = true)]
     public Task<HostListInfo> AddHostAsync(AddHostRequest request, CancellationToken cancellationToken)
     {
-        var details = DetailsOf(request.Name, request.Kind, request.Address, request.Line, request.Notes, request.FolderId, request.PasswordId);
+        var details = DetailsOf(request.Name, request.Kind, request.Address, request.Line, request.Notes, request.FolderId, request.PasswordId, request.AllowsOlderAlgorithms);
         var newPassword = NewPasswordOf(request.PasswordId, request.NewPassword, request.PasswordName);
         return SaveHostsAsync(() => _hostPasswords.AddAsync(details, newPassword, cancellationToken));
     }
@@ -273,7 +278,7 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings, Hos
     [JsonRpcMethod("hosts/change", UseSingleObjectParameterDeserialization = true)]
     public Task<HostListInfo> ChangeHostAsync(ChangeHostRequest request, CancellationToken cancellationToken)
     {
-        var details = DetailsOf(request.Name, request.Kind, request.Address, request.Line, request.Notes, request.FolderId, request.PasswordId);
+        var details = DetailsOf(request.Name, request.Kind, request.Address, request.Line, request.Notes, request.FolderId, request.PasswordId, request.AllowsOlderAlgorithms);
         var newPassword = NewPasswordOf(request.PasswordId, request.NewPassword, request.PasswordName);
         return SaveHostsAsync(() => _hostPasswords.ChangeAsync(request.Id, details, newPassword, cancellationToken));
     }
@@ -503,11 +508,11 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings, Hos
         return Refuse(Messages.ToCode(error.Problem), error.Message);
     }
 
-    private static HostDetails DetailsOf(string name, SessionKind kind, string address, LineSettingsInfo? line, string notes, string? folderId, string? passwordId)
+    private static HostDetails DetailsOf(string name, SessionKind kind, string address, LineSettingsInfo? line, string notes, string? folderId, string? passwordId, bool allowsOlderAlgorithms)
     {
         try
         {
-            var problem = Messages.ToDetails(name, kind, address, line, notes, folderId, passwordId, out var details);
+            var problem = Messages.ToDetails(name, kind, address, line, notes, folderId, passwordId, allowsOlderAlgorithms, out var details);
             return details ?? throw RefuseAddress(problem);
         }
         catch (ArgumentException error)

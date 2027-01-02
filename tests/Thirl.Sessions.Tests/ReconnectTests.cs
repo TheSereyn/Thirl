@@ -43,6 +43,21 @@ public sealed class ReconnectTests : SessionScenario
     }
 
     [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task OlderAlgorithms_ThatTheUserAllowed_StayAllowedInTheNextConnection(bool isAllowed, CancellationToken cancellationToken)
+    {
+        var (_, first) = await ConnectToSignInAsync(cancellationToken, allowsOlderAlgorithms: isAllowed);
+        first.Accept(Key).End(EndReason.ConnectionLost);
+        await NextAsync<SessionStatus.Connected>(cancellationToken);
+
+        var next = await NextAttemptAsync(cancellationToken);
+
+        await Assert.That(first.AllowsOlderAlgorithms).IsEqualTo(isAllowed);
+        await Assert.That(next.AllowsOlderAlgorithms).IsEqualTo(isAllowed);
+    }
+
+    [Test]
     public async Task AFirstAttempt_ThatFails_IsFinal(CancellationToken cancellationToken)
     {
         Sessions.Open(Address(), new TerminalSize(80, 24));

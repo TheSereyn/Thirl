@@ -27,7 +27,7 @@ public sealed partial class SshTransport(TimeSpan stepLimit, TimeSpan heartBeat)
         {
             Timeout = stepLimit,
         };
-        Algorithms.Restrict(connection, request.PreferredKeyTypes);
+        Algorithms.Restrict(connection, request.PreferredKeyTypes, request.AllowsOlderAlgorithms);
 
         var client = new SshClient(connection);
         var refused = false;

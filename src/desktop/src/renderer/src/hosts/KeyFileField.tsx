@@ -14,21 +14,22 @@ export function KeyFileField(props: KeyFileFieldProps): React.JSX.Element {
   const { path, isMissing, onPath } = props
   const id = useId()
   const [isChoosing, setIsChoosing] = useState(false)
-  const [hasFailed, setHasFailed] = useState(false)
-  const problem = hasFailed
-    ? 'Thirl could not open the window to choose a file. Try again.'
-    : isMissing && 'Choose a key file first.'
+  const [failure, setFailure] = useState<string>()
+  const problem = failure ?? (isMissing && 'Choose a key file first.')
 
   const choose = async (): Promise<void> => {
     if (isChoosing) return
     setIsChoosing(true)
-    setHasFailed(false)
+    setFailure(undefined)
     try {
       const chosen = await window.api.hosts.pickKeyFile()
-      if (chosen !== undefined) onPath(chosen)
+      // The engine opens no such file on Windows. See ADR 0010.
+      if (chosen?.startsWith('\\\\')) {
+        setFailure('That file is on another computer. Copy it to this one, and choose it there.')
+      } else if (chosen !== undefined) onPath(chosen)
     } catch (error) {
       console.error('No key file could be chosen:', error)
-      setHasFailed(true)
+      setFailure('Thirl could not open the window to choose a file. Try again.')
     } finally {
       setIsChoosing(false)
     }

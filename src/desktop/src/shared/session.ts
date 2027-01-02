@@ -159,7 +159,7 @@ export type EndReason =
   | 'engineStopped'
 
 export const keyResults = [
-  /** The host does not sign this user in with a key. */
+  /** The host did not ask for a key, or not yet. */
   'notWanted',
   'refused',
   /** The host took the key, and wants something else as well. */

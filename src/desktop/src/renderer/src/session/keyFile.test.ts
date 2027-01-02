@@ -29,7 +29,7 @@ test('opens a saved host with its key file, and asks for the passphrase until it
   expect((await calls(page, 'open'))[0]).toContain(keyFile)
 
   await change(page, { state: 'awaitingPassphrase', again: false })
-  const prompt = page.getByRole('dialog', { name: 'Unlock your key' })
+  const prompt = page.getByRole('dialog', { name: 'Unlock your key file' })
   await prompt.getByText(keyFile).waitFor()
   await expectFocus(page, 'Passphrase')
   await page.keyboard.type('wrong')
@@ -37,7 +37,7 @@ test('opens a saved host with its key file, and asks for the passphrase until it
   expect(await prompt.getByLabel('Passphrase').inputValue()).toBe('')
 
   await change(page, { state: 'awaitingPassphrase', again: true })
-  await prompt.getByRole('alert').getByText('does not open the key').waitFor()
+  await prompt.getByRole('alert').getByText('does not open the file').waitFor()
   await expectFocus(page, 'Passphrase')
   await page.keyboard.type('open sesame')
   await page.keyboard.press('Enter')
@@ -59,9 +59,9 @@ test('ends the session when the user cancels instead', async () => {
 })
 
 test.each<[KeyResult, string]>([
-  ['refused', 'did not accept your key'],
-  ['needsMore', 'accepted your key, and asks for this as well'],
-  ['notWanted', 'does not let you sign in with a key'],
+  ['refused', 'did not accept your key file'],
+  ['needsMore', 'accepted your key file, and asks for this as well'],
+  ['notWanted', 'has not asked for your key file'],
   ['fileNotFound', 'could not find your key file'],
   ['fileNotReadable', 'permission to read it'],
   ['fileNotLocal', 'on another computer'],
@@ -85,11 +85,11 @@ test('says it above the questions of a host as well', async () => {
   const asked = { state: 'awaitingAnswers' as const, again: false, instruction: '', questions }
   await change(page, { ...asked, keyResult: 'needsMore' })
 
-  await page.getByRole('dialog').getByRole('alert').getByText('accepted your key').waitFor()
+  await page.getByRole('dialog').getByRole('alert').getByText('accepted your key file').waitFor()
 })
 
 test.each<[KeyResult, string]>([
-  ['refused', 'did not accept your key'],
+  ['refused', 'did not accept your key file'],
   ['needsMore', 'Check the username, and the password or code']
 ])('the end of a session tells of a key that was %s', async (keyResult, words) => {
   const page = await openCore()
@@ -127,4 +127,25 @@ test('another key file counts from the next session on', async () => {
   await page.getByRole('button', { name: 'Reconnect' }).click()
   await expect.poll(async () => (await calls(page, 'open')).length).toBe(2)
   expect((await calls(page, 'open'))[1]).toContain('/home/kim/.ssh/lab')
+})
+
+test('the last address does not get the key file of the place that the host has now', async () => {
+  const page = await openCore()
+  await change(page, connected)
+  await expectFocus(page, TERMINAL)
+  await page.getByRole('button', { name: 'Actions for Core' }).click()
+  await page.getByRole('menuitem', { name: 'Edit' }).click()
+  const form = page.getByRole('dialog', { name: 'Edit host' })
+  await page.evaluate(() => (window.fake.keyFile = '/home/kim/.ssh/lab'))
+  await form.getByLabel('Address').fill('admin@switch-2')
+  await form.getByRole('button', { name: 'Choose file…' }).click()
+  await form.getByRole('button', { name: 'Save' }).click()
+  await page.getByRole('button', { name: 'Keep current session' }).click()
+  await change(page, { state: 'ended', reason: 'closedByHost', signInMethods: [] })
+  await page.getByRole('button', { name: 'Connect', exact: true }).click()
+
+  await expect.poll(async () => (await calls(page, 'open')).length).toBe(2)
+  const [, last] = await calls(page, 'open')
+  expect(last).toContain('admin@switch-1')
+  expect(last).toContain(keyFile)
 })

@@ -122,6 +122,38 @@ public sealed class KeySessionTests : SessionScenario
         await Assert.That((await NextAsync<SessionStatus.Ended>(cancellationToken)).Key).IsEqualTo(KeyResult.Refused);
     }
 
+    [Test]
+    public async Task TheEnd_TellsAboutTheKey_OnlyWhenTheUserDoesNotKnowYet(CancellationToken cancellationToken)
+    {
+        var (session, attempt) = await ConnectToSignInAsync(cancellationToken, keyFile: Path);
+        attempt.Key.Done(KeyResult.Refused);
+        var asked = attempt.AskPasswordAsync();
+        await NextAsync<SessionStatus.AwaitingPassword>(cancellationToken);
+        session.AnswerPassword("wrong");
+        (await asked).Dispose();
+        await NextAsync<SessionStatus.Connecting>(cancellationToken);
+
+        attempt.Fail(EndReason.SignInFailed);
+
+        await Assert.That((await NextAsync<SessionStatus.Ended>(cancellationToken)).Key).IsNull();
+    }
+
+    [Test]
+    public async Task AKeyThatIsRefusedAfterThePassword_IsSaidAtTheEnd(CancellationToken cancellationToken)
+    {
+        var (session, attempt) = await ConnectToSignInAsync(cancellationToken, keyFile: Path);
+        var asked = attempt.AskPasswordAsync();
+        await NextAsync<SessionStatus.AwaitingPassword>(cancellationToken);
+        session.AnswerPassword("right");
+        (await asked).Dispose();
+        await NextAsync<SessionStatus.Connecting>(cancellationToken);
+        attempt.Key.Done(KeyResult.Refused);
+
+        attempt.Fail(EndReason.SignInFailed);
+
+        await Assert.That((await NextAsync<SessionStatus.Ended>(cancellationToken)).Key).IsEqualTo(KeyResult.Refused);
+    }
+
     private async Task<(Session Session, TestShell Shell)> ConnectWithKeyAsync(CancellationToken cancellationToken)
     {
         var (session, attempt) = await ConnectToSignInAsync(cancellationToken, keyFile: Path);

@@ -57,6 +57,7 @@ test('does not save without a key file, and says so', async () => {
   // The user closes the window without choosing one.
   await form.getByRole('button', { name: 'Choose file…' }).click()
   await form.getByRole('button', { name: 'Save' }).click()
+  await expect.poll(() => path.evaluate((path) => path === document.activeElement)).toBe(true)
   expect(await calls(page, 'addHost')).toEqual([])
 })
 
@@ -104,4 +105,13 @@ test('a host goes back to a password, and forgets the key file', async () => {
   await form.getByRole('button', { name: 'Save' }).click()
 
   expect(await saved(page, 'changeHost')).not.toHaveProperty('keyFile')
+})
+
+test('takes no file on another computer', async () => {
+  const page = await openReady((fake) => (fake.keyFile = '\\\\files-1\\keys\\lab.ppk'))
+  const form = await addHost(page)
+  await form.getByRole('button', { name: 'Choose file…' }).click()
+
+  await form.getByRole('alert').getByText('on another computer').waitFor()
+  expect(await field(form).inputValue()).toBe('')
 })

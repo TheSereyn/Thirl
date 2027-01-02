@@ -102,8 +102,8 @@ internal sealed class KeyFile : IPrivateKeySource, IDisposable
 
     private static KeyResult? ProblemOf(string path)
     {
-        // Windows signs in to the other computer to open such a file, which tells it enough to guess the user's password.
-        if (OperatingSystem.IsWindows() && path.Length > 1 && path[0] is '\\' or '/' && path[1] is '\\' or '/')
+        // Also the longer ways to write one, such as \\?\UNC\ and \??\UNC\. Windows signs in to the other computer to open such a file, which tells it enough to guess the user's password.
+        if (OperatingSystem.IsWindows() && path is ['\\' or '/', '\\' or '/' or '?', ..])
         {
             return KeyResult.FileNotLocal;
         }

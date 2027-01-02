@@ -202,11 +202,11 @@ function describeAlgorithms(address: string, older: string[] | undefined): strin
 export function describeKey(result: KeyResult): string {
   switch (result) {
     case 'notWanted':
-      return 'The host does not let you sign in with a key.'
+      return 'The host has not asked for your key file.'
     case 'refused':
-      return 'The host did not accept your key. Check that it knows the public half of it for this user.'
+      return 'The host did not accept your key file. Check that it knows the public half of the key for this user. An old host can refuse an RSA key until you allow older algorithms for it.'
     case 'needsMore':
-      return 'The host accepted your key, and asks for this as well.'
+      return 'The host accepted your key file, and asks for this as well.'
     case 'fileNotFound':
       return 'Thirl could not find your key file. Edit the host to choose it again.'
     case 'fileNotReadable':
@@ -228,7 +228,7 @@ function describeKeyProblem(result: KeyResult | undefined): string | undefined {
 }
 
 export function describeEnd(
-  { kind, address }: Destination,
+  { kind, address, keyFile }: Destination,
   {
     reason,
     signInMethods,
@@ -257,7 +257,7 @@ export function describeEnd(
       return `${address} did not accept the sign-in, and allows no more attempts. Check the username, and the password or code, then connect again.`
     case 'noSupportedSignIn':
       if (keyProblem) return `Could not sign in to ${address}. ${keyProblem}`
-      if (!keyResult && signInMethods.includes('publickey')) {
+      if (!keyFile && signInMethods.includes('publickey')) {
         return `${address} asks for an SSH key. Save it as a host, or edit the host that you saved, and choose your key file there.`
       }
       return `Thirl can’t sign in to ${address} yet. The host asks for ${describeMethods(signInMethods)}, which Thirl does not support.`

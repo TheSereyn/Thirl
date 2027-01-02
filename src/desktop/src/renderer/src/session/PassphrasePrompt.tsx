@@ -30,7 +30,7 @@ export function PassphrasePrompt(props: PassphrasePromptProps): React.JSX.Elemen
 
   return (
     <Prompt
-      title="Unlock your key"
+      title="Unlock your key file"
       field={field}
       // Whoever got it wrong was answering, and not typing for a shell.
       afterDrop={afterDrop && !again}
@@ -47,14 +47,11 @@ export function PassphrasePrompt(props: PassphrasePromptProps): React.JSX.Elemen
     >
       {again && (
         <p role="alert">
-          That passphrase does not open the key. Try again. If you are sure that it is right, the
-          file can be damaged.
+          That passphrase does not open the file. Try again. If you are sure that it is right, it
+          can be damaged.
         </p>
       )}
-      <p>
-        The key for {address} has a passphrase. It stays on this computer, and the host never gets
-        it.
-      </p>
+      <p>Your key file for {address} has a passphrase. Both stay on this computer.</p>
       <p className={styles.path}>{keyFile}</p>
       <label className="stack">
         <span>Passphrase</span>

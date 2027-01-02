@@ -3,7 +3,7 @@ namespace Thirl.Sessions;
 /// <summary>What came of signing in with a key. The interface turns each into words.</summary>
 public enum KeyResult
 {
-    /// <summary>The host allows no sign-in with a key, or did not ask for one.</summary>
+    /// <summary>The host did not ask for a key, or not yet.</summary>
     NotWanted,
 
     /// <summary>The host does not take this key for this user.</summary>

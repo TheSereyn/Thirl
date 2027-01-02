@@ -76,7 +76,8 @@ function HostForm(props: HostDialogProps): React.JSX.Element {
     start.keyFile ? 'key' : 'password'
   )
   const [keyFile, setKeyFile] = useState(start.keyFile)
-  const [isKeyMissing, setIsKeyMissing] = useState(false)
+  /** How often the user tried to save without a key file, since they last changed that. */
+  const [misses, setMisses] = useState(0)
   const { kind, address, port, line, destination } = input
   const usesKey = kind === 'ssh' && signsInWith === 'key'
   const { problem, isSaving, save } = useSave()
@@ -96,9 +97,9 @@ function HostForm(props: HostDialogProps): React.JSX.Element {
 
   // To what the user has to correct, which can be out of sight.
   useEffect(() => {
-    if (problem || isKeyMissing)
+    if (problem || misses > 0)
       form.current?.querySelector<HTMLElement>('[aria-invalid=true]')?.focus()
-  }, [problem, isKeyMissing])
+  }, [problem, misses])
 
   const change = async (): Change => {
     const details = {
@@ -137,7 +138,7 @@ function HostForm(props: HostDialogProps): React.JSX.Element {
       onSubmit={(event) => {
         event.preventDefault()
         if (isSaving) return
-        if (usesKey && !keyFile) return setIsKeyMissing(true)
+        if (usesKey && !keyFile) return setMisses(misses + 1)
         if (hasToUnlock) save(unlock, { stays: true })
         else save(change)
       }}
@@ -203,7 +204,7 @@ function HostForm(props: HostDialogProps): React.JSX.Element {
           value={signsInWith}
           onChange={(event) => {
             setSignsInWith(event.target.value === 'key' ? 'key' : 'password')
-            setIsKeyMissing(false)
+            setMisses(0)
           }}
         >
           <option value="password">Password</option>
@@ -213,10 +214,10 @@ function HostForm(props: HostDialogProps): React.JSX.Element {
       {usesKey && (
         <KeyFileField
           path={keyFile}
-          isMissing={isKeyMissing}
+          isMissing={misses > 0}
           onPath={(path) => {
             setKeyFile(path)
-            setIsKeyMissing(false)
+            setMisses(0)
           }}
         />
       )}

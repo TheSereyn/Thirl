@@ -470,7 +470,7 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings, Hos
         }
     }
 
-    /// <param name="chosenId">A saved password that the host is to have, which a new one rules out.</param>
+    /// <param name="ssh">What the host is to have. A saved password or a key file rules out a new password.</param>
     /// <param name="password">The new one.</param>
     /// <param name="name">What to call the new one.</param>
     private static NewPassword? NewPasswordOf(SshSettings ssh, string? password, string? name)

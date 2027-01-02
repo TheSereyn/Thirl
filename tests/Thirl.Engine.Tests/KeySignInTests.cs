@@ -116,6 +116,20 @@ public sealed class KeySignInTests : IDisposable
     }
 
     [Test]
+    public async Task AHostThatWantsThePasswordFirst_GetsTheKeyAfterIt(CancellationToken cancellationToken)
+    {
+        var (path, publicKey) = await MakeKeyAsync("ed25519", cancellationToken);
+        await using var server = await OpenSshServer.StartAsync("--authorized-key", publicKey, "--option", "AuthenticationMethods password,publickey");
+        await using var engine = new EngineClient();
+
+        var session = await engine.OpenWithKeyAsync(server, path, cancellationToken);
+
+        await Assert.That(await KeyResultAsync(engine, session, "awaitingPassword", cancellationToken)).IsEqualTo("notWanted");
+        await engine.CallAsync("session/answerPassword", new { sessionId = session, password = server.Password }, cancellationToken);
+        await engine.WaitForAsync(session, "connected", cancellationToken);
+    }
+
+    [Test]
     public async Task AHostThatAlsoWantsAnswers_IsSaid(CancellationToken cancellationToken)
     {
         var (path, publicKey) = await MakeKeyAsync("ed25519", cancellationToken);

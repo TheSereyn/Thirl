@@ -47,6 +47,9 @@ internal sealed class SshLink(Session session, ISshTransport transport, TrustedH
     /// <summary>What came of the user's key on this connection. Null until that is known.</summary>
     private KeyResult? _keyResult;
 
+    /// <summary>The user answered a question that came with that result, so they know it.</summary>
+    private bool _knowsKeyResult;
+
     /// <summary>The key that the host has to show when the session connects again.</summary>
     private HostKey? _accepted;
 
@@ -101,8 +104,8 @@ internal sealed class SshLink(Session session, ISshTransport transport, TrustedH
         Answer(ref _passphraseAnswer, passphrase);
     }
 
-    /// <summary>What came of the user's key in the last attempt to connect, when it did not sign the user in by itself.</summary>
-    public KeyResult? KeyResult => _keyResult;
+    /// <summary>What came of the user's key in the last attempt to connect, when it did not sign the user in by itself and they do not know yet.</summary>
+    public KeyResult? KeyResult => _knowsKeyResult ? null : _keyResult;
 
     /// <summary>The user's answers to the host's questions, in their order.</summary>
     public void AnswerQuestions(IReadOnlyList<string> answers, bool save)
@@ -279,7 +282,8 @@ internal sealed class SshLink(Session session, ISshTransport transport, TrustedH
         _isAnswering = false;
         _hasTyped = false;
         _keyResult = null;
-        var key = settings.KeyFile is { } path ? new KeyRequest(path, AskPassphraseAsync, result => _keyResult = result) : null;
+        _knowsKeyResult = false;
+        var key = settings.KeyFile is { } path ? new KeyRequest(path, AskPassphraseAsync, SetKeyResult) : null;
         List<string> types = [.. preferred.Select(key => key.Type)];
         try
         {
@@ -394,6 +398,7 @@ internal sealed class SshLink(Session session, ISshTransport transport, TrustedH
         var (text, save) = await AskAsync(ref _passwordAnswer, new SessionStatus.AwaitingPassword(again, problem, saved.ToUpdate, KeyToTell()), cancellationToken);
         var password = Secret.Of(text);
         _hasTyped = true;
+        _knowsKeyResult = true;
         try
         {
             _toSave.Type(password, save);
@@ -439,10 +444,16 @@ internal sealed class SshLink(Session session, ISshTransport transport, TrustedH
         return passphrase;
     }
 
+    private void SetKeyResult(KeyResult result)
+    {
+        _keyResult = result;
+        _knowsKeyResult = false;
+    }
+
     /// <summary>Why the user is asked although the session has a key. Only until they answered, because then they know.</summary>
     private KeyResult? KeyToTell()
     {
-        return settings.KeyFile is null || _hasTyped ? null : _keyResult ?? Sessions.KeyResult.NotWanted;
+        return settings.KeyFile is null || _knowsKeyResult ? null : _keyResult ?? Sessions.KeyResult.NotWanted;
     }
 
     private async Task<IReadOnlyList<string>> AskQuestionsAsync(HostQuestions questions, CancellationToken cancellationToken)
@@ -491,6 +502,7 @@ internal sealed class SshLink(Session session, ISshTransport transport, TrustedH
 
         var (answers, save) = await AskAsync(ref _answers, new SessionStatus.AwaitingAnswers(questions, canSave, problem, canSave ? saved.ToUpdate : null, KeyToTell()), cancellationToken);
         _hasTyped = true;
+        _knowsKeyResult = true;
         if (canSave)
         {
             using var password = Secret.Of(answers[0]);

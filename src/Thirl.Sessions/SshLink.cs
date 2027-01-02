@@ -4,7 +4,7 @@ using System.Text;
 namespace Thirl.Sessions;
 
 /// <summary>Connects a session over SSH. It checks the host's key, and signs the user in.</summary>
-internal sealed class SshLink(Session session, ISshTransport transport, TrustedHosts trustedHosts, PasswordKeeping passwords, SessionSavedPassword saved, HostAddress address) : ILink
+internal sealed class SshLink(Session session, ISshTransport transport, TrustedHosts trustedHosts, PasswordKeeping passwords, SessionSavedPassword saved, HostAddress address, bool allowsOlderAlgorithms) : ILink
 {
     private readonly Lock _lock = new();
     private readonly SessionPassword _password = new(passwords);
@@ -263,7 +263,7 @@ internal sealed class SshLink(Session session, ISshTransport transport, TrustedH
         List<string> types = [.. preferred.Select(key => key.Type)];
         try
         {
-            var shell = await transport.OpenAsync(new ConnectRequest(address, session.Size, types, acceptHostKey, AskPasswordAsync, AskQuestionsAsync, Refuse), cancellationToken);
+            var shell = await transport.OpenAsync(new ConnectRequest(address, session.Size, types, allowsOlderAlgorithms, acceptHostKey, AskPasswordAsync, AskQuestionsAsync, Refuse), cancellationToken);
             saved.Accept();
             _toSave.Accept();
             return shell;

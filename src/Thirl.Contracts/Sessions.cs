@@ -6,7 +6,8 @@ namespace Thirl.Contracts;
 /// </summary>
 /// <param name="Line">How to use a serial port, and only for that.</param>
 /// <param name="PasswordId">The saved password to sign in with over SSH, or null to ask the user.</param>
-public sealed record OpenSessionRequest(SessionKind Kind, string Address, int Columns, int Rows, LineSettingsInfo? Line = null, string? PasswordId = null);
+/// <param name="AllowsOlderAlgorithms">The user allowed algorithms for this SSH host that are less safe, for when it has no better ones.</param>
+public sealed record OpenSessionRequest(SessionKind Kind, string Address, int Columns, int Rows, LineSettingsInfo? Line = null, string? PasswordId = null, bool AllowsOlderAlgorithms = false);
 
 /// <param name="BaudRate">Any that the port can do.</param>
 /// <param name="DataBits">From 5 to 8.</param>
@@ -209,7 +210,8 @@ public sealed record HostKeyInfo(string Type, string Fingerprint);
 
 /// <param name="Kind">Whether anybody on the way can read the session.</param>
 /// <param name="KeyExchange">The method that protects its keys, when it is encrypted.</param>
-public sealed record ProtectionInfo(ProtectionKind Kind, KeyExchangeInfo? KeyExchange = null);
+/// <param name="OlderAlgorithms">The names in SSH of the older algorithms that it relies on, likewise. Empty for most.</param>
+public sealed record ProtectionInfo(ProtectionKind Kind, KeyExchangeInfo? KeyExchange = null, IReadOnlyList<string>? OlderAlgorithms = null);
 
 public enum ProtectionKind
 {

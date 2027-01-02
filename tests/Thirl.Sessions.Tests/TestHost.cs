@@ -83,7 +83,7 @@ internal class TestShell : IShell
     private readonly OutputBuffer _output = new();
     private readonly TaskCompletionSource<EndReason> _ended = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    public Protection Protection { get; } = new Protection.Encrypted(new KeyExchange("test", IsPostQuantum: true));
+    public Protection Protection { get; } = new Protection.Encrypted(new KeyExchange("test", IsPostQuantum: true), []);
 
     public bool CanBreak => false;
 

@@ -229,7 +229,7 @@ internal static class Messages
     {
         return protection switch
         {
-            Protection.Encrypted(var method) => new(ProtectionKind.Encrypted, new KeyExchangeInfo(method.Name, method.IsPostQuantum)),
+            Protection.Encrypted(var method, var older) => new(ProtectionKind.Encrypted, new KeyExchangeInfo(method.Name, method.IsPostQuantum), older),
             Protection.NotEncrypted => new(ProtectionKind.NotEncrypted),
             Protection.LocalSerial => new(ProtectionKind.LocalSerial),
             _ => throw new ArgumentOutOfRangeException(nameof(protection), protection, "Unknown protection."),

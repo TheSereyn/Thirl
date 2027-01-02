@@ -33,7 +33,7 @@ internal sealed class SshShell : IShell
         _client = client;
         _stream = stream;
         _heartBeat = heartBeat;
-        Protection = new Protection.Encrypted(Algorithms.KeyExchangeOf(client.ConnectionInfo));
+        Protection = new Protection.Encrypted(Algorithms.KeyExchangeOf(client.ConnectionInfo), Algorithms.OlderOnesOf(client.ConnectionInfo));
 
         _stream.DataReceived += (_, _) => Drain();
         _stream.Closed += (_, _) => End(EndReason.ShellEnded);

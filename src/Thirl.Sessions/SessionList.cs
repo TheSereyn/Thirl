@@ -39,11 +39,12 @@ public sealed class SessionList(Transports transports, TrustedHosts trustedHosts
     /// <param name="address">The host and the user.</param>
     /// <param name="size">The size of the terminal.</param>
     /// <param name="savedPasswordId">The saved password to sign in with, or null to ask the user.</param>
-    public Session Open(HostAddress address, TerminalSize size, string? savedPasswordId = null)
+    /// <param name="allowsOlderAlgorithms">The user allowed algorithms for this host that are less safe, for when it has no better ones.</param>
+    public Session Open(HostAddress address, TerminalSize size, string? savedPasswordId = null, bool allowsOlderAlgorithms = false)
     {
         ArgumentNullException.ThrowIfNull(address);
         var saved = new SessionSavedPassword(savedPasswords, _tries, savedPasswordId, address.Place);
-        return Open(session => new SshLink(session, transports.Ssh, trustedHosts, passwords, saved, address), size);
+        return Open(session => new SshLink(session, transports.Ssh, trustedHosts, passwords, saved, address, allowsOlderAlgorithms), size);
     }
 
     /// <summary>Starts to connect over Telnet, likewise.</summary>

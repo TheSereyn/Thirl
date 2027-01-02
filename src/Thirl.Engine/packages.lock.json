@@ -201,6 +201,7 @@
       "thirl.ssh": {
         "type": "Project",
         "dependencies": {
+          "BouncyCastle.Cryptography": "[2.7.0, )",
           "SSH.NET": "[2026.0.1, )",
           "Thirl.Sessions": "[1.0.0, )"
         }

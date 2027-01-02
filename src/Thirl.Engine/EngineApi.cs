@@ -39,13 +39,18 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings, Hos
             throw RefuseValue("The id of the password is not valid.");
         }
 
+        if (request.AllowsOlderAlgorithms && request.Kind != SessionKind.Ssh)
+        {
+            throw RefuseValue("Only an SSH host can have older algorithms.");
+        }
+
         AddressProblem? problem;
         Session? session = null;
         switch (request.Kind)
         {
             case SessionKind.Ssh:
                 problem = HostAddress.Parse(request.Address, out var host);
-                session = host is null ? null : sessions.Open(host, size, request.PasswordId);
+                session = host is null ? null : sessions.Open(host, size, request.PasswordId, request.AllowsOlderAlgorithms);
                 break;
             case SessionKind.Telnet:
                 problem = TelnetAddress.Parse(request.Address, out var telnetHost);

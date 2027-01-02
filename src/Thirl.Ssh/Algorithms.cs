@@ -90,7 +90,7 @@ internal static class Algorithms
 
     /// <param name="connection">The connection that is about to be made.</param>
     /// <param name="preferredKeyTypes">The types of host key to offer before the others, as a key names its type. Also before better ones of another type, because the host would then show a key that the user does not trust yet.</param>
-    /// <param name="allowsOlder">Whether to offer the older ones as well. The two sides use one only where they share nothing better.</param>
+    /// <param name="allowsOlder">Whether to offer the older ones as well. The two sides use one only where they share nothing better, or for a key that the user trusts already.</param>
     public static void Restrict(ConnectionInfo connection, IReadOnlyList<string> preferredKeyTypes, bool allowsOlder)
     {
         connection.HostKeyAlgorithms["ssh-rsa"] = Sha1RsaSignature.HostAlgorithmOf;

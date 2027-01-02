@@ -31,7 +31,7 @@ export function ProtectionBadge({ protection }: { protection: Protection }): Rea
       <span
         className={styles.badge}
         data-level="older"
-        title={`${protection.olderAlgorithms.join(', ')}. You allowed these for the host, which offers nothing newer in their place. They are less safe.`}
+        title={`${protection.olderAlgorithms.join(', ')}. You allowed older algorithms for the host. They are less safe than those that Thirl uses otherwise.`}
       >
         Older algorithms{' '}
         <span className={styles.name}>{protection.olderAlgorithms.join(', ')}</span>

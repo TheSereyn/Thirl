@@ -98,6 +98,22 @@ test('typing the address of the saved host again keeps its setting, and another 
   expect(opened).toEqual([true, true, false])
 })
 
+test('a tab whose session ended connects with the setting as it is now', async () => {
+  const page = await openCore()
+  await page.locator('[data-row="a"]').click()
+  await expect.poll(async () => (await calls(page, 'open')).length).toBe(1)
+  await change(page, { state: 'ended', reason: 'refused', signInMethods: [] })
+  const form = await edit(page)
+  await form.getByLabel(setting).uncheck()
+  await form.getByRole('button', { name: 'Save' }).click()
+  await expect.poll(() => form.count()).toBe(0)
+
+  await page.getByRole('button', { name: 'Connect', exact: true }).click()
+
+  await expect.poll(async () => (await calls(page, 'open')).length).toBe(2)
+  expect((await calls(page, 'open'))[1]).not.toContain('older')
+})
+
 test('a session without the setting is saved without it', async () => {
   const page = await openConnected()
   await page.getByRole('button', { name: 'Save host' }).click()

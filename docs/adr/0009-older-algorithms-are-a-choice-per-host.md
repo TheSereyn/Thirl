@@ -1,6 +1,6 @@
 # Older algorithms are a choice per host, and newer ones stay first
 
-A saved SSH host can have the setting "Allow older algorithms", which [ADR 0002](0002-ssh-net-for-legacy-device-support.md) promised. With it, Thirl also offers SHA-1 key exchange, RSA host keys signed with SHA-1, AES and 3DES in CBC mode, and HMAC-SHA-1. They come after the newer ones in every list. In SSH the client's order decides, so an older one is used only where the host has nothing newer. The session then names each one that it relies on. Every other host keeps refusing them.
+A saved SSH host can have the setting "Allow older algorithms", which [ADR 0002](0002-ssh-net-for-legacy-device-support.md) promised. With it, Thirl also offers SHA-1 key exchange, RSA host keys signed with SHA-1, AES and 3DES in CBC mode, and HMAC-SHA-1. They come after the newer ones in every list. In SSH the client's order decides, so an older one is used only where the host has nothing newer. The one exception is a host key that the user trusts already, as explained below. The session then names each one that it relies on. Every other host keeps refusing them.
 
 The setting is in `hosts.json` and the page can change it. That is acceptable for these reasons:
 
@@ -17,6 +17,6 @@ The setting is in `hosts.json` and the page can change it. That is acceptable fo
 
 ## Considered options
 
-- **Offer them to every host, after the newer ones:** nothing to set, but Thirl would use weaker ones for hosts that the user never thought about.
+- **Offer them to every host, after the newer ones:** nothing to set, but Thirl would use less safe ones for hosts that the user never thought about.
 - **One setting for the whole app:** a single old switch would lower the bar for every host.
 - **Ask in a window of the system, as for a saved password:** the page cannot answer that one. Here it would cost a question for each old device, and protect only against somebody who controls both the page and the network.

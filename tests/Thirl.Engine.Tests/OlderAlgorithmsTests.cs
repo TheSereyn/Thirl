@@ -62,6 +62,30 @@ public sealed class OlderAlgorithmsTests
         await Assert.That(await OlderAlgorithmsOfAsync(engine, session, cancellationToken)).IsEmpty();
     }
 
+    [Test]
+    public async Task Open_OfAHostWithATrustedRsaKey_AsksForThatKeyBeforeANewerOne(CancellationToken cancellationToken)
+    {
+        // The other key would look like a changed one, and the user would learn to accept that.
+        await using var server = await OpenSshServer.StartAsync("--option", "HostKeyAlgorithms ssh-ed25519,ssh-rsa", "--host-key", "rsa", "--host-key", "ed25519");
+        var dataFolder = Directory.CreateTempSubdirectory("thirl-").FullName;
+        try
+        {
+            var key = await OpenSshServer.ScanKeyAsync(server.Port, "rsa", cancellationToken);
+            await File.WriteAllTextAsync(Path.Combine(dataFolder, "known_hosts"), $"[127.0.0.1]:{server.Port} {key}\n", cancellationToken);
+            await using var engine = new EngineClient(dataFolder);
+
+            var session = await engine.OpenAsync(server.Address, cancellationToken, allowsOlderAlgorithms: true);
+            await engine.WaitForAsync(session, "awaitingPassword", cancellationToken);
+            await engine.CallAsync("session/answerPassword", new { sessionId = session, password = server.Password }, cancellationToken);
+
+            await Assert.That(await OlderAlgorithmsOfAsync(engine, session, cancellationToken)).IsEquivalentTo(["ssh-rsa"]);
+        }
+        finally
+        {
+            Directory.Delete(dataFolder, recursive: true);
+        }
+    }
+
     private static async Task<IReadOnlyList<string>> OlderAlgorithmsOfAsync(EngineClient engine, string session, CancellationToken cancellationToken)
     {
         var connected = await engine.WaitForAsync(session, "connected", cancellationToken);

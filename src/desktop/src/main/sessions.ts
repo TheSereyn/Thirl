@@ -233,12 +233,12 @@ export function checkDestination(value: unknown): Destination {
     return { kind, address, line: checkLine('line' in value ? value.line : undefined) }
   }
   const { passwordId, allowsOlderAlgorithms }: Partial<Record<keyof Destination, unknown>> = value
-  const isOlder = allowsOlderAlgorithms !== undefined && checkFlag(allowsOlderAlgorithms)
+  const allowsOlder = allowsOlderAlgorithms !== undefined && checkFlag(allowsOlderAlgorithms)
   return {
     kind,
     address,
     ...(passwordId !== undefined && { passwordId: checkText(passwordId, 100) }),
-    ...(isOlder && kind === 'ssh' && { allowsOlderAlgorithms: true })
+    ...(allowsOlder && kind === 'ssh' && { allowsOlderAlgorithms: true })
   }
 }
 

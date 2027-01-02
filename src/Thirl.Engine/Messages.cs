@@ -21,10 +21,12 @@ internal static class Messages
                 sessionId,
                 SessionPhase.AwaitingSavedPassword,
                 PasswordQuestion: new PasswordQuestionInfo(question.Name, question.Host.ToString(), question.IsOtherHost, question.WasRefused)),
-            SessionStatus.AwaitingPassword(var again, var saved, var refused) => new(sessionId, SessionPhase.AwaitingPassword, Again: again, SavedPassword: ToCode(saved), RefusedPassword: refused is null ? null : new RefusedPasswordInfo(refused.Id, refused.Name)),
-            SessionStatus.AwaitingAnswers(var asked, var canSave, var saved, var refused) => new(
+            SessionStatus.AwaitingPassphrase(var again) => new(sessionId, SessionPhase.AwaitingPassphrase, Again: again),
+            SessionStatus.AwaitingPassword(var again, var saved, var refused, var key) => new(sessionId, SessionPhase.AwaitingPassword, KeyResult: ToCode(key), Again: again, SavedPassword: ToCode(saved), RefusedPassword: refused is null ? null : new RefusedPasswordInfo(refused.Id, refused.Name)),
+            SessionStatus.AwaitingAnswers(var asked, var canSave, var saved, var refused, var key) => new(
                 sessionId,
                 SessionPhase.AwaitingAnswers,
+                KeyResult: ToCode(key),
                 Again: asked.Again,
                 SavedPassword: ToCode(saved),
                 RefusedPassword: refused is null ? null : new RefusedPasswordInfo(refused.Id, refused.Name),
@@ -44,13 +46,14 @@ internal static class Messages
                 Reason: ToCode(reason),
                 Attempt: attempt,
                 DelayMilliseconds: (int)delay.TotalMilliseconds),
-            SessionStatus.Ended(var reason, var methods, var group, var older) => new(
+            SessionStatus.Ended(var reason, var methods, var group, var older, var key) => new(
                 sessionId,
                 SessionPhase.Ended,
                 Reason: ToCode(reason),
                 SignInMethods: methods,
                 PortGroup: group is null ? null : new PortGroupInfo(group.Name, group.IsOnlyInSystemFile, group.HasUser),
-                OlderAlgorithms: older),
+                OlderAlgorithms: older,
+                KeyResult: ToCode(key)),
             _ => throw new ArgumentOutOfRangeException(nameof(status), status, "Unknown status."),
         };
     }
@@ -119,7 +122,7 @@ internal static class Messages
 
     /// <returns>What is wrong with the address, or null when nothing is.</returns>
     /// <exception cref="ArgumentException">Something else is wrong.</exception>
-    public static AddressProblem? ToDetails(string name, SessionKind kind, string address, LineSettingsInfo? line, string notes, string? folderId, string? passwordId, bool allowsOlderAlgorithms, out HostDetails? details)
+    public static AddressProblem? ToDetails(string name, SessionKind kind, string address, LineSettingsInfo? line, string notes, string? folderId, SshSettings ssh, out HostDetails? details)
     {
         var hostKind = kind switch
         {
@@ -128,7 +131,7 @@ internal static class Messages
             SessionKind.Serial => HostKind.Serial,
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown kind."),
         };
-        return HostDetails.Create(name, hostKind, address, line is null ? null : ToSettings(line), notes, folderId, passwordId, allowsOlderAlgorithms, out details);
+        return HostDetails.Create(name, hostKind, address, line is null ? null : ToSettings(line), notes, folderId, ssh, out details);
     }
 
     public static HostListInfo ToInfo(HostList list)
@@ -158,7 +161,7 @@ internal static class Messages
             HostKind.Serial => SessionKind.Serial,
             _ => throw new ArgumentOutOfRangeException(nameof(host), details.Kind, "Unknown kind."),
         };
-        return new SavedHostInfo(host.Id, details.Name, kind, details.Address, details.Notes, details.Line is null ? null : ToInfo(details.Line), details.FolderId, details.PasswordId, details.AllowsOlderAlgorithms);
+        return new SavedHostInfo(host.Id, details.Name, kind, details.Address, details.Notes, details.Line is null ? null : ToInfo(details.Line), details.FolderId, details.Ssh.PasswordId, details.Ssh.KeyFile, details.Ssh.AllowsOlderAlgorithms);
     }
 
     private static LineSettingsInfo ToInfo(LineSettings line)
@@ -216,9 +219,11 @@ internal static class Messages
         };
     }
 
-    private static string? ToCode(SavedPasswordProblem? problem)
+    /// <summary>The name of a value of an enumeration, as the interface has it.</summary>
+    private static string? ToCode<T>(T? value)
+        where T : struct, Enum
     {
-        return problem is null ? null : JsonNamingPolicy.CamelCase.ConvertName($"{problem}");
+        return value is null ? null : JsonNamingPolicy.CamelCase.ConvertName($"{value}");
     }
 
     private static string ToCode(EndReason reason)

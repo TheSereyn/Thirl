@@ -32,6 +32,8 @@ export interface Fake {
   arePasswordsStillInFile: boolean
   /** Makes every call about saved hosts fail with this code. */
   hostRefusal: number | undefined
+  /** What the user chooses in the window for a key file. Undefined for nothing, and null when it cannot open. */
+  keyFile: string | undefined | null
   /** The answer to vault.read(). Creating or unlocking it opens it. */
   vault: VaultState
   /** What is in it. A password that is saved with a host gets the id password-1, password-2 and so on. */
@@ -101,6 +103,7 @@ export function installFakeApi(): void {
     passwordsRemovedFrom: [],
     arePasswordsStillInFile: false,
     hostRefusal: undefined,
+    keyFile: undefined,
     vault: 'none',
     passwords: [],
     vaultRefusal: undefined,
@@ -186,8 +189,8 @@ export function installFakeApi(): void {
       }
     },
     sessions: {
-      open: async ({ kind, address, line, passwordId, allowsOlderAlgorithms }, size) => {
-        const more = [line, passwordId, allowsOlderAlgorithms && 'older'].filter(Boolean)
+      open: async ({ kind, address, line, passwordId, keyFile, allowsOlderAlgorithms }, size) => {
+        const more = [line, passwordId, keyFile, allowsOlderAlgorithms && 'older'].filter(Boolean)
         fake.calls.push(['open', address, size, kind, ...more])
         const id = fake.refusal === undefined ? `session-${++opened}` : ''
         await fake.beforeOpened
@@ -198,6 +201,7 @@ export function installFakeApi(): void {
       answerHostKey: (id, answer) => record('answerHostKey', id, answer),
       answerPassword: (id, password, save) =>
         record('answerPassword', id, password, ...(save ? ['save'] : [])),
+      answerPassphrase: (id, passphrase) => record('answerPassphrase', id, passphrase),
       skipSavedPassword: (id) => record('skipSavedPassword', id),
       useSavedPassword: (id) => record('useSavedPassword', id),
       answerQuestions: (id, answers, save) =>
@@ -290,6 +294,10 @@ export function installFakeApi(): void {
           }),
           id
         )
+      },
+      pickKeyFile: async () => {
+        if (fake.keyFile === null) throw new Error('No window')
+        return fake.keyFile
       },
       delete: async (id) => {
         fake.calls.push(['deleteHost', id])

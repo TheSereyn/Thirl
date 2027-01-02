@@ -1,10 +1,16 @@
 import { useRef, useState } from 'react'
-import type { HostQuestion, RefusedPassword, SavedPasswordProblem } from '../../../shared/session'
+import type {
+  HostQuestion,
+  KeyResult,
+  RefusedPassword,
+  SavedPasswordProblem
+} from '../../../shared/session'
 import { PrimaryButton } from '../controls/PrimaryButton'
 import { SaveBox, type SaveChoice, type SaveOffer } from '../vault/SaveBox'
 import { describeSavedPassword } from '../vault/words'
 import { Prompt } from './Prompt'
 import styles from './QuestionsPrompt.module.css'
+import { describeKey } from './words'
 
 interface QuestionsPromptProps {
   address: string
@@ -19,6 +25,8 @@ interface QuestionsPromptProps {
   afterDrop: boolean
   /** The saved password that the host refused. */
   refusedPassword?: RefusedPassword
+  /** Why the key file did not do, if the host has one and the user does not know yet. */
+  keyResult?: KeyResult
   /** Set to offer to save the password. */
   save?: SaveOffer
   onAnswer: (answers: string[], save: SaveChoice) => void
@@ -37,6 +45,7 @@ export function QuestionsPrompt(props: QuestionsPromptProps): React.JSX.Element 
     again,
     savedPassword,
     refusedPassword,
+    keyResult,
     afterDrop,
     save,
     onAnswer,
@@ -47,7 +56,8 @@ export function QuestionsPrompt(props: QuestionsPromptProps): React.JSX.Element 
   const [choice, setChoice] = useState<SaveChoice>(save?.start ?? 'none')
 
   const about = savedPassword && describeSavedPassword(savedPassword, refusedPassword?.name)
-  const notice = about ?? (again ? 'The host did not accept that. Try again.' : undefined)
+  const problem = again ? 'The host did not accept that. Try again.' : undefined
+  const notice = about ?? problem ?? (keyResult && describeKey(keyResult))
 
   const submit = (): void => {
     if (!fields.current) return

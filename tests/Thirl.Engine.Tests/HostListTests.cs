@@ -126,7 +126,25 @@ public sealed class HostListTests : IDisposable
         await Assert.That(await engine.RefusalAsync("hosts/add", new { name = "a\nb", kind = "ssh", address = Address, notes = "" }, cancellationToken)).IsEqualTo(InvalidParams);
         await Assert.That(await engine.RefusalAsync("hosts/add", new { name = "", kind = "ssh", address = Address, notes = new string('a', 10_001) }, cancellationToken)).IsEqualTo(InvalidParams);
         await Assert.That(await engine.RefusalAsync("hosts/add", new { name = "", kind = "telnet", address = Address, notes = "", allowsOlderAlgorithms = true }, cancellationToken)).IsEqualTo(InvalidParams);
+        await Assert.That(await engine.RefusalAsync("hosts/add", new { name = "", kind = "telnet", address = "console-1", notes = "", keyFile = "/key" }, cancellationToken)).IsEqualTo(InvalidParams);
+        await Assert.That(await engine.RefusalAsync("hosts/add", new { name = "", kind = "ssh", address = Address, notes = "", keyFile = new string('a', 4097) }, cancellationToken)).IsEqualTo(InvalidParams);
+        await Assert.That(await engine.RefusalAsync("hosts/add", new { name = "", kind = "ssh", address = Address, notes = "", keyFile = "/key", newPassword = "secret" }, cancellationToken)).IsEqualTo(InvalidParams);
         await Assert.That(File.Exists(HostsFile)).IsFalse();
+    }
+
+    [Test]
+    public async Task Add_OfAHostWithAKeyFile_RemembersOnlyWhereItIs(CancellationToken cancellationToken)
+    {
+        // From another system, because the user can take the list along.
+        const string KeyFile = """C:\Users\kim\.ssh\id_ed25519""";
+        await using (var engine = new EngineClient(_dataFolder))
+        {
+            await engine.CallAsync("hosts/add", new { name = "", kind = "ssh", address = "switch-1", notes = "", keyFile = KeyFile }, cancellationToken);
+        }
+
+        var host = (await ReadAsync(cancellationToken)).GetProperty("hosts")[0];
+
+        await Assert.That(host.GetProperty("keyFile").GetString()).IsEqualTo(KeyFile);
     }
 
     [Test]

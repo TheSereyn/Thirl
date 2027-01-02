@@ -1,9 +1,11 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme } from 'electron'
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { PasswordQuestion } from '../shared/session'
 import { describeNewHost } from './confirm'
 import { Engine } from './engine'
 import { HostCalls } from './hosts'
+import { KeyFiles } from './keyFiles'
 import { parseChange, parsePasteChange } from './messages'
 import { Sessions } from './sessions'
 import { SettingsCalls } from './settings'
@@ -43,10 +45,11 @@ const engine = new Engine({
     send('session:change', change)
   }
 })
-const sessions = new Sessions(() => engine.connection, confirmHost)
+const keyFiles = new KeyFiles(chooseKeyFile)
+const sessions = new Sessions(() => engine.connection, confirmHost, keyFiles)
 const settings = new SettingsCalls(() => engine.connection)
-const hosts = new HostCalls(() => engine.connection)
-const vault = new VaultCalls(() => engine.connection)
+const hosts = new HostCalls(() => engine.connection, keyFiles)
+const vault = new VaultCalls(() => engine.connection, keyFiles)
 
 /** Set once Thirl is on its way out, so that nothing asks any more. */
 let quitting = false
@@ -75,6 +78,7 @@ function start(): void {
   handle('session:answerPassword', (id, password, save) =>
     sessions.answerPassword(id, password, save)
   )
+  handle('session:answerPassphrase', (id, passphrase) => sessions.answerPassphrase(id, passphrase))
   handle('session:skipSavedPassword', (id) => sessions.skipSavedPassword(id))
   handle('session:useSavedPassword', (id) => sessions.useSavedPassword(id))
   handle('session:answerQuestions', (id, answers, save) =>
@@ -99,6 +103,7 @@ function start(): void {
   handle('hosts:read', () => hosts.read())
   handle('hosts:add', (details, newPassword) => hosts.add(details, newPassword))
   handle('hosts:change', (id, details, newPassword) => hosts.change(id, details, newPassword))
+  handle('hosts:pickKeyFile', () => hosts.pickKeyFile())
   handle('hosts:delete', (id) => hosts.delete(id))
   handle('hosts:addFolder', (name, parentId) => hosts.addFolder(name, parentId))
   handle('hosts:renameFolder', (id, name) => hosts.renameFolder(id, name))
@@ -162,6 +167,20 @@ async function confirmHost(question: PasswordQuestion): Promise<boolean> {
     noLink: true
   })
   return response === 0
+}
+
+/** Lets the user choose a private key in a window of the system. */
+async function chooseKeyFile(): Promise<string | undefined> {
+  const [window] = BrowserWindow.getAllWindows()
+  if (!window) return undefined
+  const folder = join(app.getPath('home'), '.ssh')
+  const { filePaths } = await dialog.showOpenDialog(window, {
+    title: 'Choose a private key',
+    // Where OpenSSH keeps them. Linux hides the folder.
+    ...(existsSync(folder) && { defaultPath: folder }),
+    properties: ['openFile', 'showHiddenFiles']
+  })
+  return filePaths[0]
 }
 
 app.setAppUserModelId(APP_ID)

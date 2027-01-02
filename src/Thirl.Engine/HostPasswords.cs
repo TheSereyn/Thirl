@@ -39,7 +39,7 @@ internal sealed class HostPasswords(HostListFile hosts, PasswordVault vault)
     /// <exception cref="ArgumentException">Something else gave the host another password in the meantime.</exception>
     public async Task<HostList> ChangeAsync(string id, HostDetails details, NewPassword? newPassword, CancellationToken cancellationToken)
     {
-        var isChosen = newPassword is null && details.PasswordId is not null && await PasswordOfAsync(id, cancellationToken) != details.PasswordId;
+        var isChosen = newPassword is null && details.Ssh.PasswordId is not null && await PasswordOfAsync(id, cancellationToken) != details.Ssh.PasswordId;
         if (isChosen)
         {
             await CheckIsSavedAsync(details, cancellationToken);
@@ -52,7 +52,7 @@ internal sealed class HostPasswords(HostListFile hosts, PasswordVault vault)
                 list =>
                 {
                     var before = list.Hosts.FirstOrDefault(host => host.Id == id)?.Details;
-                    return !isChosen && details.PasswordId is not null && before is not null && before.PasswordId != details.PasswordId
+                    return !isChosen && details.Ssh.PasswordId is not null && before is not null && before.Ssh.PasswordId != details.Ssh.PasswordId
                         ? throw new ArgumentException("The host does not have this password.", nameof(details))
                         : list.Change(id, saved);
                 },
@@ -74,7 +74,7 @@ internal sealed class HostPasswords(HostListFile hosts, PasswordVault vault)
     {
         var list = (await hosts.ReadAsync(cancellationToken)).List;
         var details = Find(list, id);
-        if (refused is null || details.PasswordId != refused.Id || !IsAt(details, address))
+        if (refused is null || details.Ssh.PasswordId != refused.Id || !IsAt(details, address))
         {
             throw new HostChangedException();
         }
@@ -96,7 +96,7 @@ internal sealed class HostPasswords(HostListFile hosts, PasswordVault vault)
     {
         var details = Find((await hosts.ReadAsync(cancellationToken)).List, id);
         var known = await vault.ListAsync(cancellationToken);
-        if (!IsAt(details, address) || (details.PasswordId != refused?.Id && known.Any(saved => saved.Id == details.PasswordId)))
+        if (details.Ssh.KeyFile is not null || !IsAt(details, address) || (details.Ssh.PasswordId != refused?.Id && known.Any(saved => saved.Id == details.Ssh.PasswordId)))
         {
             throw new HostChangedException();
         }
@@ -110,13 +110,13 @@ internal sealed class HostPasswords(HostListFile hosts, PasswordVault vault)
                 list =>
                 {
                     var now = Find(list, id);
-                    return now.Address == details.Address && now.PasswordId == details.PasswordId
-                        ? list.Change(id, now.WithPassword(saved.PasswordId!)) // It was just given one.
+                    return now.Address == details.Address && now.Ssh.PasswordId == details.Ssh.PasswordId && now.Ssh.KeyFile is null
+                        ? list.Change(id, now.WithPassword(saved.Ssh.PasswordId!)) // It was just given one.
                         : throw new HostChangedException();
                 },
                 cancellationToken),
             cancellationToken);
-        return (changed, Find(changed, id).PasswordId!); // It was just given one.
+        return (changed, Find(changed, id).Ssh.PasswordId!); // It was just given one.
     }
 
     /// <summary>Deletes a saved password. The hosts that use it have none after that, so Thirl asks each time.</summary>
@@ -130,7 +130,7 @@ internal sealed class HostPasswords(HostListFile hosts, PasswordVault vault)
     /// <exception cref="FormatException">Likewise, because the list of hosts is damaged.</exception>
     public async Task<HostList> DeleteAsync(string passwordId, int? users, CancellationToken cancellationToken)
     {
-        if (users is not null && users != (await hosts.ReadAsync(cancellationToken)).List.Hosts.Count(host => host.Details.PasswordId == passwordId))
+        if (users is not null && users != (await hosts.ReadAsync(cancellationToken)).List.Hosts.Count(host => host.Details.Ssh.PasswordId == passwordId))
         {
             throw new HostChangedException();
         }
@@ -157,13 +157,13 @@ internal sealed class HostPasswords(HostListFile hosts, PasswordVault vault)
     /// <exception cref="KeyNotFoundException">There is no such host.</exception>
     private async Task<string?> PasswordOfAsync(string id, CancellationToken cancellationToken)
     {
-        return Find((await hosts.ReadAsync(cancellationToken)).List, id).PasswordId;
+        return Find((await hosts.ReadAsync(cancellationToken)).List, id).Ssh.PasswordId;
     }
 
     /// <summary>Checks that the vault has the password in the details.</summary>
     private async Task CheckIsSavedAsync(HostDetails details, CancellationToken cancellationToken)
     {
-        if (details.PasswordId is { } id && !(await vault.ListAsync(cancellationToken)).Any(saved => saved.Id == id))
+        if (details.Ssh.PasswordId is { } id && !(await vault.ListAsync(cancellationToken)).Any(saved => saved.Id == id))
         {
             throw new VaultException(VaultProblem.UnknownPassword);
         }

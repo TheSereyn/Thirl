@@ -87,7 +87,7 @@ public sealed class HostList
     public HostList WithoutPassword(string passwordId)
     {
         return new HostList(
-            Hosts.Select(host => host.Details.PasswordId == passwordId ? host with { Details = host.Details.WithPassword(null) } : host),
+            Hosts.Select(host => host.Details.Ssh.PasswordId == passwordId ? host with { Details = host.Details.WithPassword(null) } : host),
             Folders);
     }
 

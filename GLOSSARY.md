@@ -67,6 +67,14 @@ _Avoid_: Keychain, credential store
 A named password in the vault that one or more saved hosts use to sign in. It holds no username, and goes only to the hosts that the user allowed for it.
 _Avoid_: Credential, login, and stored password
 
+**Key file**:
+A file with the user's private key, which a saved host can use to sign in instead of a password. Thirl saves only where it is.
+_Avoid_: Identity file, certificate, and key alone, which can also be the key of a host
+
+**Passphrase**:
+What opens a key file that is encrypted. It never goes to the host.
+_Avoid_: Password, key password
+
 **Master password**:
 The password that unlocks the vault. It cannot be recovered.
 

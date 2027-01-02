@@ -34,6 +34,9 @@ const api = {
     /** To save it, the session has to be connected first. It then says that the password can be saved. */
     answerPassword: (sessionId: string, password: string, save: boolean): Promise<Result<void>> =>
       ipcRenderer.invoke('session:answerPassword', sessionId, password, save),
+    /** Opens the key file of the session. */
+    answerPassphrase: (sessionId: string, passphrase: string): Promise<Result<void>> =>
+      ipcRenderer.invoke('session:answerPassphrase', sessionId, passphrase),
     /**
      * Saves that password for a saved host, and returns the new list. The vault has to be open.
      *
@@ -122,6 +125,11 @@ const api = {
       details: HostDetails,
       newPassword?: NewPassword
     ): Promise<Result<HostList>> => ipcRenderer.invoke('hosts:change', id, details, newPassword),
+    /**
+     * Lets the user choose a private key in a window of the system, and returns its path. Undefined when they chose
+     * none. A host takes no other path, apart from those that saved hosts have already.
+     */
+    pickKeyFile: (): Promise<string | undefined> => ipcRenderer.invoke('hosts:pickKeyFile'),
     /** Returns what is left. */
     delete: (id: string): Promise<Result<HostList>> => ipcRenderer.invoke('hosts:delete', id),
     /** Makes a folder, at the top or in another one. Returns the list with it. */

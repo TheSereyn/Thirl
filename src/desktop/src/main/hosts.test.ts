@@ -2,15 +2,21 @@ import { ResponseError, type MessageConnection } from 'vscode-jsonrpc/node'
 import { expect, test } from 'vitest'
 import { defaultLine } from '../shared/session'
 import { HostCalls } from './hosts'
+import { KeyFiles } from './keyFiles'
 
-function hostsThatAnswer(answer: () => unknown): { hosts: HostCalls; sent: unknown[][] } {
+/** @param chosen The key file that the user chooses when they are asked. */
+function hostsThatAnswer(
+  answer: () => unknown,
+  chosen?: string
+): { hosts: HostCalls; sent: unknown[][] } {
   const sent: unknown[][] = []
   const sendRequest = async (...request: unknown[]): Promise<unknown> => {
     sent.push(request)
     return answer()
   }
   const connection = { sendRequest } as unknown as MessageConnection
-  return { hosts: new HostCalls(() => connection), sent }
+  const keyFiles = new KeyFiles(async () => chosen)
+  return { hosts: new HostCalls(() => connection, keyFiles), sent }
 }
 
 const ssh = { name: 'Core', kind: 'ssh', address: 'admin@switch-1', notes: '' }
@@ -238,4 +244,38 @@ test('sends a new password beside the details, and the id of a saved one with th
   expect(() => hosts.add(ssh, 's3cret')).toThrow()
   expect(() => hosts.add(ssh, { text: 'x'.repeat(4097) })).toThrow()
   expect(() => hosts.add(ssh, { text: 's3cret', name: 'x'.repeat(601) })).toThrow()
+})
+
+test('takes only a key file that the user chose, or that a saved host has', async () => {
+  const mine = { ...ssh, keyFile: '/home/kim/.ssh/id_ed25519' }
+  const known = { id: 'a', ...ssh, keyFile: '/home/kim/.ssh/lab' }
+  const list = {
+    hosts: [known],
+    folders: [],
+    isDamaged: false,
+    passwordsRemovedFrom: [],
+    arePasswordsStillInFile: false
+  }
+  const { hosts, sent } = hostsThatAnswer(() => list, mine.keyFile)
+  for (const keyFile of [mine.keyFile, known.keyFile, 5, null]) {
+    expect(() => hosts.add({ ...ssh, keyFile })).toThrow('Invalid value from the page')
+  }
+
+  expect(await hosts.read()).toMatchObject({ ok: true, value: { hosts: [known] } })
+  await hosts.change('a', { ...ssh, keyFile: known.keyFile })
+  expect(() => hosts.add(mine)).toThrow('Invalid value from the page')
+  expect(await hosts.pickKeyFile()).toBe(mine.keyFile)
+  await hosts.add(mine)
+
+  expect(sent.slice(1)).toEqual([
+    ['hosts/change', { id: 'a', ...ssh, keyFile: known.keyFile }],
+    ['hosts/add', mine]
+  ])
+})
+
+test('knows no key file after the user chose none', async () => {
+  const { hosts } = hostsThatAnswer(() => null)
+
+  expect(await hosts.pickKeyFile()).toBeUndefined()
+  expect(() => hosts.add({ ...ssh, keyFile: 'undefined' })).toThrow('Invalid value from the page')
 })

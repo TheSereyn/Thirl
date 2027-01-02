@@ -26,6 +26,8 @@ export interface SessionControl {
   answerHostKey: (answer: HostKeyAnswer) => void
   /** @param save Whether to save it once the host has accepted it. */
   answerPassword: (password: string, save: boolean) => void
+  /** Opens the key file of the session. */
+  answerPassphrase: (passphrase: string) => void
   /** Saves that password for a saved host, or in the place of the refused one for all hosts that use that. */
   saveTypedPassword: (hostId: string, forAll: boolean) => Promise<Result<HostList>>
   /** The user does not want to save it any more. */
@@ -117,6 +119,7 @@ export function useSession(
     backToAddress: () => onView(({ host, ...last }) => ({ ...destinationOf(last), host })),
     answerHostKey: (answer) => run((current) => current.answerHostKey(answer)),
     answerPassword: (password, save) => run((current) => current.answerPassword(password, save)),
+    answerPassphrase: (passphrase) => run((current) => current.answerPassphrase(passphrase)),
     saveTypedPassword: async (hostId, forAll) =>
       runner.current?.saveTypedPassword(hostId, forAll) ?? {
         ok: false,

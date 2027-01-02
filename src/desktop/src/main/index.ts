@@ -1,5 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme } from 'electron'
 import { join } from 'node:path'
+import type { PasswordQuestion } from '../shared/session'
+import { describeNewHost } from './confirm'
 import { Engine } from './engine'
 import { HostCalls } from './hosts'
 import { parseChange, parsePasteChange } from './messages'
@@ -41,7 +43,7 @@ const engine = new Engine({
     send('session:change', change)
   }
 })
-const sessions = new Sessions(() => engine.connection)
+const sessions = new Sessions(() => engine.connection, confirmHost)
 const settings = new SettingsCalls(() => engine.connection)
 const hosts = new HostCalls(() => engine.connection)
 const vault = new VaultCalls(() => engine.connection)
@@ -145,6 +147,21 @@ function askBeforeClosing(window: BrowserWindow): void {
       .catch(console.error)
       .finally(() => (asking = false))
   })
+}
+
+/** Asks in a window of the system, which the page can neither answer nor change. */
+async function confirmHost(question: PasswordQuestion): Promise<boolean> {
+  const [window] = BrowserWindow.getAllWindows()
+  if (!window) return false
+  const { response } = await dialog.showMessageBox(window, {
+    type: 'warning',
+    ...describeNewHost(question),
+    buttons: ['Send it', 'Don’t send it'],
+    defaultId: 1,
+    cancelId: 1,
+    noLink: true
+  })
+  return response === 0
 }
 
 app.setAppUserModelId(APP_ID)

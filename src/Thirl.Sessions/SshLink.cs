@@ -27,8 +27,8 @@ internal sealed class SshLink(Session session, ISshTransport transport, TrustedH
     /// </summary>
     private TaskCompletionSource<bool>? _useSaved;
 
-    /// <summary>It can be used at once. While it waits for the master password, only unlocking helps.</summary>
-    private bool _canUseSaved;
+    /// <summary>What the user decides about it. Null while it waits for the master password, because then only unlocking helps.</summary>
+    private SavedPasswordQuestion? _savedQuestion;
 
     /// <summary>The user chose to type once, and is not asked about the saved password again.</summary>
     private volatile bool _isSkipped;
@@ -117,13 +117,19 @@ internal sealed class SshLink(Session session, ISshTransport transport, TrustedH
     }
 
     /// <summary>The user wants the saved password sent to this host.</summary>
-    public void UseSavedPassword()
+    /// <param name="isHostConfirmed">Whether the user agreed to the host outside the page.</param>
+    public void UseSavedPassword(bool isHostConfirmed)
     {
         lock (_lock)
         {
-            if (!_canUseSaved)
+            if (_savedQuestion is not { } question)
             {
                 throw new WrongStateException("The session did not ask whether to use the saved password.");
+            }
+
+            if (question.IsOtherHost && !isHostConfirmed)
+            {
+                throw new WrongStateException("The user did not confirm the host.");
             }
 
             Answer(ref _useSaved, true);
@@ -317,7 +323,7 @@ internal sealed class SshLink(Session session, ISshTransport transport, TrustedH
             }
             else if (answer.Question is { } question)
             {
-                _isSkipped = !await AskAboutSavedAsync(new SessionStatus.AwaitingSavedPassword(question), canUse: true, cancellationToken);
+                _isSkipped = !await AskAboutSavedAsync(new SessionStatus.AwaitingSavedPassword(question), cancellationToken);
                 if (_isSkipped)
                 {
                     saved.Decline(answer);
@@ -344,7 +350,7 @@ internal sealed class SshLink(Session session, ISshTransport transport, TrustedH
     private async Task WaitUntilOpenAsync(CancellationToken cancellationToken)
     {
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        var skipped = AskAboutSavedAsync(new SessionStatus.AwaitingUnlock(), canUse: false, stop.Token);
+        var skipped = AskAboutSavedAsync(new SessionStatus.AwaitingUnlock(), stop.Token);
         var first = await Task.WhenAny(skipped, saved.WaitUntilOpenAsync(stop.Token));
         await first;
         _isSkipped = first == skipped;
@@ -353,14 +359,14 @@ internal sealed class SshLink(Session session, ISshTransport transport, TrustedH
     }
 
     /// <returns>Whether to use it.</returns>
-    private Task<bool> AskAboutSavedAsync(SessionStatus question, bool canUse, CancellationToken cancellationToken)
+    private Task<bool> AskAboutSavedAsync(SessionStatus status, CancellationToken cancellationToken)
     {
         lock (_lock)
         {
-            _canUseSaved = canUse;
+            _savedQuestion = (status as SessionStatus.AwaitingSavedPassword)?.Question;
         }
 
-        return AskAsync(ref _useSaved, question, cancellationToken);
+        return AskAsync(ref _useSaved, status, cancellationToken);
     }
 
     private async Task<Secret> AskUserPasswordAsync(bool again, SavedPasswordProblem? problem, CancellationToken cancellationToken)

@@ -317,29 +317,6 @@ public sealed class PasswordVault : ISavedPasswords, IDisposable
         return isCurrent;
     }
 
-    /// <summary>Lets a password go to one more host, because the user chose it for that.</summary>
-    /// <exception cref="VaultException">Nothing was saved.</exception>
-    public Task AllowHostAsync(string id, HostPlace host, CancellationToken cancellationToken)
-    {
-        return AllowHostAsync(id, host, isRight: false, cancellationToken);
-    }
-
-    /// <summary>Lets a password go to the new address of a saved host, but only when it could go to the old one.</summary>
-    /// <exception cref="VaultException">Nothing was saved.</exception>
-    public Task MoveHostAsync(string id, HostPlace from, HostPlace to, CancellationToken cancellationToken)
-    {
-        return ChangeAsync(
-            contents =>
-            {
-                if (contents.Find(id) is { } entry && entry.Hosts.Contains(from) && !entry.Hosts.Contains(to))
-                {
-                    // The old address stays, because another saved host can have it.
-                    contents.Replace(entry with { Hosts = [.. entry.Hosts, to] });
-                }
-            },
-            cancellationToken);
-    }
-
     /// <summary>Deletes a password, if it is there.</summary>
     /// <exception cref="VaultException">Nothing was deleted.</exception>
     public async Task DeleteAsync(string id, CancellationToken cancellationToken)
@@ -372,7 +349,7 @@ public sealed class PasswordVault : ISavedPasswords, IDisposable
             var wasRefused = WasRefused(entry);
             var version = new SavedPasswordVersion(id, entry.Name, number);
             return isOtherHost || wasRefused
-                ? new SavedPasswordAnswer(null, Question: new SavedPasswordQuestion(entry.Name, isOtherHost, wasRefused), Version: version)
+                ? new SavedPasswordAnswer(null, Question: new SavedPasswordQuestion(entry.Name, host, isOtherHost, wasRefused), Version: version)
                 : new SavedPasswordAnswer(entry.Password.Copy(), Version: version);
         }
         catch (VaultException error)
@@ -383,9 +360,41 @@ public sealed class PasswordVault : ISavedPasswords, IDisposable
 
     public async Task<SavedPasswordProblem?> AllowAsync(string id, HostPlace host, bool knowsOfRefusal, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(id);
+        ArgumentNullException.ThrowIfNull(host);
         try
         {
-            await AllowHostAsync(id, host, isRight: knowsOfRefusal, cancellationToken);
+            var refusals = 0;
+            await ChangeAsync(
+                contents =>
+                {
+                    lock (_lock)
+                    {
+                        refusals = _refused.GetValueOrDefault(id);
+                    }
+
+                    var entry = contents.Find(id) ?? throw new VaultException(VaultProblem.UnknownPassword);
+                    contents.Replace(entry with
+                    {
+                        Hosts = entry.Hosts.Contains(host) ? entry.Hosts : [.. entry.Hosts, host],
+                        WasRefused = entry.WasRefused && !knowsOfRefusal,
+                    });
+                },
+                cancellationToken);
+            if (knowsOfRefusal)
+            {
+                lock (_lock)
+                {
+                    // A host can have refused it while the file was written.
+                    if (_refused.GetValueOrDefault(id) == refusals)
+                    {
+                        _refused.Remove(id);
+                    }
+                }
+
+                _changed();
+            }
+
             return null;
         }
         catch (VaultException error)
@@ -474,46 +483,6 @@ public sealed class PasswordVault : ISavedPasswords, IDisposable
         lock (_lock)
         {
             return entry.WasRefused || _refused.ContainsKey(entry.Id);
-        }
-    }
-
-    /// <param name="id">Which password.</param>
-    /// <param name="host">Where it may be sent from now on.</param>
-    /// <param name="isRight">Whether the user says so, although a host refused it.</param>
-    /// <param name="cancellationToken">Stops the wait for the file.</param>
-    private async Task AllowHostAsync(string id, HostPlace host, bool isRight, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(id);
-        ArgumentNullException.ThrowIfNull(host);
-        var refusals = 0;
-        await ChangeAsync(
-            contents =>
-            {
-                lock (_lock)
-                {
-                    refusals = _refused.GetValueOrDefault(id);
-                }
-
-                var entry = contents.Find(id) ?? throw new VaultException(VaultProblem.UnknownPassword);
-                contents.Replace(entry with
-                {
-                    Hosts = entry.Hosts.Contains(host) ? entry.Hosts : [.. entry.Hosts, host],
-                    WasRefused = entry.WasRefused && !isRight,
-                });
-            },
-            cancellationToken);
-        if (isRight)
-        {
-            lock (_lock)
-            {
-                // A host can have refused it while the file was written.
-                if (_refused.GetValueOrDefault(id) == refusals)
-                {
-                    _refused.Remove(id);
-                }
-            }
-
-            _changed();
         }
     }
 

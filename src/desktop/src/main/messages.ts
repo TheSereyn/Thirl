@@ -253,9 +253,10 @@ function parseRefusedPassword(value: unknown): RefusedPassword {
 }
 
 function parsePasswordQuestion(value: unknown): PasswordQuestion {
-  const { name, isOtherHost, wasRefused } = asRecord(value)
+  const { name, host, isOtherHost, wasRefused } = asRecord(value)
   return {
     name: asString(name),
+    host: asString(host),
     isOtherHost: asBoolean(isOtherHost),
     wasRefused: asBoolean(wasRefused)
   }

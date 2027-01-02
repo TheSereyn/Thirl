@@ -20,7 +20,7 @@ internal static class Messages
             SessionStatus.AwaitingSavedPassword(var question) => new(
                 sessionId,
                 SessionPhase.AwaitingSavedPassword,
-                PasswordQuestion: new PasswordQuestionInfo(question.Name, question.IsOtherHost, question.WasRefused)),
+                PasswordQuestion: new PasswordQuestionInfo(question.Name, question.Host.ToString(), question.IsOtherHost, question.WasRefused)),
             SessionStatus.AwaitingPassword(var again, var saved, var refused) => new(sessionId, SessionPhase.AwaitingPassword, Again: again, SavedPassword: ToCode(saved), RefusedPassword: refused is null ? null : new RefusedPasswordInfo(refused.Id, refused.Name)),
             SessionStatus.AwaitingAnswers(var asked, var canSave, var saved, var refused) => new(
                 sessionId,

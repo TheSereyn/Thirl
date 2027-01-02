@@ -5,7 +5,7 @@ import type { SavedPassword, VaultState } from '../../../shared/vault'
 import { PrimaryButton } from '../controls/PrimaryButton'
 import { ChangeMasterPassword } from './ChangeMasterPassword'
 import { MasterPasswordFields } from './MasterPasswordFields'
-import { SavedPasswordRow } from './SavedPasswordRow'
+import { SavedPasswordRow, type SavedPasswordRowProps } from './SavedPasswordRow'
 import styles from './SavedPasswords.module.css'
 import { openVault, useVault } from './useVault'
 import { useVaultChange } from './useVaultChange'
@@ -41,6 +41,23 @@ export function SavedPasswords(props: SavedPasswordsProps): React.JSX.Element {
     wasClosed.current = state === 'closed'
   }, [state])
 
+  const sorted = state === 'open' ? passwords.toSorted(byName) : []
+  const hostsOf = ({ id }: SavedPassword): SavedHost[] | undefined =>
+    hosts?.filter(({ passwordId }) => passwordId === id)
+  const unused = sorted.filter((password) => hostsOf(password)?.length === 0)
+  const used = sorted.filter((password) => !unused.includes(password))
+  const list = {
+    hostsOf,
+    onHosts,
+    onGone: (text: string) => {
+      refresh()
+      say(text)
+      title.current?.focus()
+    },
+    onRefused: refresh,
+    say
+  }
+
   return (
     <section ref={section} className={`stack ${styles.section}`} aria-labelledby={titleId}>
       <h3 ref={title} id={titleId} className={styles.title} tabIndex={-1}>
@@ -50,24 +67,18 @@ export function SavedPasswords(props: SavedPasswordsProps): React.JSX.Element {
         <p role="status">{ready ? 'Looking for the vault…' : 'The engine is not running.'}</p>
       )}
       {state === 'closed' && <Unlock vault={state} />}
-      {state === 'open' && passwords.length > 0 && (
-        <ul className={styles.list}>
-          {passwords.toSorted(byName).map((password) => (
-            <SavedPasswordRow
-              key={password.id}
-              password={password}
-              hosts={hosts?.filter(({ passwordId }) => passwordId === password.id)}
-              onHosts={onHosts}
-              onGone={(text) => {
-                refresh()
-                say(text)
-                title.current?.focus()
-              }}
-              onRefused={refresh}
-              say={say}
-            />
-          ))}
-        </ul>
+      {used.length > 0 && <PasswordList {...list} passwords={used} labelId={titleId} />}
+      {unused.length > 0 && (
+        <>
+          <h4 id={`${titleId}-unused`} className={styles.title}>
+            Not used by any host ({unused.length})
+          </h4>
+          <p className={styles.hint}>
+            Delete the ones that you no longer need. If your list of hosts was lost, keep them until
+            you have it back.
+          </p>
+          <PasswordList {...list} passwords={unused} labelId={`${titleId}-unused`} />
+        </>
       )}
       {(state === 'none' || (state === 'open' && passwords.length === 0)) && (
         <p className={styles.hint}>
@@ -77,6 +88,28 @@ export function SavedPasswords(props: SavedPasswordsProps): React.JSX.Element {
       {(state === 'open' || state === 'closed') && <ChangeMasterPassword say={say} />}
       <VaultProblem state={state} />
     </section>
+  )
+}
+
+interface PasswordListProps extends Omit<SavedPasswordRowProps, 'password' | 'hosts'> {
+  passwords: SavedPassword[]
+  hostsOf: (password: SavedPassword) => SavedHost[] | undefined
+  labelId: string
+}
+
+function PasswordList(props: PasswordListProps): React.JSX.Element {
+  const { passwords, hostsOf, labelId, ...row } = props
+  return (
+    <ul className={styles.list} aria-labelledby={labelId}>
+      {passwords.map((password) => (
+        <SavedPasswordRow
+          key={password.id}
+          {...row}
+          password={password}
+          hosts={hostsOf(password)}
+        />
+      ))}
+    </ul>
   )
 }
 

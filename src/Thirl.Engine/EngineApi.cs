@@ -90,7 +90,7 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings, Hos
     [JsonRpcMethod("session/useSavedPassword", UseSingleObjectParameterDeserialization = true)]
     public void UseSavedPassword(UseSavedPasswordRequest request)
     {
-        InState(() => Find(request.SessionId).UseSavedPassword());
+        InState(() => Find(request.SessionId).UseSavedPassword(request.IsHostConfirmed));
     }
 
     [JsonRpcMethod("session/answerQuestions", UseSingleObjectParameterDeserialization = true)]

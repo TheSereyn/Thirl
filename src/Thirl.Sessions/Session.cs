@@ -122,10 +122,11 @@ public sealed class Session : IAsyncDisposable
     }
 
     /// <summary>The user wants the saved password sent to this host, now and later.</summary>
-    /// <exception cref="WrongStateException">The session did not ask for this.</exception>
-    public void UseSavedPassword()
+    /// <param name="isHostConfirmed">Whether the user agreed to the host outside the page. Needed when <see cref="SavedPasswordQuestion.IsOtherHost"/> is set.</param>
+    /// <exception cref="WrongStateException">The session did not ask for this, or the host is not confirmed.</exception>
+    public void UseSavedPassword(bool isHostConfirmed)
     {
-        Ssh.UseSavedPassword();
+        Ssh.UseSavedPassword(isHostConfirmed);
     }
 
     /// <summary>The user's answers to the host's questions, in their order.</summary>

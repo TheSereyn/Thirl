@@ -266,30 +266,15 @@ public sealed class PasswordVaultTests : IDisposable
     }
 
     [Test]
-    public async Task MoveHost_AllowsTheNewAddress_OnlyWhenTheOldOneWasAllowed(CancellationToken cancellationToken)
-    {
-        var (vault, id) = await CreateWithPasswordAsync(cancellationToken);
-        var stranger = new HostPlace("switch-9.example.com", 22);
-
-        await vault.MoveHostAsync(id, from: stranger, to: _other, cancellationToken);
-        await Assert.That(await TakeAsync(vault, id, _other, cancellationToken)).IsEqualTo("other host");
-
-        await vault.MoveHostAsync(id, from: _switch, to: _other, cancellationToken);
-        await Assert.That(await TakeAsync(vault, id, _other, cancellationToken)).IsEqualTo("s3cret");
-        await Assert.That(await TakeAsync(vault, id, _switch, cancellationToken)).IsEqualTo("s3cret");
-    }
-
-    [Test]
     public async Task Allow_LetsItGoToOneMoreHost_AndToTheOthersAsBefore(CancellationToken cancellationToken)
     {
         var (vault, id) = await CreateWithPasswordAsync(cancellationToken);
 
-        await vault.AllowHostAsync(id, _other, cancellationToken);
-        await vault.AllowHostAsync(id, _other, cancellationToken);
+        await vault.AllowAsync(id, _other, knowsOfRefusal: false, cancellationToken);
+        await vault.AllowAsync(id, _other, knowsOfRefusal: false, cancellationToken);
 
         await Assert.That(await TakeAsync(vault, id, _other, cancellationToken)).IsEqualTo("s3cret");
         await Assert.That(await TakeAsync(vault, id, _switch, cancellationToken)).IsEqualTo("s3cret");
-        await Assert.That(await ProblemAsync(() => vault.AllowHostAsync("nothing", _other, cancellationToken))).IsEqualTo(VaultProblem.UnknownPassword);
         await Assert.That(await vault.AllowAsync("nothing", _other, knowsOfRefusal: false, cancellationToken)).IsEqualTo(SavedPasswordProblem.Missing);
     }
 
@@ -306,8 +291,7 @@ public sealed class PasswordVaultTests : IDisposable
         await Assert.That(await TakeAsync(second, id, _switch, cancellationToken)).IsEqualTo("refused");
         await Assert.That((await second.ListAsync(cancellationToken)).Single().WasRefused).IsTrue();
 
-        // Choosing it for a host, or agreeing without knowing, does not make it right.
-        await second.AllowHostAsync(id, _other, cancellationToken);
+        // Agreeing without knowing does not make it right.
         await second.AllowAsync(id, _other, knowsOfRefusal: false, cancellationToken);
         await Assert.That(await TakeAsync(second, id, _other, cancellationToken)).IsEqualTo("refused");
 
@@ -351,7 +335,7 @@ public sealed class PasswordVaultTests : IDisposable
     public async Task Update_PutsAnotherPasswordInItsPlace_ForAllHosts_AndNobodyHasRefusedThat(CancellationToken cancellationToken)
     {
         var (vault, id) = await CreateWithPasswordAsync(cancellationToken);
-        await vault.AllowHostAsync(id, _other, cancellationToken);
+        await vault.AllowAsync(id, _other, knowsOfRefusal: false, cancellationToken);
         await vault.RefuseAsync(Version(id));
         using var password = Secret.Of("new one");
 

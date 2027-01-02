@@ -124,7 +124,7 @@ public sealed class VaultTests : VaultScenario
     [Arguments("hosts/add", """{"name":"","kind":"ssh","address":"switch-1.example.com","notes":"","passwordName":"Lab"}""", -32602)]
     [Arguments("hosts/add", """{"name":"","kind":"ssh","address":"switch-1.example.com","notes":"","passwordId":"one","newPassword":"s3cret"}""", -32602)]
     [Arguments("vault/listPasswords", "{}", ErrorCodes.VaultMissing)]
-    [Arguments("session/useSavedPassword", """{"sessionId":"nobody"}""", ErrorCodes.UnknownSession)]
+    [Arguments("session/useSavedPassword", """{"sessionId":"nobody","isHostConfirmed":true}""", ErrorCodes.UnknownSession)]
     [Arguments("session/skipSavedPassword", """{"sessionId":"nobody"}""", ErrorCodes.UnknownSession)]
     public async Task ACall_ThatCannotBeRight_IsRefused(string method, string request, int code, CancellationToken cancellationToken)
     {

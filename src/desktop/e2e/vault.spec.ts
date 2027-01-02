@@ -18,6 +18,22 @@ function filesWith(folder: string, text: string): string[] {
     })
 }
 
+/** Answers the question about a new host, which is a window of the system that a test cannot reach. */
+async function answerNewHost(app: ElectronApplication, button: number): Promise<void> {
+  await app.evaluate(({ dialog }, response) => {
+    dialog.showMessageBox = async (...args: unknown[]) => {
+      const { message } = args.at(-1) as Electron.MessageBoxOptions
+      Object.assign(globalThis, { asked: message })
+      return { response, checkboxChecked: false }
+    }
+  }, button)
+}
+
+/** What that window asked last. */
+function askedAbout(app: ElectronApplication): Promise<string> {
+  return app.evaluate(() => String((globalThis as { asked?: string }).asked))
+}
+
 test('signs in with a saved password, also after a restart, and writes it nowhere in the clear', async () => {
   const folder = test.info().outputPath('user-data')
   const server = await startOpenSshServer()
@@ -149,6 +165,18 @@ test('several hosts share a saved password, and one that a host refused is sent 
       await page.keyboard.press('Control+Shift+W')
       await page.getByRole('button', { name: 'End the session and close' }).click()
     }
+
+    // At the other one it is new, so a window of the system asks, where the page cannot answer.
+    await hosts.getByRole('button', { name: 'Edge' }).first().click()
+    await answerNewHost(app, 1)
+    await question.getByRole('button', { name: 'Send it…' }).click()
+    await expect.poll(() => askedAbout(app)).toContain('a saved password to localhost:')
+    await expect(question).toBeVisible()
+    await answerNewHost(app, 0)
+    await question.getByRole('button', { name: 'Send it…' }).click()
+    await expect(page.locator('.xterm-rows:visible')).toContainText('ready>')
+    await page.keyboard.press('Control+Shift+W')
+    await page.getByRole('button', { name: 'End the session and close' }).click()
     await hosts.getByRole('button', { name: 'Edge' }).first().click()
     await expect(page.locator('.xterm-rows:visible')).toContainText('ready>')
     await page.keyboard.press('Control+Shift+W')

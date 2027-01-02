@@ -165,7 +165,9 @@ export type SavedPasswordProblem = (typeof savedPasswordProblems)[number]
 export interface PasswordQuestion {
   /** What the user calls the password. */
   name: string
-  /** It was not chosen for this host. */
+  /** Where it would go, with the port. */
+  host: string
+  /** The user neither saved it for this host nor agreed to send it there. */
   isOtherHost: boolean
   /** A host refused it. */
   wasRefused: boolean

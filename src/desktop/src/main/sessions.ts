@@ -12,6 +12,7 @@ import {
   type HostKeyAnswer,
   type LineSettings,
   type OutputBatch,
+  type PasswordQuestion,
   type SessionChange,
   type SessionStatus,
   type TerminalSize
@@ -29,21 +30,29 @@ const hostKeyAnswers: HostKeyAnswer[] = ['cancel', 'once', 'trust', 'replace']
 export class Sessions {
   readonly #call: Call
   /** The sessions that have not ended. */
-  readonly #live = new Map<string, SessionStatus['state']>()
+  readonly #live = new Map<string, SessionStatus>()
+  /** Asks the user where the page cannot answer. */
+  readonly #confirmHost: (question: PasswordQuestion) => Promise<boolean>
+  /** The sessions that wait for that answer. */
+  readonly #confirming = new Set<string>()
 
-  constructor(connection: () => MessageConnection) {
+  constructor(
+    connection: () => MessageConnection,
+    confirmHost: (question: PasswordQuestion) => Promise<boolean>
+  ) {
     this.#call = callsTo(connection)
+    this.#confirmHost = confirmHost
   }
 
   /** How many shells closing Thirl would end. */
   get shellCount(): number {
-    return [...this.#live.values()].filter((state) => state === 'connected').length
+    return [...this.#live.values()].filter(({ state }) => state === 'connected').length
   }
 
   /** Remembers a change that the engine announced. */
   follow({ sessionId, status }: SessionChange): void {
     if (status.state === 'ended') this.#live.delete(sessionId)
-    else this.#live.set(sessionId, status.state)
+    else this.#live.set(sessionId, status)
   }
 
   /** Forgets every session, because the engine stopped. Returns the changes that it can no longer announce. */
@@ -61,7 +70,7 @@ export class Sessions {
     return this.#call('session/open', request, (answer) => {
       const id = parseSessionId(answer)
       // The engine can stop before it announces the first change.
-      if (!this.#live.has(id)) this.#live.set(id, 'connecting')
+      if (!this.#live.has(id)) this.#live.set(id, { state: 'connecting' })
       return id
     })
   }
@@ -86,9 +95,31 @@ export class Sessions {
     return this.#call('session/skipSavedPassword', { sessionId: checkId(sessionId) }, nothing)
   }
 
-  /** The user wants the saved password sent to the host. */
+  /**
+   * The user wants the saved password sent to the host. For a new host that takes an answer that the page cannot give,
+   * so that a page that was taken over cannot send the password anywhere. Without it, the session keeps asking.
+   */
   useSavedPassword(sessionId: unknown): Promise<Result<void>> {
-    return this.#call('session/useSavedPassword', { sessionId: checkId(sessionId) }, nothing)
+    return this.#useSavedPassword(checkId(sessionId))
+  }
+
+  async #useSavedPassword(sessionId: string): Promise<Result<void>> {
+    const status = this.#live.get(sessionId)
+    const isNew = status?.state === 'awaitingSavedPassword' && status.question.isOtherHost
+    if (isNew) {
+      if (this.#confirming.has(sessionId)) return { ok: true, value: undefined }
+      this.#confirming.add(sessionId)
+      try {
+        const isConfirmed = await this.#confirmHost(status.question)
+        // The answer is about this question, and not about a later one.
+        if (!isConfirmed || this.#live.get(sessionId) !== status) {
+          return { ok: true, value: undefined }
+        }
+      } finally {
+        this.#confirming.delete(sessionId)
+      }
+    }
+    return this.#call('session/useSavedPassword', { sessionId, isHostConfirmed: isNew }, nothing)
   }
 
   /**

@@ -29,6 +29,8 @@ internal sealed class TestHost : ISshTransport
 
         public Task<IShell> Result => _result.Task;
 
+        public bool AllowsOlderAlgorithms => request.AllowsOlderAlgorithms;
+
         /// <summary>Shows a key that has to be accepted, and gives a shell without another word.</summary>
         public TestShell Accept(HostKey key)
         {

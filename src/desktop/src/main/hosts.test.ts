@@ -107,6 +107,38 @@ test('sends the details of a new host, and nothing else', async () => {
   expect(sent).toEqual([['hosts/add', ssh]])
 })
 
+test('passes on that a host may use older algorithms, both ways, and only for SSH', async () => {
+  const older = { ...ssh, allowsOlderAlgorithms: true }
+  const { hosts, sent } = hostsThatAnswer(() => ({
+    hosts: [
+      { id: 'a', ...older },
+      { id: 'b', ...ssh, allowsOlderAlgorithms: false }
+    ],
+    folders: []
+  }))
+
+  expect(await hosts.add(older)).toEqual({
+    ok: true,
+    value: {
+      hosts: [
+        { id: 'a', ...older },
+        { id: 'b', ...ssh }
+      ],
+      folders: []
+    }
+  })
+  await hosts.add({ ...ssh, allowsOlderAlgorithms: false })
+  await hosts.add({ ...ssh, kind: 'telnet', allowsOlderAlgorithms: true })
+  expect(sent).toEqual([
+    ['hosts/add', older],
+    ['hosts/add', ssh],
+    ['hosts/add', { ...ssh, kind: 'telnet' }]
+  ])
+  expect(() => hosts.add({ ...ssh, allowsOlderAlgorithms: 'yes' })).toThrow(
+    'Invalid value from the page'
+  )
+})
+
 test('sends which host to change or to delete', async () => {
   const { hosts, sent } = hostsThatAnswer(() => ({ hosts: [], folders: [] }))
 

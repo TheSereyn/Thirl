@@ -64,6 +64,18 @@ test('parseChange keeps only what belongs to the state', () => {
   expect(parseChange({ ...change, ...asked })).toEqual({ sessionId: 's', status: asked })
 })
 
+test('parseChange names the older algorithms of a connection', () => {
+  const keyExchange = { name: 'curve25519-sha256', isPostQuantum: false }
+  const protection = { kind: 'encrypted', keyExchange, olderAlgorithms: ['aes128-cbc'] }
+  const change = { sessionId: 's', state: 'connected', canBreak: false }
+
+  expect(parseChange({ ...change, protection }).status).toMatchObject({ protection })
+  for (const olderAlgorithms of [undefined, null, 'aes128-cbc', [1]]) {
+    const wrong = { ...protection, olderAlgorithms }
+    expect(() => parseChange({ ...change, protection: wrong })).toThrow('Unexpected message')
+  }
+})
+
 test('parseChange keeps what belongs to a serial port', () => {
   const change = { sessionId: 's', portGroup: null, controlLines: null }
   const connected = { state: 'connected', protection: { kind: 'localSerial' }, canBreak: true }

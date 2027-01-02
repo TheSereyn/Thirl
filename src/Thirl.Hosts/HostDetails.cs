@@ -10,7 +10,7 @@ public sealed record HostDetails
 
     private const int LongestPasswordId = 100;
 
-    private HostDetails(string name, HostKind kind, string address, LineSettings? line, string notes, string? folderId, string? passwordId)
+    private HostDetails(string name, HostKind kind, string address, LineSettings? line, string notes, string? folderId, string? passwordId, bool allowsOlderAlgorithms)
     {
         Name = name;
         Kind = kind;
@@ -19,6 +19,7 @@ public sealed record HostDetails
         Notes = notes;
         FolderId = folderId;
         PasswordId = passwordId;
+        AllowsOlderAlgorithms = allowsOlderAlgorithms;
     }
 
     /// <summary>Can be empty, and need not be unique.</summary>
@@ -41,12 +42,15 @@ public sealed record HostDetails
     /// <summary>The saved password of an SSH host, or null when the user is asked. Only the vault knows whether that is there.</summary>
     public string? PasswordId { get; }
 
+    /// <summary>The user allowed algorithms for this SSH host that are less safe, for when it has no better ones.</summary>
+    public bool AllowsOlderAlgorithms { get; }
+
     /// <summary>The host and port of an SSH host. Null for the other kinds.</summary>
     public HostPlace? Place => Kind == HostKind.Ssh ? HostPlace.Of(Address) : null;
 
     /// <returns>What is wrong with the address, or null when nothing is.</returns>
     /// <exception cref="ArgumentException">Something else is wrong.</exception>
-    public static AddressProblem? Create(string name, HostKind kind, string address, LineSettings? line, string notes, string? folderId, string? passwordId, out HostDetails? details)
+    public static AddressProblem? Create(string name, HostKind kind, string address, LineSettings? line, string notes, string? folderId, string? passwordId, bool allowsOlderAlgorithms, out HostDetails? details)
     {
         ArgumentNullException.ThrowIfNull(name);
         ArgumentNullException.ThrowIfNull(address);
@@ -72,6 +76,11 @@ public sealed record HostDetails
             throw new ArgumentException("The id of the password is not valid.", nameof(passwordId));
         }
 
+        if (allowsOlderAlgorithms && kind != HostKind.Ssh)
+        {
+            throw new ArgumentException("Only an SSH host can have older algorithms.", nameof(allowsOlderAlgorithms));
+        }
+
         var problem = kind switch
         {
             HostKind.Ssh => ParseSsh(address),
@@ -84,7 +93,7 @@ public sealed record HostDetails
             problem = null;
         }
 
-        details = problem is null ? new HostDetails(name, kind, address.Trim(), line, notes, folderId, passwordId) : null;
+        details = problem is null ? new HostDetails(name, kind, address.Trim(), line, notes, folderId, passwordId, allowsOlderAlgorithms) : null;
         return problem;
     }
 
@@ -97,7 +106,7 @@ public sealed record HostDetails
     /// <summary>The same with another saved password, or with none.</summary>
     public HostDetails WithPassword(string? id)
     {
-        return new HostDetails(Name, Kind, Address, Line, Notes, FolderId, id);
+        return new HostDetails(Name, Kind, Address, Line, Notes, FolderId, id, AllowsOlderAlgorithms);
     }
 
     /// <summary>What is left of an address with <see cref="AddressProblem.PasswordInAddress"/> when the colon and what follows it in the username go.</summary>

@@ -270,7 +270,7 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings, Hos
     [JsonRpcMethod("hosts/add", UseSingleObjectParameterDeserialization = true)]
     public Task<HostListInfo> AddHostAsync(AddHostRequest request, CancellationToken cancellationToken)
     {
-        var details = DetailsOf(request.Name, request.Kind, request.Address, request.Line, request.Notes, request.FolderId, request.PasswordId);
+        var details = DetailsOf(request.Name, request.Kind, request.Address, request.Line, request.Notes, request.FolderId, request.PasswordId, request.AllowsOlderAlgorithms);
         var newPassword = NewPasswordOf(request.PasswordId, request.NewPassword, request.PasswordName);
         return SaveHostsAsync(() => _hostPasswords.AddAsync(details, newPassword, cancellationToken));
     }
@@ -278,7 +278,7 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings, Hos
     [JsonRpcMethod("hosts/change", UseSingleObjectParameterDeserialization = true)]
     public Task<HostListInfo> ChangeHostAsync(ChangeHostRequest request, CancellationToken cancellationToken)
     {
-        var details = DetailsOf(request.Name, request.Kind, request.Address, request.Line, request.Notes, request.FolderId, request.PasswordId);
+        var details = DetailsOf(request.Name, request.Kind, request.Address, request.Line, request.Notes, request.FolderId, request.PasswordId, request.AllowsOlderAlgorithms);
         var newPassword = NewPasswordOf(request.PasswordId, request.NewPassword, request.PasswordName);
         return SaveHostsAsync(() => _hostPasswords.ChangeAsync(request.Id, details, newPassword, cancellationToken));
     }
@@ -508,11 +508,11 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings, Hos
         return Refuse(Messages.ToCode(error.Problem), error.Message);
     }
 
-    private static HostDetails DetailsOf(string name, SessionKind kind, string address, LineSettingsInfo? line, string notes, string? folderId, string? passwordId)
+    private static HostDetails DetailsOf(string name, SessionKind kind, string address, LineSettingsInfo? line, string notes, string? folderId, string? passwordId, bool allowsOlderAlgorithms)
     {
         try
         {
-            var problem = Messages.ToDetails(name, kind, address, line, notes, folderId, passwordId, out var details);
+            var problem = Messages.ToDetails(name, kind, address, line, notes, folderId, passwordId, allowsOlderAlgorithms, out var details);
             return details ?? throw RefuseAddress(problem);
         }
         catch (ArgumentException error)

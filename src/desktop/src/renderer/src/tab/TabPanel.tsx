@@ -85,8 +85,8 @@ export const TabPanel = memo(function TabPanel(props: TabPanelProps): React.JSX.
   // The address that is still the one of the saved host stays its session.
   const connectTyped = (typed: Destination): void => {
     const isSame = typed.kind === view.kind && typed.address.trim() === address
-    const { host, passwordId } = view
-    open(isSame ? { ...typed, host, passwordId } : typed)
+    const { host, passwordId, allowsOlderAlgorithms } = view
+    open(isSame && host ? { ...typed, host, passwordId, allowsOlderAlgorithms } : typed)
   }
 
   const connect = useEffectEvent((destination: LinkedDestination) => {

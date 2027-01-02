@@ -186,9 +186,9 @@ export function installFakeApi(): void {
       }
     },
     sessions: {
-      open: async ({ kind, address, line, passwordId }, size) => {
-        const more = line ?? passwordId
-        fake.calls.push(['open', address, size, kind, ...(more ? [more] : [])])
+      open: async ({ kind, address, line, passwordId, allowsOlderAlgorithms }, size) => {
+        const more = [line, passwordId, allowsOlderAlgorithms && 'older'].filter(Boolean)
+        fake.calls.push(['open', address, size, kind, ...more])
         const id = fake.refusal === undefined ? `session-${++opened}` : ''
         await fake.beforeOpened
         return fake.refusal === undefined

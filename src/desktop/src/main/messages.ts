@@ -83,7 +83,8 @@ function parseFolder(value: unknown): Folder {
 }
 
 function parseHost(value: unknown): SavedHost {
-  const { id, name, kind, address, notes, line, folderId, passwordId } = asRecord(value)
+  const host = asRecord(value)
+  const { id, name, kind, address, notes, line, folderId, passwordId, allowsOlderAlgorithms } = host
   return {
     id: asString(id),
     name: asString(name),
@@ -92,7 +93,9 @@ function parseHost(value: unknown): SavedHost {
     notes: asString(notes),
     ...(isThere(line) && { line: parseLine(line) }),
     ...(isThere(folderId) && { folderId: asString(folderId) }),
-    ...(isThere(passwordId) && { passwordId: asString(passwordId) })
+    ...(isThere(passwordId) && { passwordId: asString(passwordId) }),
+    ...(isThere(allowsOlderAlgorithms) &&
+      asBoolean(allowsOlderAlgorithms) && { allowsOlderAlgorithms: true })
   }
 }
 
@@ -268,10 +271,14 @@ function parseHostKey(value: unknown): HostKey {
 }
 
 function parseProtection(value: unknown): Protection {
-  const { kind, keyExchange } = asRecord(value)
+  const { kind, keyExchange, olderAlgorithms } = asRecord(value)
   switch (kind) {
     case 'encrypted':
-      return { kind, keyExchange: parseKeyExchange(keyExchange) }
+      return {
+        kind,
+        keyExchange: parseKeyExchange(keyExchange),
+        olderAlgorithms: asArray(olderAlgorithms).map(asString)
+      }
     case 'notEncrypted':
     case 'localSerial':
       return { kind }

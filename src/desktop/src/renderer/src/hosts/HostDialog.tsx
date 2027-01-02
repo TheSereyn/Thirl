@@ -18,6 +18,7 @@ import { useDestination } from '../session/useDestination'
 import { kindNames } from '../session/words'
 import { openVault, useVault } from '../vault/useVault'
 import styles from './HostDialog.module.css'
+import { OlderAlgorithmsField } from './OlderAlgorithmsField'
 import { PasswordFields, type PasswordChoice } from './PasswordFields'
 import { PlaceField } from './PlaceField'
 import { existingFolderId, type FolderPlace } from './tree'
@@ -67,7 +68,9 @@ function HostForm(props: HostDialogProps): React.JSX.Element {
   const [notes, setNotes] = useState(host?.notes ?? '')
   const [wanted, setWanted] = useState(host ? host.folderId : props.folderId)
   const folderId = existingFolderId(folders, wanted)
-  const input = useDestination(host ?? session ?? { kind: 'ssh', address: '' })
+  const start = host ?? session ?? { kind: 'ssh', address: '' }
+  const input = useDestination(start)
+  const [allowsOlder, setAllowsOlder] = useState(start.allowsOlderAlgorithms ?? false)
   const { kind, address, port, line, destination } = input
   const { problem, isSaving, save } = useSave()
   const id = useId()
@@ -89,7 +92,13 @@ function HostForm(props: HostDialogProps): React.JSX.Element {
   }, [problem])
 
   const change = async (): Change => {
-    const details = { ...destination, name, notes, ...(folderId && { folderId }) }
+    const details = {
+      ...destination,
+      name,
+      notes,
+      ...(folderId && { folderId }),
+      ...(kind === 'ssh' && allowsOlder && { allowsOlderAlgorithms: true })
+    }
     if (kind !== 'ssh' || choice === 'ask') return onSave(details)
     if (choice === 'saved') return onSave({ ...details, passwordId: host?.passwordId })
     if (choice === 'existing') return onSave({ ...details, passwordId: chosenId })
@@ -193,6 +202,7 @@ function HostForm(props: HostDialogProps): React.JSX.Element {
           isWorking={isSaving}
         />
       )}
+      {kind === 'ssh' && <OlderAlgorithmsField isOn={allowsOlder} onChange={setAllowsOlder} />}
       {folders.length > 0 && (
         <PlaceField
           label="Folder"

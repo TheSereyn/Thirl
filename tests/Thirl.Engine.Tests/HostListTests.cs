@@ -125,7 +125,35 @@ public sealed class HostListTests : IDisposable
         await Assert.That(await engine.RefusalAsync("hosts/add", new { name = new string('a', 101), kind = "ssh", address = Address, notes = "" }, cancellationToken)).IsEqualTo(InvalidParams);
         await Assert.That(await engine.RefusalAsync("hosts/add", new { name = "a\nb", kind = "ssh", address = Address, notes = "" }, cancellationToken)).IsEqualTo(InvalidParams);
         await Assert.That(await engine.RefusalAsync("hosts/add", new { name = "", kind = "ssh", address = Address, notes = new string('a', 10_001) }, cancellationToken)).IsEqualTo(InvalidParams);
+        await Assert.That(await engine.RefusalAsync("hosts/add", new { name = "", kind = "telnet", address = Address, notes = "", allowsOlderAlgorithms = true }, cancellationToken)).IsEqualTo(InvalidParams);
         await Assert.That(File.Exists(HostsFile)).IsFalse();
+    }
+
+    [Test]
+    public async Task AddAndChange_OfAHostWithOlderAlgorithms_AreRememberedOnlyWhileItAllowsThem(CancellationToken cancellationToken)
+    {
+        await using (var engine = new EngineClient(_dataFolder))
+        {
+            await engine.CallAsync("hosts/add", new { name = "", kind = "ssh", address = "switch-1", notes = "", allowsOlderAlgorithms = true }, cancellationToken);
+            await engine.CallAsync("hosts/add", new { name = "", kind = "ssh", address = "switch-2", notes = "" }, cancellationToken);
+        }
+
+        var hosts = (await ReadAsync(cancellationToken)).GetProperty("hosts").EnumerateArray().ToList();
+        await Assert.That(hosts.Select(AllowsOlder)).IsEquivalentTo([true, false], CollectionOrdering.Matching);
+
+        await using (var engine = new EngineClient(_dataFolder))
+        {
+            await engine.CallAsync("hosts/change", new { id = hosts[0].GetProperty("id").GetString(), name = "", kind = "ssh", address = "switch-1", notes = "", allowsOlderAlgorithms = false }, cancellationToken);
+        }
+
+        await Assert.That((await ReadAsync(cancellationToken)).GetProperty("hosts").EnumerateArray().Any(AllowsOlder)).IsFalse();
+        // An earlier Thirl reads a file without it, and takes one with it for damaged.
+        await Assert.That(await File.ReadAllTextAsync(HostsFile, cancellationToken)).DoesNotContain("lgorithms");
+
+        static bool AllowsOlder(JsonElement host)
+        {
+            return host.TryGetProperty("allowsOlderAlgorithms", out var allows) && allows.GetBoolean();
+        }
     }
 
     [Test]

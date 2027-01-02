@@ -78,12 +78,12 @@ public sealed partial class SshTransport(TimeSpan stepLimit, TimeSpan heartBeat)
                 throw new HostKeyRefusedException("The host's key was not accepted.", error);
             }
 
-            var why = reason ?? ReasonOf(error, connection);
+            var endReason = reason ?? ReasonOf(error, connection);
             throw new TransportException("The host could not be reached or refused to sign in.", error)
             {
-                Reason = why,
+                Reason = endReason,
                 SignInMethods = MethodsWantedIn(error),
-                OlderAlgorithms = why == EndReason.NoSharedAlgorithm ? await FindOlderOnesAsync(request, cancellationToken) : null,
+                OlderAlgorithms = endReason == EndReason.NoSharedAlgorithm ? await FindOlderOnesAsync(request, cancellationToken) : null,
             };
         }
     }
@@ -98,9 +98,9 @@ public sealed partial class SshTransport(TimeSpan stepLimit, TimeSpan heartBeat)
     {
         return request.AllowsOlderAlgorithms
             ? []
-            : await Task.Run(TryAsync, CancellationToken.None).WaitAsync(cancellationToken);
+            : await Task.Run(ConnectOnceMoreAsync, CancellationToken.None).WaitAsync(cancellationToken);
 
-        async Task<IReadOnlyList<string>?> TryAsync()
+        async Task<IReadOnlyList<string>?> ConnectOnceMoreAsync()
         {
             var (host, port, username) = (request.Address.Host, request.Address.Port, request.Address.Username);
             using var none = new NoneAuthenticationMethod(username);
@@ -111,17 +111,24 @@ public sealed partial class SshTransport(TimeSpan stepLimit, TimeSpan heartBeat)
             client.HostKeyReceived += (_, offer) =>
             {
                 offer.CanTrust = false;
-                found = Algorithms.OlderOnesOf(connection);
+                // None when it is no longer the host that refused, for example another one behind the same address.
+                found = Algorithms.OlderOnesOf(connection) is { Count: > 0 } names ? names : null;
             };
             // This always fails, because a refused key ends it as well.
             var connecting = client.ConnectAsync(cancellationToken);
             await connecting.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-            if (found is null && connecting.Exception?.InnerException is { } error && ReasonOf(error, connection) == EndReason.NoSharedAlgorithm)
+            if (found is not null || connecting.Exception?.InnerException is not { } error)
             {
-                found = [];
+                return found;
             }
 
-            return found;
+            if (ReasonOf(error, connection) == EndReason.NoSharedAlgorithm)
+            {
+                return [];
+            }
+
+            await Console.Error.WriteLineAsync($"The older algorithms of a host could not be found: {error.GetType().Name}", CancellationToken.None);
+            return null;
         }
     }
 

@@ -95,6 +95,25 @@ test('for a saved host, it turns on the setting of the host and connects again',
   ])
 })
 
+test('keeps the username that the user typed for a saved host without one', async () => {
+  const page = await openReady((fake) => {
+    fake.hosts = [{ id: 'a', name: 'Core', kind: 'ssh', address: 'switch-1', notes: '' }]
+    fake.refusal = 1007
+  })
+  await page.locator('[data-row="a"]').click()
+  await page.getByRole('dialog', { name: 'Who signs in?' }).waitFor()
+  await page.evaluate(() => (window.fake.refusal = undefined))
+  await page.keyboard.type('admin')
+  await page.keyboard.press('Enter')
+  await opened(page, 2)
+  await change(page, needing('aes128-cbc'))
+  await page.getByRole('button', allow).click()
+
+  const [, , last] = await opened(page, 3)
+  expect(last).toContain('admin@switch-1')
+  expect(last).toContain('older')
+})
+
 test('says so when the saved host cannot be changed, and does not connect', async () => {
   const page = await openCore()
   await change(page, needing('aes128-cbc'))

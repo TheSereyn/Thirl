@@ -11,6 +11,7 @@ import { EndedNotice } from '../session/EndedNotice'
 import { HostKeyPrompt } from '../session/HostKeyPrompt'
 import { ProtectionBadge } from '../session/ProtectionBadge'
 import { PasteNotice } from '../session/PasteNotice'
+import { useAllowOlder } from '../session/useAllowOlder'
 import { OlderAlgorithmsHelp } from '../session/OlderAlgorithmsHelp'
 import { PermissionHelp } from '../session/PermissionHelp'
 import { NewSession } from '../session/NewSession'
@@ -115,24 +116,11 @@ export const TabPanel = memo(function TabPanel(props: TabPanelProps): React.JSX.
   const connected = status?.state === 'connected'
   const problem =
     status?.state === 'ended' ? describeEnd(view, status) : describeOpenFailure(openFailure)
-  const allowOlder = (): Change | undefined => {
-    if (saved) return allowFor(saved)
-    session.replace({ ...destinationOf(view), host: view.host, allowsOlderAlgorithms: true })
-    return undefined
-  }
-
-  const allowFor = async ({ id, ...details }: SavedHost): Change => {
-    const allowed = { ...details, allowsOlderAlgorithms: true }
-    const result = await onHosts(window.api.hosts.change(id, allowed))
-    const host = result.ok && result.value.hosts.find((host) => host.id === id)
-    if (host) session.replace(linkedTo(host))
-    return result
-  }
-
+  const allowOlder = useAllowOlder({ view, saved, session, onHosts })
   // Not for details that the host had before, because the next session does not use them.
   const needsOlder = status?.state === 'ended' && status.olderAlgorithms?.length && !isEarlier
   const help = needsOlder ? (
-    <OlderAlgorithmsHelp host={saved && titleOf(saved)} onAllow={allowOlder} />
+    <OlderAlgorithmsHelp hostTitle={saved && titleOf(saved)} onAllow={allowOlder} />
   ) : (
     status?.state === 'ended' && status.portGroup && <PermissionHelp group={status.portGroup} />
   )

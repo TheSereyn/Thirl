@@ -7,11 +7,11 @@ interface Save {
   /** Why the last change was not saved. */
   problem: SaveProblem | undefined
   isSaving: boolean
-  /** Makes a change, and closes the dialog once it is saved, unless it stays for more. */
+  /** Makes a change, and closes the dialog, if it is in one, once it is saved, unless it stays for more. */
   save: (change: () => Promise<Result<unknown>>, options?: { stays: boolean }) => void
 }
 
-/** For a dialog that changes the saved hosts. */
+/** For a dialog, or a part of a tab, that changes the saved hosts. */
 export function useSave(): Save {
   const close = useContext(CloseDialog)
   const [problem, setProblem] = useState<SaveProblem>()

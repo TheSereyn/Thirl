@@ -6,22 +6,18 @@ import styles from './OlderAlgorithmsHelp.module.css'
 
 interface OlderAlgorithmsHelpProps {
   /** What the list calls the saved host of the session. Without one, it counts for the session only. */
-  host: string | undefined
+  hostTitle: string | undefined
   /** Allows them, and connects again. Returns the change to the saved host, when there is one. */
   onAllow: () => Change | undefined
 }
 
 /** Offers to allow older algorithms, when the host has nothing newer and allowing them helps. */
 export function OlderAlgorithmsHelp(props: OlderAlgorithmsHelpProps): React.JSX.Element {
-  const { host, onAllow } = props
+  const { hostTitle, onAllow } = props
   const { problem, isSaving, save } = useSave()
   const titleId = useId()
 
-  const allow = (): void => {
-    if (isSaving) return
-    const change = onAllow()
-    if (change) save(() => change)
-  }
+  const allow = (): void => save(async () => (await onAllow()) ?? { ok: true, value: undefined })
 
   return (
     <section className={`stack ${styles.help}`} aria-labelledby={titleId}>
@@ -30,9 +26,9 @@ export function OlderAlgorithmsHelp(props: OlderAlgorithmsHelpProps): React.JSX.
       </h3>
       <OlderAlgorithmsWarning />
       <p>
-        {host === undefined
+        {hostTitle === undefined
           ? 'This counts for this session only. Save the session as a host to keep it.'
-          : `This turns on the setting for ${host}.`}
+          : `This turns on the setting for ${hostTitle}.`}
       </p>
       {problem && (
         <p className={styles.problem} role="alert">
@@ -40,7 +36,7 @@ export function OlderAlgorithmsHelp(props: OlderAlgorithmsHelpProps): React.JSX.
         </p>
       )}
       <div>
-        <button type="button" onClick={allow}>
+        <button type="button" disabled={isSaving} onClick={allow}>
           Allow and connect
         </button>
       </div>

@@ -188,7 +188,7 @@ export function describeLine(line: LineSettings): string {
 
 function describeAlgorithms(address: string, older: string[] | undefined): string {
   if (!older) {
-    return `${address} offers no algorithm that Thirl allows. Update the SSH server on the host.`
+    return `${address} offers no algorithm that Thirl allows. Try again, or update the SSH server on the host.`
   }
   if (older.length === 0) {
     return `${address} needs algorithms that Thirl does not have. Update the SSH server on the host.`

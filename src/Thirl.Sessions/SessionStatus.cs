@@ -51,7 +51,8 @@ public abstract record SessionStatus
     /// <param name="Reason">Why.</param>
     /// <param name="SignInMethods">What the host wants, for <see cref="EndReason.NoSupportedSignIn"/>. Otherwise empty.</param>
     /// <param name="PortGroup">Who may use the port, for <see cref="EndReason.NoPermission"/>, when that is known.</param>
-    public sealed record Ended(EndReason Reason, IReadOnlyList<string> SignInMethods, PortGroup? PortGroup = null) : SessionStatus;
+    /// <param name="OlderAlgorithms">For <see cref="EndReason.NoSharedAlgorithm"/>, the older algorithms that a session would rely on if the user allowed them for the host. Empty when that would not help, and null when it is not known.</param>
+    public sealed record Ended(EndReason Reason, IReadOnlyList<string> SignInMethods, PortGroup? PortGroup = null, IReadOnlyList<string>? OlderAlgorithms = null) : SessionStatus;
 }
 
 /// <summary>Why a session ended. The interface turns each reason into words.</summary>

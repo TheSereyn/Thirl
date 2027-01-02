@@ -11,6 +11,9 @@ public class TransportException : Exception
     /// <summary>Who may use the serial port, for <see cref="EndReason.NoPermission"/>, when that is known.</summary>
     public PortGroup? PortGroup { get; init; }
 
+    /// <summary>The older algorithms that the host needs, as <see cref="SessionStatus.Ended"/> has them.</summary>
+    public IReadOnlyList<string>? OlderAlgorithms { get; init; }
+
     public TransportException()
     {
     }

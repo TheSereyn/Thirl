@@ -347,7 +347,7 @@ public sealed class Session : IAsyncDisposable
         catch (TransportException error)
         {
             await Console.Error.WriteLineAsync($"Session {Id} failed: {error.InnerException?.GetType().Name ?? error.Message}", CancellationToken.None);
-            return new SessionStatus.Ended(error.Reason, error.SignInMethods, error.PortGroup);
+            return new SessionStatus.Ended(error.Reason, error.SignInMethods, error.PortGroup, error.OlderAlgorithms);
         }
     }
 

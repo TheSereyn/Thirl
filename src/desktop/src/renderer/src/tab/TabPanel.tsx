@@ -4,12 +4,14 @@ import type { SavedHost } from '../../../shared/hosts'
 import type { Destination } from '../../../shared/session'
 import type { HostTask } from '../hosts/HostDialogs'
 import type { Change } from '../hosts/useHosts'
+import { titleOf } from '../hosts/words'
 import { ChangedKeyPrompt } from '../session/ChangedKeyPrompt'
 import { ControlLineButtons } from '../session/ControlLineButtons'
 import { EndedNotice } from '../session/EndedNotice'
 import { HostKeyPrompt } from '../session/HostKeyPrompt'
 import { ProtectionBadge } from '../session/ProtectionBadge'
 import { PasteNotice } from '../session/PasteNotice'
+import { OlderAlgorithmsHelp } from '../session/OlderAlgorithmsHelp'
 import { PermissionHelp } from '../session/PermissionHelp'
 import { NewSession } from '../session/NewSession'
 import { PasswordPrompt } from '../session/PasswordPrompt'
@@ -113,8 +115,26 @@ export const TabPanel = memo(function TabPanel(props: TabPanelProps): React.JSX.
   const connected = status?.state === 'connected'
   const problem =
     status?.state === 'ended' ? describeEnd(view, status) : describeOpenFailure(openFailure)
-  const help = status?.state === 'ended' && status.portGroup && (
-    <PermissionHelp group={status.portGroup} />
+  const allowOlder = (): Change | undefined => {
+    if (saved) return allowFor(saved)
+    session.replace({ ...destinationOf(view), host: view.host, allowsOlderAlgorithms: true })
+    return undefined
+  }
+
+  const allowFor = async ({ id, ...details }: SavedHost): Change => {
+    const allowed = { ...details, allowsOlderAlgorithms: true }
+    const result = await onHosts(window.api.hosts.change(id, allowed))
+    const host = result.ok && result.value.hosts.find((host) => host.id === id)
+    if (host) session.replace(linkedTo(host))
+    return result
+  }
+
+  // Not for details that the host had before, because the next session does not use them.
+  const needsOlder = status?.state === 'ended' && status.olderAlgorithms?.length && !isEarlier
+  const help = needsOlder ? (
+    <OlderAlgorithmsHelp host={saved && titleOf(saved)} onAllow={allowOlder} />
+  ) : (
+    status?.state === 'ended' && status.portGroup && <PermissionHelp group={status.portGroup} />
   )
   const canBreak = connected && status.canBreak
   const noUsername = openFailure === 'missingUsername'

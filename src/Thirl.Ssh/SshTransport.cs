@@ -73,13 +73,55 @@ public sealed partial class SshTransport(TimeSpan stepLimit, TimeSpan heartBeat)
                 request.Refused();
             }
 
-            throw refused
-                ? new HostKeyRefusedException("The host's key was not accepted.", error)
-                : new TransportException("The host could not be reached or refused to sign in.", error)
-                {
-                    Reason = reason ?? ReasonOf(error, connection),
-                    SignInMethods = MethodsWantedIn(error),
-                };
+            if (refused)
+            {
+                throw new HostKeyRefusedException("The host's key was not accepted.", error);
+            }
+
+            var why = reason ?? ReasonOf(error, connection);
+            throw new TransportException("The host could not be reached or refused to sign in.", error)
+            {
+                Reason = why,
+                SignInMethods = MethodsWantedIn(error),
+                OlderAlgorithms = why == EndReason.NoSharedAlgorithm ? await FindOlderOnesAsync(request, cancellationToken) : null,
+            };
+        }
+    }
+
+    /// <summary>
+    /// The older algorithms that a session would rely on if the user allowed them for the host. SSH.NET only tells the
+    /// first thing that the two sides do not share, so this connects once more and offers them too. It refuses every
+    /// key, so it never signs in.
+    /// </summary>
+    /// <returns>None when that would not help. Null when the host did not get that far this time.</returns>
+    private async Task<IReadOnlyList<string>?> FindOlderOnesAsync(ConnectRequest request, CancellationToken cancellationToken)
+    {
+        return request.AllowsOlderAlgorithms
+            ? []
+            : await Task.Run(TryAsync, CancellationToken.None).WaitAsync(cancellationToken);
+
+        async Task<IReadOnlyList<string>?> TryAsync()
+        {
+            var (host, port, username) = (request.Address.Host, request.Address.Port, request.Address.Username);
+            using var none = new NoneAuthenticationMethod(username);
+            var connection = new ConnectionInfo(host, port, username, none) { Timeout = stepLimit };
+            Algorithms.Restrict(connection, request.PreferredKeyTypes, allowsOlder: true);
+            using var client = new SshClient(connection);
+            IReadOnlyList<string>? found = null;
+            client.HostKeyReceived += (_, offer) =>
+            {
+                offer.CanTrust = false;
+                found = Algorithms.OlderOnesOf(connection);
+            };
+            // This always fails, because a refused key ends it as well.
+            var connecting = client.ConnectAsync(cancellationToken);
+            await connecting.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            if (found is null && connecting.Exception?.InnerException is { } error && ReasonOf(error, connection) == EndReason.NoSharedAlgorithm)
+            {
+                found = [];
+            }
+
+            return found;
         }
     }
 

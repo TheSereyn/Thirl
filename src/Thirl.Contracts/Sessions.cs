@@ -152,6 +152,7 @@ public sealed record StopRetryingRequest(string SessionId);
 /// <param name="Reason">Why it ended, in <see cref="SessionPhase.Ended"/>, or dropped, in <see cref="SessionPhase.WaitingToReconnect"/>. A code, such as <c>closedByHost</c>.</param>
 /// <param name="SignInMethods">What the host wants, when it ended because Thirl supports none of it. Names from SSH, such as <c>publickey</c>.</param>
 /// <param name="PortGroup">Whose members may use the serial port, when it ended because the user may not and this is known.</param>
+/// <param name="OlderAlgorithms">The older algorithms that the host needs, when it ended because the two share none that are allowed. Empty when allowing them would not help, and null when that is not known.</param>
 /// <param name="Again">Whether the last answer was wrong, in <see cref="SessionPhase.AwaitingPassword"/> and <see cref="SessionPhase.AwaitingAnswers"/>.</param>
 /// <param name="SavedPassword">Why the saved password did not sign it in, likewise, when it has one. A code, such as <c>refused</c>.</param>
 /// <param name="RefusedPassword">The saved password that the host refused, likewise, also when a typed one was wrong after that.</param>
@@ -172,6 +173,7 @@ public sealed record SessionChanged(
     string? Reason = null,
     IReadOnlyList<string>? SignInMethods = null,
     PortGroupInfo? PortGroup = null,
+    IReadOnlyList<string>? OlderAlgorithms = null,
     bool? Again = null,
     string? SavedPassword = null,
     RefusedPasswordInfo? RefusedPassword = null,

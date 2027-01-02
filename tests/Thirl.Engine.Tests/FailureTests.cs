@@ -1,11 +1,18 @@
 using System.Net;
 using System.Net.Sockets;
+using System.Text.Json;
 
 namespace Thirl.Engine.Tests;
 
 /// <summary>Every way in which a connection can fail has a reason of its own.</summary>
 public sealed class FailureTests
 {
+    private static async Task<JsonElement> EndedAsync(EngineClient engine, OpenSshServer server, bool allowsOlderAlgorithms, CancellationToken cancellationToken)
+    {
+        var session = await engine.OpenAsync(server.Address, cancellationToken, allowsOlderAlgorithms: allowsOlderAlgorithms);
+        return await engine.WaitForAsync(session, "ended", cancellationToken);
+    }
+
     private static readonly TimeSpan _shortLimit = TimeSpan.FromSeconds(2);
 
     [Test]
@@ -63,18 +70,39 @@ public sealed class FailureTests
 
     [Test]
     [RequiresOpenSshServer]
-    [Arguments("KexAlgorithms diffie-hellman-group14-sha1")]
-    [Arguments("Ciphers aes128-cbc")]
-    [Arguments("HostKeyAlgorithms ssh-rsa")]
-    [Arguments("MACs hmac-sha1")]
-    public async Task Open_WhenTheHostOffersOnlyLegacyAlgorithms_SaysSo(string option, CancellationToken cancellationToken)
+    [Arguments("KexAlgorithms diffie-hellman-group14-sha1", "diffie-hellman-group14-sha1")]
+    [Arguments("Ciphers aes128-cbc", "aes128-cbc,hmac-sha1")]
+    [Arguments("HostKeyAlgorithms ssh-rsa", "ssh-rsa")]
+    [Arguments("MACs hmac-sha1", "hmac-sha1")]
+    public async Task Open_WhenTheHostOffersOnlyOlderAlgorithms_SaysWhichItNeeds(string option, string needed, CancellationToken cancellationToken)
     {
         // The usual ciphers need no MAC, so a host with a legacy MAC alone also needs an older cipher.
         await using var legacy = await OpenSshServer.StartAsync("--option", option, "--option", option.StartsWith("Ciphers", StringComparison.Ordinal) ? "MACs hmac-sha1" : "Ciphers aes256-ctr", "--host-key", "rsa");
 
-        await Assert.That(await ReasonAsync(legacy.Address, cancellationToken)).IsEqualTo("noSharedAlgorithm");
+        await using var engine = new EngineClient();
+
+        var ended = await EndedAsync(engine, legacy, allowsOlderAlgorithms: false, cancellationToken);
+
+        await Assert.That(ended.GetProperty("reason").GetString()).IsEqualTo("noSharedAlgorithm");
+        await Assert.That(ended.GetProperty("olderAlgorithms").EnumerateArray().Select(name => name.GetString() ?? "")).IsEquivalentTo(needed.Split(','));
         await legacy.DisposeAsync();
         await Assert.That(legacy.Log).DoesNotContain("userauth-request");
+    }
+
+    [Test]
+    [RequiresOpenSshServer]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task Open_WhenOlderAlgorithmsWouldNotHelp_NamesNone(bool isAllowed, CancellationToken cancellationToken)
+    {
+        // Thirl has no umac at all. The key exchange alone would be a matter of allowing it.
+        await using var odd = await OpenSshServer.StartAsync("--option", "MACs umac-64@openssh.com", "--option", "Ciphers aes256-ctr", "--option", "KexAlgorithms diffie-hellman-group14-sha1");
+        await using var engine = new EngineClient();
+
+        var ended = await EndedAsync(engine, odd, isAllowed, cancellationToken);
+
+        await Assert.That(ended.GetProperty("reason").GetString()).IsEqualTo("noSharedAlgorithm");
+        await Assert.That(ended.GetProperty("olderAlgorithms").GetArrayLength()).IsEqualTo(0);
     }
 
     [Test]

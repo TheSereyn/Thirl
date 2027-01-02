@@ -227,7 +227,10 @@ function parseStatus(message: Record<string, unknown>): SessionStatus {
         state: message.state,
         reason: asEndReason(message.reason),
         signInMethods: asArray(message.signInMethods).map(asString),
-        ...(isThere(message.portGroup) && { portGroup: parsePortGroup(message.portGroup) })
+        ...(isThere(message.portGroup) && { portGroup: parsePortGroup(message.portGroup) }),
+        ...(isThere(message.olderAlgorithms) && {
+          olderAlgorithms: asArray(message.olderAlgorithms).map(asString)
+        })
       }
     default:
       throw unexpected()

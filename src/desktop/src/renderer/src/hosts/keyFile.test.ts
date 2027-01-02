@@ -53,7 +53,7 @@ test('does not save without a key file, and says so', async () => {
 
   await form.getByRole('alert').getByText('Choose a key file first').waitFor()
   const path = field(form)
-  await expect.poll(() => path.evaluate((input) => input === document.activeElement)).toBe(true)
+  await expect.poll(() => path.evaluate((path) => path === document.activeElement)).toBe(true)
   // The user closes the window without choosing one.
   await form.getByRole('button', { name: 'Choose file…' }).click()
   await form.getByRole('button', { name: 'Save' }).click()

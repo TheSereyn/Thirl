@@ -1,18 +1,22 @@
 .field {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-2xs);
 }
 
 .row {
     display: flex;
+    align-items: start;
     gap: var(--space-xs);
 }
 
-.row input {
+.row textarea {
     flex: 1;
     min-inline-size: 0;
     font-weight: var(--font-weight-body);
-    text-overflow: ellipsis;
+    field-sizing: content;
+    overflow-wrap: anywhere;
+    resize: none;
 }
 
 .hint {

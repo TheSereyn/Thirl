@@ -38,9 +38,11 @@ export function KeyFileField(props: KeyFileFieldProps): React.JSX.Element {
     <div className={styles.field}>
       <label htmlFor={`${id}-path`}>Key file</label>
       <div className={styles.row}>
-        <input
+        {/* Grows, so that the name at the end of a long path is in sight. */}
+        <textarea
           id={`${id}-path`}
           readOnly
+          rows={1}
           value={path ?? ''}
           placeholder="None chosen"
           aria-invalid={!!problem}

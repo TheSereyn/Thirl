@@ -341,17 +341,14 @@ test('waits with Reconnect until the engine is back, and says so when it does no
   expect(await reconnect.isEnabled()).toBe(false)
 })
 
-test('names what the host wants when Thirl cannot sign in', async () => {
+test('names what the host wants when Thirl does not support it', async () => {
   const page = await openReady()
   await connect(page)
 
-  const signInMethods = ['publickey', 'gssapi-with-mic', 'gssapi-keyex', 'sm2-key@corp.example']
+  const signInMethods = ['gssapi-with-mic', 'gssapi-keyex', 'sm2-key@corp.example']
   await change(page, { state: 'ended', reason: 'noSupportedSignIn', signInMethods })
 
-  await page
-    .getByRole('alert')
-    .getByText('asks for an SSH key or Kerberos or “sm2-key@corp.example”')
-    .waitFor()
+  await page.getByRole('alert').getByText('asks for Kerberos or “sm2-key@corp.example”').waitFor()
 })
 
 test('asks for the password again when it was wrong', async () => {

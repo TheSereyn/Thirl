@@ -24,17 +24,23 @@ public abstract record SessionStatus
     /// <summary>The user decides whether the saved password goes to this host, or types the password.</summary>
     public sealed record AwaitingSavedPassword(SavedPasswordQuestion Question) : SessionStatus;
 
+    /// <summary>The key file needs its passphrase.</summary>
+    /// <param name="Again">The last one did not open it.</param>
+    public sealed record AwaitingPassphrase(bool Again) : SessionStatus;
+
     /// <param name="Again">The host refused the last password.</param>
     /// <param name="Saved">Why the saved password did not sign the session in, if there is one.</param>
     /// <param name="Refused">The saved password that the host refused, now or before, and that is still the same.</param>
-    public sealed record AwaitingPassword(bool Again, SavedPasswordProblem? Saved = null, SavedPasswordVersion? Refused = null) : SessionStatus;
+    /// <param name="Key">Why the key did not do, if the session has one and the user does not know yet.</param>
+    public sealed record AwaitingPassword(bool Again, SavedPasswordProblem? Saved = null, SavedPasswordVersion? Refused = null, KeyResult? Key = null) : SessionStatus;
 
     /// <summary>The host asks questions of its own.</summary>
     /// <param name="Asked">The questions.</param>
     /// <param name="CanSave">They only ask for the password, so the user can save the answer.</param>
     /// <param name="Saved">Why the saved password did not answer them, if they ask for it.</param>
     /// <param name="Refused">Likewise, when they only ask for the password.</param>
-    public sealed record AwaitingAnswers(HostQuestions Asked, bool CanSave, SavedPasswordProblem? Saved = null, SavedPasswordVersion? Refused = null) : SessionStatus;
+    /// <param name="Key">Why the key did not do, likewise.</param>
+    public sealed record AwaitingAnswers(HostQuestions Asked, bool CanSave, SavedPasswordProblem? Saved = null, SavedPasswordVersion? Refused = null, KeyResult? Key = null) : SessionStatus;
 
     /// <param name="Protection">What protects it on its way to the host.</param>
     /// <param name="CanBreak">Whether it can send a break.</param>
@@ -52,7 +58,8 @@ public abstract record SessionStatus
     /// <param name="SignInMethods">What the host wants, for <see cref="EndReason.NoSupportedSignIn"/>. Otherwise empty.</param>
     /// <param name="PortGroup">Who may use the port, for <see cref="EndReason.NoPermission"/>, when that is known.</param>
     /// <param name="OlderAlgorithms">For <see cref="EndReason.NoSharedAlgorithm"/>, the older algorithms that a session would rely on if the user allowed them for the host. Empty when that would not help, and null when it is not known.</param>
-    public sealed record Ended(EndReason Reason, IReadOnlyList<string> SignInMethods, PortGroup? PortGroup = null, IReadOnlyList<string>? OlderAlgorithms = null) : SessionStatus;
+    /// <param name="Key">What came of the user's key, if the host got that far and it did not sign the user in.</param>
+    public sealed record Ended(EndReason Reason, IReadOnlyList<string> SignInMethods, PortGroup? PortGroup = null, IReadOnlyList<string>? OlderAlgorithms = null, KeyResult? Key = null) : SessionStatus;
 }
 
 /// <summary>Why a session ended. The interface turns each reason into words.</summary>

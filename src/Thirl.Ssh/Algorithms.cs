@@ -9,6 +9,9 @@ namespace Thirl.Ssh;
 /// </summary>
 internal static class Algorithms
 {
+    /// <summary>A signature with an RSA key and SHA-1. Also the name of every RSA key.</summary>
+    public const string RsaWithSha1 = "ssh-rsa";
+
     /// <summary>Each combines a post-quantum method with a classical one, so it is as safe as the better of the two.</summary>
     private static readonly string[] _postQuantum =
     [
@@ -69,7 +72,7 @@ internal static class Algorithms
     ];
 
     /// <summary>The usual RSA key of a host, but signed with SHA-1.</summary>
-    private static readonly string[] _olderHostKeys = ["ssh-rsa"];
+    private static readonly string[] _olderHostKeys = [RsaWithSha1];
 
     /// <summary>In CBC mode, in which an attacker on the way can learn some of what was sent.</summary>
     private static readonly string[] _olderCiphers =
@@ -93,7 +96,7 @@ internal static class Algorithms
     /// <param name="allowsOlder">Whether to offer the older ones as well. The two sides use one only where they share nothing better, or for a key that the user trusts already.</param>
     public static void Restrict(ConnectionInfo connection, IReadOnlyList<string> preferredKeyTypes, bool allowsOlder)
     {
-        connection.HostKeyAlgorithms["ssh-rsa"] = Sha1RsaSignature.HostAlgorithmOf;
+        connection.HostKeyAlgorithms[RsaWithSha1] = Sha1RsaSignature.HostAlgorithmOf;
         string[] hostKeys = [.. _hostKeys, .. Older(_olderHostKeys)];
         Keep(connection.KeyExchangeAlgorithms, [.. _postQuantum, .. _classical, .. Older(_olderKeyExchanges)]);
         Keep(connection.HostKeyAlgorithms, [.. hostKeys.OrderByDescending(name => preferredKeyTypes.Contains(KeyTypeOf(name)))]);
@@ -134,7 +137,7 @@ internal static class Algorithms
     /// <summary>An RSA key has one type, and several algorithms that sign with it.</summary>
     private static string KeyTypeOf(string algorithm)
     {
-        return algorithm.StartsWith("rsa-", StringComparison.Ordinal) ? "ssh-rsa" : algorithm;
+        return algorithm.StartsWith("rsa-", StringComparison.Ordinal) ? RsaWithSha1 : algorithm;
     }
 
     /// <summary>Leaves only the named algorithms, in this order.</summary>

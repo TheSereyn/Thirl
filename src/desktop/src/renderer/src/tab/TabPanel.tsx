@@ -15,6 +15,7 @@ import { useAllowOlder } from '../session/useAllowOlder'
 import { OlderAlgorithmsHelp } from '../session/OlderAlgorithmsHelp'
 import { PermissionHelp } from '../session/PermissionHelp'
 import { NewSession } from '../session/NewSession'
+import { PassphrasePrompt } from '../session/PassphrasePrompt'
 import { PasswordPrompt } from '../session/PasswordPrompt'
 import { QuestionsPrompt } from '../session/QuestionsPrompt'
 import { QuickConnect } from '../session/QuickConnect'
@@ -88,10 +89,9 @@ export const TabPanel = memo(function TabPanel(props: TabPanelProps): React.JSX.
   // The address that is still the one of the saved host stays its session.
   const connectTyped = (typed: Destination): void => {
     const isSame = typed.kind === view.kind && typed.address.trim() === address
-    const { host, passwordId } = view
+    const { host } = view
     // As it is now, because the user can have changed it since.
-    const { allowsOlderAlgorithms } = saved ?? view
-    open(isSame && host ? { ...typed, host, passwordId, allowsOlderAlgorithms } : typed)
+    open(isSame && host ? { ...destinationOf(saved ?? view), ...typed, host } : typed)
   }
 
   const connect = useEffectEvent((destination: LinkedDestination) => {
@@ -340,6 +340,17 @@ export const TabPanel = memo(function TabPanel(props: TabPanelProps): React.JSX.
               onSkip={session.skipSavedPassword}
             />
           )}
+          {status?.state === 'awaitingPassphrase' && (
+            <PassphrasePrompt
+              key={view.step}
+              address={address}
+              keyFile={view.keyFile ?? ''}
+              again={status.again}
+              afterDrop={view.hadShell === true}
+              onAnswer={session.answerPassphrase}
+              onCancel={end}
+            />
+          )}
           {status?.state === 'awaitingPassword' && (
             <PasswordPrompt
               key={view.step}
@@ -347,6 +358,7 @@ export const TabPanel = memo(function TabPanel(props: TabPanelProps): React.JSX.
               again={status.again}
               savedPassword={status.savedPassword}
               refusedPassword={status.refusedPassword}
+              keyResult={status.keyResult}
               afterDrop={view.hadShell === true}
               save={typed.offer(status)}
               onAnswer={(password, save) => {
@@ -365,6 +377,7 @@ export const TabPanel = memo(function TabPanel(props: TabPanelProps): React.JSX.
               again={status.again}
               savedPassword={status.savedPassword}
               refusedPassword={status.refusedPassword}
+              keyResult={status.keyResult}
               afterDrop={view.hadShell === true}
               save={status.canSavePassword ? typed.offer(status) : undefined}
               onAnswer={(answers, save) => {

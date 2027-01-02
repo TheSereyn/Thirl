@@ -67,6 +67,14 @@ internal sealed class TestHost : ISshTransport
             return request.AskQuestionsAsync(HostQuestions.Create("", [new HostQuestion(question, IsVisible: false)], again), cancellationToken);
         }
 
+        /// <summary>The key to sign in with. The host asks for that by calling this.</summary>
+        public KeyRequest Key => request.Key ?? throw new InvalidOperationException("The session has no key.");
+
+        public Task<Secret> AskPassphraseAsync(bool again = false)
+        {
+            return Key.AskPassphraseAsync(again, cancellationToken);
+        }
+
         public void Fail(EndReason reason)
         {
             _result.TrySetException(new TransportException { Reason = reason });

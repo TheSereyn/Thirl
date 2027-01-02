@@ -3,6 +3,7 @@ import {
   type ControlLine,
   type Destination,
   type EndReason,
+  type KeyResult,
   type LineSettings,
   type PasteProgress,
   type SessionKind,
@@ -54,6 +55,7 @@ export function describeState(view: SessionView): string | undefined {
       return `${address} is blocked`
     case 'awaitingUnlock':
     case 'awaitingSavedPassword':
+    case 'awaitingPassphrase':
     case 'awaitingPassword':
     case 'awaitingAnswers':
       return `Signing in to ${address}`
@@ -196,15 +198,44 @@ function describeAlgorithms(address: string, older: string[] | undefined): strin
   return `${address} offers only older algorithms, which Thirl refuses unless you allow them: ${older.join(', ')}.`
 }
 
+/** What came of the key file of a host, when it did not sign the user in by itself. */
+export function describeKey(result: KeyResult): string {
+  switch (result) {
+    case 'notWanted':
+      return 'The host does not let you sign in with a key.'
+    case 'refused':
+      return 'The host did not accept your key. Check that it knows the public half of it for this user.'
+    case 'needsMore':
+      return 'The host accepted your key, and asks for this as well.'
+    case 'fileNotFound':
+      return 'Thirl could not find your key file. Edit the host to choose it again.'
+    case 'fileNotReadable':
+      return 'Thirl could not read your key file. Check that you have permission to read it.'
+    case 'fileNotLocal':
+      return 'Your key file is on another computer. Copy it to this one, then edit the host to choose it there.'
+    case 'fileDamaged':
+      return 'Your key file holds no private key that Thirl can read. Choose the private key, and not the public one, whose name often ends in .pub. If it is the right file, it is damaged.'
+    case 'fileNotSupported':
+      return 'Thirl does not support the type of your key, or the way that its file is encrypted. It takes RSA, ECDSA and Ed25519 keys from OpenSSH and PuTTY.'
+  }
+}
+
+/** Why the key did not do. Undefined when it is not what stopped the sign-in. */
+function describeKeyProblem(result: KeyResult | undefined): string | undefined {
+  return result === 'notWanted' || result === 'needsMore' ? undefined : result && describeKey(result)
+}
+
 export function describeEnd(
   { kind, address }: Destination,
   {
     reason,
     signInMethods,
     portGroup,
-    olderAlgorithms
+    olderAlgorithms,
+    keyResult
   }: Omit<Extract<SessionStatus, { state: 'ended' }>, 'state'>
 ): string {
+  const keyProblem = describeKeyProblem(keyResult)
   switch (reason) {
     case 'failed':
       if (kind === 'telnet')
@@ -220,8 +251,13 @@ export function describeEnd(
     case 'noSharedAlgorithm':
       return describeAlgorithms(address, olderAlgorithms)
     case 'signInFailed':
+      if (keyProblem) return `Could not sign in to ${address}. ${keyProblem}`
       return `${address} did not accept the sign-in, and allows no more attempts. Check the username, and the password or code, then connect again.`
     case 'noSupportedSignIn':
+      if (keyProblem) return `Could not sign in to ${address}. ${keyProblem}`
+      if (!keyResult && signInMethods.includes('publickey')) {
+        return `${address} asks for an SSH key. Save it as a host, or edit the host that you saved, and choose your key file there.`
+      }
       return `Thirl can’t sign in to ${address} yet. The host asks for ${describeMethods(signInMethods)}, which Thirl does not support.`
     case 'hostKeyChanged':
       return `${address} stays blocked, because its key is not the one you accepted. Nothing was sent, including your password.`
@@ -253,7 +289,7 @@ export function describeEnd(
 }
 
 const methodNames: Record<string, string> = {
-  publickey: 'an SSH key',
+  publickey: 'another SSH key',
   hostbased: 'proof of the computer you connect from',
   'gssapi-with-mic': 'Kerberos',
   'gssapi-keyex': 'Kerberos'

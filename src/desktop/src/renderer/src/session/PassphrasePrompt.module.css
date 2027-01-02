@@ -1,0 +1,4 @@
+.path {
+    color: var(--color-text-muted);
+    overflow-wrap: anywhere;
+}

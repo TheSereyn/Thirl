@@ -19,6 +19,7 @@ import {
 } from '../shared/session'
 import { longestPassword } from '../shared/vault'
 import { callsTo, checkText, invalid, nothing, type Call } from './calls'
+import type { KeyFiles } from './keyFiles'
 import { parseHostList, parseOutput, parsePorts, parseSessionId } from './messages'
 
 const hostKeyAnswers: HostKeyAnswer[] = ['cancel', 'once', 'trust', 'replace']
@@ -29,6 +30,7 @@ const hostKeyAnswers: HostKeyAnswer[] = ['cancel', 'once', 'trust', 'replace']
  */
 export class Sessions {
   readonly #call: Call
+  readonly #keyFiles: KeyFiles
   /** The sessions that have not ended. */
   readonly #live = new Map<string, SessionStatus>()
   /** Asks the user where the page cannot answer. */
@@ -38,9 +40,11 @@ export class Sessions {
 
   constructor(
     connection: () => MessageConnection,
-    confirmHost: (question: PasswordQuestion) => Promise<boolean>
+    confirmHost: (question: PasswordQuestion) => Promise<boolean>,
+    keyFiles: KeyFiles
   ) {
     this.#call = callsTo(connection)
+    this.#keyFiles = keyFiles
     this.#confirmHost = confirmHost
   }
 
@@ -66,7 +70,7 @@ export class Sessions {
   }
 
   open(destination: unknown, size: unknown): Promise<Result<string>> {
-    const request = { ...checkDestination(destination), ...checkSize(size) }
+    const request = { ...checkDestination(destination, this.#keyFiles), ...checkSize(size) }
     return this.#call('session/open', request, (answer) => {
       const id = parseSessionId(answer)
       // The engine can stop before it announces the first change.
@@ -88,6 +92,15 @@ export class Sessions {
       save: checkFlag(save)
     }
     return this.#call('session/answerPassword', request, nothing)
+  }
+
+  /** What opens the key file of the session. */
+  answerPassphrase(sessionId: unknown, passphrase: unknown): Promise<Result<void>> {
+    const request = {
+      sessionId: checkId(sessionId),
+      passphrase: checkText(passphrase, longestPassword)
+    }
+    return this.#call('session/answerPassphrase', request, nothing)
   }
 
   /** The user types the password of the host, instead of unlocking or sending the saved one. */
@@ -137,7 +150,9 @@ export class Sessions {
       hostId: checkText(hostId, 100),
       forAll: checkFlag(forAll)
     }
-    return this.#call('session/saveTypedPassword', request, parseHostList)
+    return this.#call('session/saveTypedPassword', request, (answer) =>
+      this.#keyFiles.learn(parseHostList(answer))
+    )
   }
 
   /** The user does not want to save it any more. */
@@ -222,7 +237,7 @@ function checkId(value: unknown): string {
   return checkText(value, 64)
 }
 
-export function checkDestination(value: unknown): Destination {
+export function checkDestination(value: unknown, keyFiles: KeyFiles): Destination {
   if (typeof value !== 'object' || value === null || !('kind' in value) || !('address' in value)) {
     throw invalid()
   }
@@ -232,12 +247,14 @@ export function checkDestination(value: unknown): Destination {
   if (kind === 'serial') {
     return { kind, address, line: checkLine('line' in value ? value.line : undefined) }
   }
-  const { passwordId, allowsOlderAlgorithms }: Partial<Record<keyof Destination, unknown>> = value
+  const fields: Partial<Record<keyof Destination, unknown>> = value
+  const { passwordId, keyFile, allowsOlderAlgorithms } = fields
   const allowsOlder = allowsOlderAlgorithms !== undefined && checkFlag(allowsOlderAlgorithms)
   return {
     kind,
     address,
     ...(passwordId !== undefined && { passwordId: checkText(passwordId, 100) }),
+    ...(keyFile !== undefined && { keyFile: keyFiles.check(keyFile) }),
     ...(allowsOlder && kind === 'ssh' && { allowsOlderAlgorithms: true })
   }
 }

@@ -3,6 +3,7 @@ import {
   flowControls,
   isBaudRate,
   isPasteWait,
+  keyResults,
   parities,
   savedPasswordProblems,
   sessionKinds,
@@ -11,6 +12,7 @@ import {
   type HostKey,
   type HostQuestion,
   type KeyExchange,
+  type KeyResult,
   type LineSettings,
   type OutputBatch,
   type PasswordQuestion,
@@ -84,7 +86,8 @@ function parseFolder(value: unknown): Folder {
 
 function parseHost(value: unknown): SavedHost {
   const host = asRecord(value)
-  const { id, name, kind, address, notes, line, folderId, passwordId, allowsOlderAlgorithms } = host
+  const { id, name, kind, address, notes, line, folderId } = host
+  const { passwordId, keyFile, allowsOlderAlgorithms } = host
   return {
     id: asString(id),
     name: asString(name),
@@ -94,6 +97,7 @@ function parseHost(value: unknown): SavedHost {
     ...(isThere(line) && { line: parseLine(line) }),
     ...(isThere(folderId) && { folderId: asString(folderId) }),
     ...(isThere(passwordId) && { passwordId: asString(passwordId) }),
+    ...(isThere(keyFile) && { keyFile: asString(keyFile) }),
     ...(isThere(allowsOlderAlgorithms) &&
       asBoolean(allowsOlderAlgorithms) && { allowsOlderAlgorithms: true })
   }
@@ -182,8 +186,11 @@ function parseStatus(message: Record<string, unknown>): SessionStatus {
       return {
         state: message.state,
         again: asBoolean(message.again),
-        ...parseSavedPassword(message)
+        ...parseSavedPassword(message),
+        ...parseKeyResult(message.keyResult)
       }
+    case 'awaitingPassphrase':
+      return { state: message.state, again: asBoolean(message.again) }
     case 'awaitingUnlock':
       return { state: message.state }
     case 'awaitingSavedPassword':
@@ -195,6 +202,7 @@ function parseStatus(message: Record<string, unknown>): SessionStatus {
         instruction: asString(message.instruction),
         questions: asArray(message.questions).map(parseQuestion),
         ...parseSavedPassword(message),
+        ...parseKeyResult(message.keyResult),
         ...parseCanSave(message.canSavePassword)
       }
     case 'awaitingHostKey':
@@ -230,7 +238,8 @@ function parseStatus(message: Record<string, unknown>): SessionStatus {
         ...(isThere(message.portGroup) && { portGroup: parsePortGroup(message.portGroup) }),
         ...(isThere(message.olderAlgorithms) && {
           olderAlgorithms: asArray(message.olderAlgorithms).map(asString)
-        })
+        }),
+        ...parseKeyResult(message.keyResult)
       }
     default:
       throw unexpected()
@@ -247,6 +256,10 @@ function parseSavedPassword({ savedPassword, refusedPassword }: Record<string, u
     }),
     ...(isThere(refusedPassword) && { refusedPassword: parseRefusedPassword(refusedPassword) })
   }
+}
+
+function parseKeyResult(value: unknown): { keyResult?: KeyResult } {
+  return isThere(value) ? { keyResult: asOneOf(keyResults, value) } : {}
 }
 
 function parseCanSave(value: unknown): { canSavePassword?: true } {

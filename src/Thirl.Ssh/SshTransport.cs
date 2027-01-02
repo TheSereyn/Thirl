@@ -20,10 +20,11 @@ public sealed partial class SshTransport(TimeSpan stepLimit, TimeSpan heartBeat)
 
         var end = new ConnectionEnd();
         var progress = new SignInProgress(stepLimit, end, cancellationToken);
+        using var key = request.Key is null ? null : new KeySignIn(request.Address.Username, progress, request.Key, request.AllowsOlderAlgorithms, stepLimit);
         // The questions first, as OpenSSH does: a host with a one-time code can refuse every password alone.
         using var questions = new QuestionSignIn(request.Address.Username, progress, request.AskQuestionsAsync, request.Refused);
         using var password = new PasswordSignIn(request.Address.Username, progress, request.AskPasswordAsync, request.Refused);
-        var connection = new ConnectionInfo(request.Address.Host, request.Address.Port, request.Address.Username, questions, password)
+        var connection = new ConnectionInfo(request.Address.Host, request.Address.Port, request.Address.Username, key is null ? [questions, password] : [key, questions, password])
         {
             Timeout = stepLimit,
         };
@@ -39,7 +40,7 @@ public sealed partial class SshTransport(TimeSpan stepLimit, TimeSpan heartBeat)
         client.ErrorOccurred += (_, error) => end.Report(error.Exception);
 
         // On a thread of its own, because SSH.NET blocks it once the host has answered.
-        var opening = Task.Run(() => OpenShellAsync(client, request.Size, end, cancellationToken), CancellationToken.None);
+        var opening = Task.Run(() => OpenShellAsync(client, request.Size, key, end, cancellationToken), CancellationToken.None);
         _ = opening.ContinueWith(_ => progress.Dispose(), TaskScheduler.Default);
         try
         {
@@ -70,6 +71,7 @@ public sealed partial class SshTransport(TimeSpan stepLimit, TimeSpan heartBeat)
             if (reason is EndReason.SignInFailed or EndReason.ClosedByHost)
             {
                 // It hung up instead of saying no.
+                key?.HungUp();
                 request.Refused();
             }
 
@@ -132,7 +134,7 @@ public sealed partial class SshTransport(TimeSpan stepLimit, TimeSpan heartBeat)
         }
     }
 
-    private async Task<IShell> OpenShellAsync(SshClient client, TerminalSize size, ConnectionEnd end, CancellationToken cancellationToken)
+    private async Task<IShell> OpenShellAsync(SshClient client, TerminalSize size, KeySignIn? key, ConnectionEnd end, CancellationToken cancellationToken)
     {
         await client.ConnectAsync(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
@@ -145,7 +147,13 @@ public sealed partial class SshTransport(TimeSpan stepLimit, TimeSpan heartBeat)
         // SSH.NET would call a paste that the host is slow to read a failure. The heartbeat tells from now
         // on whether the host is still there.
         client.ConnectionInfo.Timeout = Timeout.InfiniteTimeSpan;
-        return new SshShell(client, stream, end, new HeartBeat(session, heartBeat));
+        return new SshShell(client, stream, ProtectionOf(client.ConnectionInfo, key), end, new HeartBeat(session, heartBeat));
+    }
+
+    private static Protection.Encrypted ProtectionOf(ConnectionInfo connection, KeySignIn? key)
+    {
+        string[] signIn = key?.HasUsedSha1 == true ? [Algorithms.RsaWithSha1] : [];
+        return new Protection.Encrypted(Algorithms.KeyExchangeOf(connection), [.. Algorithms.OlderOnesOf(connection).Union(signIn)]);
     }
 
     private static EndReason ReasonOf(Exception error, ConnectionInfo connection)

@@ -10,54 +10,59 @@ import {
 import type { Result } from '../shared/result'
 import { longestPassword, longestPasswordName } from '../shared/vault'
 import { callsTo, checkCount, checkId, checkText, invalid, type Call } from './calls'
+import type { KeyFiles } from './keyFiles'
 import { parseHostList, parseStoredHosts } from './messages'
 import { checkDestination } from './sessions'
 
 /** The calls about saved hosts that the page can make. The engine keeps the hosts. */
 export class HostCalls {
   readonly #call: Call
+  readonly #keyFiles: KeyFiles
 
-  constructor(connection: () => MessageConnection) {
+  constructor(connection: () => MessageConnection, keyFiles: KeyFiles) {
     this.#call = callsTo(connection)
+    this.#keyFiles = keyFiles
   }
 
   read(): Promise<Result<StoredHosts>> {
-    return this.#call('hosts/read', undefined, parseStoredHosts)
+    return this.#call('hosts/read', undefined, (answer) =>
+      this.#keyFiles.learn(parseStoredHosts(answer))
+    )
   }
 
   /** Returns the list with the new one. A new password goes into the vault. */
   add(details: unknown, newPassword?: unknown): Promise<Result<HostList>> {
-    const host = { ...checkDetails(details), ...checkNewPassword(newPassword) }
-    return this.#call('hosts/add', host, parseHostList)
+    const host = { ...checkDetails(details, this.#keyFiles), ...checkNewPassword(newPassword) }
+    return this.#change('hosts/add', host)
   }
 
   /** Replaces every detail of a host. Returns the new list. A new password goes into the vault. */
   change(id: unknown, details: unknown, newPassword?: unknown): Promise<Result<HostList>> {
-    const host = { id: checkId(id), ...checkDetails(details), ...checkNewPassword(newPassword) }
-    return this.#call('hosts/change', host, parseHostList)
+    const host = { id: checkId(id), ...checkDetails(details, this.#keyFiles), ...checkNewPassword(newPassword) }
+    return this.#change('hosts/change', host)
   }
 
   /** Returns what is left. */
   delete(id: unknown): Promise<Result<HostList>> {
-    return this.#call('hosts/delete', { id: checkId(id) }, parseHostList)
+    return this.#change('hosts/delete', { id: checkId(id) })
   }
 
   /** Makes a folder, at the top or in another one. Returns the list with it. */
   addFolder(name: unknown, parentId?: unknown): Promise<Result<HostList>> {
     const folder = { name: checkText(name, longestFolderName), ...inFolder('parentId', parentId) }
-    return this.#call('hosts/addFolder', folder, parseHostList)
+    return this.#change('hosts/addFolder', folder)
   }
 
   /** Returns the new list. */
   renameFolder(id: unknown, name: unknown): Promise<Result<HostList>> {
     const folder = { id: checkId(id), name: checkText(name, longestFolderName) }
-    return this.#call('hosts/renameFolder', folder, parseHostList)
+    return this.#change('hosts/renameFolder', folder)
   }
 
   /** Puts a folder, with all that is in it, into another one, or at the top. Returns the new list. */
   moveFolder(id: unknown, parentId?: unknown): Promise<Result<HostList>> {
     const folder = { id: checkId(id), ...inFolder('parentId', parentId) }
-    return this.#call('hosts/moveFolder', folder, parseHostList)
+    return this.#change('hosts/moveFolder', folder)
   }
 
   /**
@@ -68,12 +73,22 @@ export class HostCalls {
    */
   deleteFolder(id: unknown, hosts: unknown, folders: unknown): Promise<Result<HostList>> {
     const folder = { id: checkId(id), hosts: checkCount(hosts), folders: checkCount(folders) }
-    return this.#call('hosts/deleteFolder', folder, parseHostList)
+    return this.#change('hosts/deleteFolder', folder)
+  }
+
+  /** Lets the user choose the private key to sign in to a host with. Undefined when they chose none. */
+  pickKeyFile(): Promise<string | undefined> {
+    return this.#keyFiles.pick()
+  }
+
+  /** Every change is answered with the new list. */
+  #change(method: string, request: object): Promise<Result<HostList>> {
+    return this.#call(method, request, (answer) => this.#keyFiles.learn(parseHostList(answer)))
   }
 }
 
-function checkDetails(value: unknown): HostDetails {
-  const destination = checkDestination(value)
+function checkDetails(value: unknown, keyFiles: KeyFiles): HostDetails {
+  const destination = checkDestination(value, keyFiles)
   if (typeof value !== 'object' || value === null || !('name' in value) || !('notes' in value)) {
     throw invalid()
   }

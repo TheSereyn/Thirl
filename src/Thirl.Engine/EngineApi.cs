@@ -34,14 +34,10 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings, Hos
     public OpenSessionResponse OpenSession(OpenSessionRequest request)
     {
         var size = SizeOf(request.Columns, request.Rows);
-        if (request.PasswordId is { } passwordId && (request.Kind != SessionKind.Ssh || !HostDetails.IsPasswordId(passwordId)))
+        var ssh = SshOf(request.PasswordId, request.KeyFile, request.AllowsOlderAlgorithms);
+        if (request.Kind != SessionKind.Ssh && ssh != SshSettings.Default)
         {
-            throw RefuseValue("The id of the password is not valid.");
-        }
-
-        if (request.AllowsOlderAlgorithms && request.Kind != SessionKind.Ssh)
-        {
-            throw RefuseValue("Only an SSH host can have older algorithms.");
+            throw RefuseValue("Only an SSH host has a saved password, a key file or older algorithms.");
         }
 
         AddressProblem? problem;
@@ -50,7 +46,7 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings, Hos
         {
             case SessionKind.Ssh:
                 problem = HostAddress.Parse(request.Address, out var host);
-                session = host is null ? null : sessions.Open(host, size, request.PasswordId, request.AllowsOlderAlgorithms);
+                session = host is null ? null : sessions.Open(host, size, ssh);
                 break;
             case SessionKind.Telnet:
                 problem = TelnetAddress.Parse(request.Address, out var telnetHost);
@@ -84,6 +80,17 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings, Hos
         }
 
         InState(() => Find(request.SessionId).AnswerPassword(request.Password, request.Save));
+    }
+
+    [JsonRpcMethod("session/answerPassphrase", UseSingleObjectParameterDeserialization = true)]
+    public void AnswerPassphrase(AnswerPassphraseRequest request)
+    {
+        if (request.Passphrase.Length > MaxAnswer)
+        {
+            throw RefuseValue("The passphrase is too long.");
+        }
+
+        InState(() => Find(request.SessionId).AnswerPassphrase(request.Passphrase));
     }
 
     [JsonRpcMethod("session/skipSavedPassword", UseSingleObjectParameterDeserialization = true)]
@@ -270,16 +277,16 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings, Hos
     [JsonRpcMethod("hosts/add", UseSingleObjectParameterDeserialization = true)]
     public Task<HostListInfo> AddHostAsync(AddHostRequest request, CancellationToken cancellationToken)
     {
-        var details = DetailsOf(request.Name, request.Kind, request.Address, request.Line, request.Notes, request.FolderId, request.PasswordId, request.AllowsOlderAlgorithms);
-        var newPassword = NewPasswordOf(request.PasswordId, request.NewPassword, request.PasswordName);
+        var details = DetailsOf(request.Name, request.Kind, request.Address, request.Line, request.Notes, request.FolderId, SshOf(request.PasswordId, request.KeyFile, request.AllowsOlderAlgorithms));
+        var newPassword = NewPasswordOf(details.Ssh, request.NewPassword, request.PasswordName);
         return SaveHostsAsync(() => _hostPasswords.AddAsync(details, newPassword, cancellationToken));
     }
 
     [JsonRpcMethod("hosts/change", UseSingleObjectParameterDeserialization = true)]
     public Task<HostListInfo> ChangeHostAsync(ChangeHostRequest request, CancellationToken cancellationToken)
     {
-        var details = DetailsOf(request.Name, request.Kind, request.Address, request.Line, request.Notes, request.FolderId, request.PasswordId, request.AllowsOlderAlgorithms);
-        var newPassword = NewPasswordOf(request.PasswordId, request.NewPassword, request.PasswordName);
+        var details = DetailsOf(request.Name, request.Kind, request.Address, request.Line, request.Notes, request.FolderId, SshOf(request.PasswordId, request.KeyFile, request.AllowsOlderAlgorithms));
+        var newPassword = NewPasswordOf(details.Ssh, request.NewPassword, request.PasswordName);
         return SaveHostsAsync(() => _hostPasswords.ChangeAsync(request.Id, details, newPassword, cancellationToken));
     }
 
@@ -466,11 +473,11 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings, Hos
     /// <param name="chosenId">A saved password that the host is to have, which a new one rules out.</param>
     /// <param name="password">The new one.</param>
     /// <param name="name">What to call the new one.</param>
-    private static NewPassword? NewPasswordOf(string? chosenId, string? password, string? name)
+    private static NewPassword? NewPasswordOf(SshSettings ssh, string? password, string? name)
     {
-        if (chosenId is not null && password is not null)
+        if (password is not null && (ssh.PasswordId is not null || ssh.KeyFile is not null))
         {
-            throw RefuseValue("A host has one password.");
+            throw RefuseValue("A host has one password or a key file.");
         }
 
         if (password is null)
@@ -508,12 +515,24 @@ internal sealed class EngineApi(SessionList sessions, SettingsFile settings, Hos
         return Refuse(Messages.ToCode(error.Problem), error.Message);
     }
 
-    private static HostDetails DetailsOf(string name, SessionKind kind, string address, LineSettingsInfo? line, string notes, string? folderId, string? passwordId, bool allowsOlderAlgorithms)
+    private static HostDetails DetailsOf(string name, SessionKind kind, string address, LineSettingsInfo? line, string notes, string? folderId, SshSettings ssh)
     {
         try
         {
-            var problem = Messages.ToDetails(name, kind, address, line, notes, folderId, passwordId, allowsOlderAlgorithms, out var details);
+            var problem = Messages.ToDetails(name, kind, address, line, notes, folderId, ssh, out var details);
             return details ?? throw RefuseAddress(problem);
+        }
+        catch (ArgumentException error)
+        {
+            throw RefuseValue(error.Message);
+        }
+    }
+
+    private static SshSettings SshOf(string? passwordId, string? keyFile, bool allowsOlderAlgorithms)
+    {
+        try
+        {
+            return new SshSettings(passwordId, keyFile, allowsOlderAlgorithms);
         }
         catch (ArgumentException error)
         {

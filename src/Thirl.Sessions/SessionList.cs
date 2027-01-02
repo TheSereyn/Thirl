@@ -38,13 +38,13 @@ public sealed class SessionList(Transports transports, TrustedHosts trustedHosts
     /// <summary>Starts to connect over SSH, and returns at once. Changes tell how it goes.</summary>
     /// <param name="address">The host and the user.</param>
     /// <param name="size">The size of the terminal.</param>
-    /// <param name="savedPasswordId">The saved password to sign in with, or null to ask the user.</param>
-    /// <param name="allowsOlderAlgorithms">The user allowed algorithms for this host that are less safe, for when it has no better ones.</param>
-    public Session Open(HostAddress address, TerminalSize size, string? savedPasswordId = null, bool allowsOlderAlgorithms = false)
+    /// <param name="settings">How to sign in, and what the user allowed for the host. Without it, the user is asked for a password.</param>
+    public Session Open(HostAddress address, TerminalSize size, SshSettings? settings = null)
     {
         ArgumentNullException.ThrowIfNull(address);
-        var saved = new SessionSavedPassword(savedPasswords, _tries, savedPasswordId, address.Place);
-        return Open(session => new SshLink(session, transports.Ssh, trustedHosts, passwords, saved, address, allowsOlderAlgorithms), size);
+        settings ??= SshSettings.Default;
+        var saved = new SessionSavedPassword(savedPasswords, _tries, settings.PasswordId, address.Place);
+        return Open(session => new SshLink(session, transports.Ssh, trustedHosts, passwords, saved, address, settings), size);
     }
 
     /// <summary>Starts to connect over Telnet, likewise.</summary>

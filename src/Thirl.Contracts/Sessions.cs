@@ -6,8 +6,9 @@ namespace Thirl.Contracts;
 /// </summary>
 /// <param name="Line">How to use a serial port, and only for that.</param>
 /// <param name="PasswordId">The saved password to sign in with over SSH, or null to ask the user.</param>
+/// <param name="KeyFile">The path of the private key to sign in with over SSH, or null for a password.</param>
 /// <param name="AllowsOlderAlgorithms">The user allowed algorithms for this SSH host that are less safe, for when it has no better ones.</param>
-public sealed record OpenSessionRequest(SessionKind Kind, string Address, int Columns, int Rows, LineSettingsInfo? Line = null, string? PasswordId = null, bool AllowsOlderAlgorithms = false);
+public sealed record OpenSessionRequest(SessionKind Kind, string Address, int Columns, int Rows, LineSettingsInfo? Line = null, string? PasswordId = null, string? KeyFile = null, bool AllowsOlderAlgorithms = false);
 
 /// <param name="BaudRate">Any that the port can do.</param>
 /// <param name="DataBits">From 5 to 8.</param>
@@ -64,6 +65,16 @@ public sealed record AnswerPasswordRequest(string SessionId, string Password, bo
     public override string ToString()
     {
         return $"{nameof(AnswerPasswordRequest)} {{ {nameof(SessionId)} = {SessionId} }}";
+    }
+}
+
+/// <summary>What opens the key file of the session, in <see cref="SessionPhase.AwaitingPassphrase"/>.</summary>
+public sealed record AnswerPassphraseRequest(string SessionId, string Passphrase)
+{
+    /// <summary>Leaves the passphrase out, so that no log can hold it.</summary>
+    public override string ToString()
+    {
+        return $"{nameof(AnswerPassphraseRequest)} {{ {nameof(SessionId)} = {SessionId} }}";
     }
 }
 
@@ -153,7 +164,8 @@ public sealed record StopRetryingRequest(string SessionId);
 /// <param name="SignInMethods">What the host wants, when it ended because Thirl supports none of it. Names from SSH, such as <c>publickey</c>.</param>
 /// <param name="PortGroup">Whose members may use the serial port, when it ended because the user may not and this is known.</param>
 /// <param name="OlderAlgorithms">The older algorithms that the host needs, when it ended because the two share none that are allowed. Empty when allowing them would not help, and null when that is not known.</param>
-/// <param name="Again">Whether the last answer was wrong, in <see cref="SessionPhase.AwaitingPassword"/> and <see cref="SessionPhase.AwaitingAnswers"/>.</param>
+/// <param name="KeyResult">Why the key file did not sign it in by itself, in <see cref="SessionPhase.AwaitingPassword"/>, <see cref="SessionPhase.AwaitingAnswers"/> and <see cref="SessionPhase.Ended"/>, when it has one. A code, such as <c>refused</c>.</param>
+/// <param name="Again">Whether the last answer was wrong, in <see cref="SessionPhase.AwaitingPassphrase"/>, <see cref="SessionPhase.AwaitingPassword"/> and <see cref="SessionPhase.AwaitingAnswers"/>.</param>
 /// <param name="SavedPassword">Why the saved password did not sign it in, likewise, when it has one. A code, such as <c>refused</c>.</param>
 /// <param name="RefusedPassword">The saved password that the host refused, likewise, also when a typed one was wrong after that.</param>
 /// <param name="CanSavePassword">Whether the answer can be saved, in <see cref="SessionPhase.AwaitingAnswers"/>, or whether a password that the user wants to save was accepted, in <see cref="SessionPhase.Connected"/>.</param>
@@ -174,6 +186,7 @@ public sealed record SessionChanged(
     IReadOnlyList<string>? SignInMethods = null,
     PortGroupInfo? PortGroup = null,
     IReadOnlyList<string>? OlderAlgorithms = null,
+    string? KeyResult = null,
     bool? Again = null,
     string? SavedPassword = null,
     RefusedPasswordInfo? RefusedPassword = null,
@@ -239,6 +252,9 @@ public enum SessionPhase
 
     /// <summary>The user decides whether the saved password goes to this host, or types the password of the host instead.</summary>
     AwaitingSavedPassword,
+
+    /// <summary>The user types what opens the key file.</summary>
+    AwaitingPassphrase,
 
     AwaitingPassword,
     AwaitingAnswers,

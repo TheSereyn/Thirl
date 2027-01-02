@@ -170,3 +170,20 @@ test('parseSessionId and parseOutput reject what they do not know', () => {
   expect(() => parseOutput({ data: 'eA==' })).toThrow()
   expect(() => parseOutput({ data: 1, completed: true })).toThrow()
 })
+
+test('parseChange passes on what came of a key file, and refuses what it does not know', () => {
+  const asked = { state: 'awaitingPassword', again: false, keyResult: 'refused' }
+  const questions = { state: 'awaitingAnswers', again: false, instruction: '', questions: [] }
+  const ended = { state: 'ended', reason: 'signInFailed', signInMethods: [] }
+
+  for (const status of [
+    asked,
+    { ...questions, keyResult: 'needsMore' },
+    { ...ended, keyResult: 'fileNotFound' },
+    { state: 'awaitingPassphrase', again: true }
+  ]) {
+    expect(parseChange({ sessionId: 's', ...status })).toEqual({ sessionId: 's', status })
+  }
+  expect(() => parseChange({ sessionId: 's', ...asked, keyResult: 'toString' })).toThrow()
+  expect(() => parseChange({ sessionId: 's', state: 'awaitingPassphrase' })).toThrow()
+})

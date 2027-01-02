@@ -40,9 +40,9 @@ internal sealed class EngineClient : IAsyncDisposable
     }
 
     /// <summary>Asks for a session, and returns its id.</summary>
-    public async Task<string> OpenAsync(string address, CancellationToken cancellationToken, int columns = 80, int rows = 24, string kind = "ssh", bool allowsOlderAlgorithms = false)
+    public async Task<string> OpenAsync(string address, CancellationToken cancellationToken, int columns = 80, int rows = 24, string kind = "ssh", bool allowsOlderAlgorithms = false, string? keyFile = null)
     {
-        var answer = await CallAsync("session/open", new { kind, address, columns, rows, allowsOlderAlgorithms }, cancellationToken);
+        var answer = await CallAsync("session/open", new { kind, address, columns, rows, allowsOlderAlgorithms, keyFile }, cancellationToken);
         return answer.GetProperty("sessionId").GetString() ?? "";
     }
 
@@ -52,6 +52,15 @@ internal sealed class EngineClient : IAsyncDisposable
         var sessionId = await OpenToPasswordAsync(server, cancellationToken, columns, rows, port, allowsOlderAlgorithms);
         await CallAsync("session/answerPassword", new { sessionId, password = server.Password }, cancellationToken);
         await WaitForAsync(sessionId, "connected", cancellationToken);
+        return sessionId;
+    }
+
+    /// <summary>Opens a session that signs in with a key file, to a server whose own key does not matter.</summary>
+    public async Task<string> OpenWithKeyAsync(OpenSshServer server, string keyFile, CancellationToken cancellationToken, int? port = null, bool allowsOlderAlgorithms = false)
+    {
+        var sessionId = await OpenAsync($"{server.User}@127.0.0.1:{port ?? server.Port}", cancellationToken, allowsOlderAlgorithms: allowsOlderAlgorithms, keyFile: keyFile);
+        await WaitForAsync(sessionId, "awaitingHostKey", cancellationToken);
+        await CallAsync("session/answerHostKey", new { sessionId, answer = "once" }, cancellationToken);
         return sessionId;
     }
 
@@ -222,11 +231,11 @@ internal sealed class EngineClient : IAsyncDisposable
         }
     }
 
-    private void OnSessionChanged(string sessionId, string state, JsonElement? hostKey, JsonElement? trustedKeys, JsonElement? protection, bool? canBreak, JsonElement? controlLines, string? reason, JsonElement? signInMethods, JsonElement? portGroup, JsonElement? olderAlgorithms, bool? again, string? savedPassword, JsonElement? refusedPassword, bool? canSavePassword, JsonElement? passwordQuestion, string? instruction, JsonElement? questions, int? attempt, int? delayMilliseconds)
+    private void OnSessionChanged(string sessionId, string state, JsonElement? hostKey, JsonElement? trustedKeys, JsonElement? protection, bool? canBreak, JsonElement? controlLines, string? reason, JsonElement? signInMethods, JsonElement? portGroup, JsonElement? olderAlgorithms, string? keyResult, bool? again, string? savedPassword, JsonElement? refusedPassword, bool? canSavePassword, JsonElement? passwordQuestion, string? instruction, JsonElement? questions, int? attempt, int? delayMilliseconds)
     {
         lock (_changes)
         {
-            _changes.Add(JsonSerializer.SerializeToElement(new { sessionId, state, hostKey, trustedKeys, protection, canBreak, controlLines, reason, signInMethods, portGroup, olderAlgorithms, again, savedPassword, refusedPassword, canSavePassword, passwordQuestion, instruction, questions, attempt, delayMilliseconds }));
+            _changes.Add(JsonSerializer.SerializeToElement(new { sessionId, state, hostKey, trustedKeys, protection, canBreak, controlLines, reason, signInMethods, portGroup, olderAlgorithms, keyResult, again, savedPassword, refusedPassword, canSavePassword, passwordQuestion, instruction, questions, attempt, delayMilliseconds }));
             _changed.TrySetResult();
             _changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
         }

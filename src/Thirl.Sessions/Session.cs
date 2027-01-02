@@ -86,6 +86,13 @@ public sealed class Session : IAsyncDisposable
         Ssh.AnswerPassword(password, save);
     }
 
+    /// <param name="passphrase">What opens the session's key file.</param>
+    /// <exception cref="WrongStateException">The session did not ask for this.</exception>
+    public void AnswerPassphrase(string passphrase)
+    {
+        Ssh.AnswerPassphrase(passphrase);
+    }
+
     /// <summary>The password that the user typed and wants to save. It stays here until <see cref="AdoptSavedPassword"/> or <see cref="ForgetPasswordToSave"/>.</summary>
     /// <returns>For the caller to dispose. Null when this computer cannot protect it in memory.</returns>
     /// <exception cref="WrongStateException">There is none, or the host did not accept it yet.</exception>
@@ -217,7 +224,7 @@ public sealed class Session : IAsyncDisposable
         return output;
     }
 
-    /// <summary>Forgets the password that would sign it in again. It then asks the user after a drop.</summary>
+    /// <summary>Forgets the password, and the passphrase of a key, that would sign it in again. It then asks the user after a drop.</summary>
     public void ForgetPassword()
     {
         (_link as SshLink)?.ForgetPassword();
@@ -347,7 +354,7 @@ public sealed class Session : IAsyncDisposable
         catch (TransportException error)
         {
             await Console.Error.WriteLineAsync($"Session {Id} failed: {error.InnerException?.GetType().Name ?? error.Message}", CancellationToken.None);
-            return new SessionStatus.Ended(error.Reason, error.SignInMethods, error.PortGroup, error.OlderAlgorithms);
+            return new SessionStatus.Ended(error.Reason, error.SignInMethods, error.PortGroup, error.OlderAlgorithms, (_link as SshLink)?.KeyResult);
         }
     }
 

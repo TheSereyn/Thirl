@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs a real OpenSSH server for the tests, on a loopback port and with a temporary account.
 #
-# Usage: sudo run.sh [--port PORT] [--option 'Keyword value']... [--host-key TYPE]... [--questions yes|locked]
+# Usage: sudo run.sh [--port PORT] [--option 'Keyword value']... [--host-key TYPE]... [--questions yes|locked] [--authorized-key LINE]...
 #
 # Prints one line once the server answers:   ready PORT USER PASSWORD
 # The server's own log goes to stderr.
@@ -12,18 +12,21 @@
 # --questions makes the server ask for a device (phone), a code (246810) and the password, and take nothing else.
 #   The value locked makes it refuse without a question.
 # --host-key is a type for ssh-keygen. The default is ed25519.
+# --authorized-key is a line for the account's authorized_keys.
 set -euo pipefail
 
 port=''
 options=()
 host_keys=()
 questions=''
+authorized_keys=()
 while (($#)); do
   case $1 in
     --port) port=$2 ;;
     --option) options+=("$2") ;;
     --host-key) host_keys+=("$2") ;;
     --questions) questions=$2 ;;
+    --authorized-key) authorized_keys+=("$2") ;;
     *) echo "Unknown argument: $1" >&2; exit 2 ;;
   esac
   shift 2
@@ -69,6 +72,12 @@ step 'making the keys'
 touch "/home/$user/.hushlogin"
 echo "PS1='ready> '; unset PROMPT_COMMAND" >"/home/$user/.bashrc"
 echo '. ~/.bashrc' >"/home/$user/.bash_profile"
+
+if ((${#authorized_keys[@]})); then
+  mkdir "/home/$user/.ssh"
+  printf '%s\n' "${authorized_keys[@]}" >"/home/$user/.ssh/authorized_keys"
+  chown -R "$user:" "/home/$user/.ssh"
+fi
 
 if [[ -n $questions ]]; then
   source="${BASH_SOURCE[0]%/*}/pam_questions.c"

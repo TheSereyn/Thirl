@@ -26,14 +26,15 @@ internal sealed class SshShell : IShell
 
     /// <param name="client">The connection, which the shell disposes.</param>
     /// <param name="stream">The shell's input and output, which the shell disposes.</param>
+    /// <param name="protection">What protects the connection.</param>
     /// <param name="end">Tells when the connection has ended.</param>
     /// <param name="heartBeat">Tells when the host has silently gone.</param>
-    public SshShell(SshClient client, ShellStream stream, ConnectionEnd end, HeartBeat heartBeat)
+    public SshShell(SshClient client, ShellStream stream, Protection protection, ConnectionEnd end, HeartBeat heartBeat)
     {
         _client = client;
         _stream = stream;
         _heartBeat = heartBeat;
-        Protection = new Protection.Encrypted(Algorithms.KeyExchangeOf(client.ConnectionInfo), Algorithms.OlderOnesOf(client.ConnectionInfo));
+        Protection = protection;
 
         _stream.DataReceived += (_, _) => Drain();
         _stream.Closed += (_, _) => End(EndReason.ShellEnded);

@@ -10,6 +10,8 @@ export interface Destination {
   line?: LineSettings
   /** The saved password to sign in with over SSH, by its id. Without it, the user is asked. */
   passwordId?: string
+  /** The path of the private key to sign in with over SSH, instead of a password. */
+  keyFile?: string
   /** The user allowed algorithms for this SSH host that are less safe, for when it has no better ones. */
   allowsOlderAlgorithms?: boolean
 }
@@ -156,6 +158,23 @@ export type EndReason =
   /** Reported by the main process, because the engine cannot. */
   | 'engineStopped'
 
+export const keyResults = [
+  /** The host does not sign this user in with a key. */
+  'notWanted',
+  'refused',
+  /** The host took the key, and wants something else as well. */
+  'needsMore',
+  'fileNotFound',
+  'fileNotReadable',
+  /** On another computer, where Windows would sign in to open it. */
+  'fileNotLocal',
+  'fileDamaged',
+  'fileNotSupported'
+] as const
+
+/** What came of the key file of a host, when it did not sign the user in by itself. */
+export type KeyResult = (typeof keyResults)[number]
+
 export const savedPasswordProblems = [
   /** The user did not unlock the vault. */
   'closed',
@@ -199,7 +218,11 @@ export type SessionStatus =
       savedPassword?: SavedPasswordProblem
       /** The saved password that the host refused, also when a typed one was wrong after that. */
       refusedPassword?: RefusedPassword
+      /** Only until the user has answered once. */
+      keyResult?: KeyResult
     }
+  /** The key file has a passphrase. `again` when the last one did not open it. */
+  | { state: 'awaitingPassphrase'; again: boolean }
   /** The saved password is needed, and the vault is closed. */
   | { state: 'awaitingUnlock' }
   /** The user decides whether the saved password goes to this host. */
@@ -212,6 +235,8 @@ export type SessionStatus =
       questions: HostQuestion[]
       savedPassword?: SavedPasswordProblem
       refusedPassword?: RefusedPassword
+      /** Likewise. */
+      keyResult?: KeyResult
       /** The answer is a password, so the user can save it. */
       canSavePassword?: boolean
     }
@@ -239,6 +264,7 @@ export type SessionStatus =
       signInMethods: string[]
       portGroup?: PortGroup
       olderAlgorithms?: string[]
+      keyResult?: KeyResult
     }
 
 export interface SessionChange {

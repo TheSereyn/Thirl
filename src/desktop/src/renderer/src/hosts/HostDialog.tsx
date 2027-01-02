@@ -18,6 +18,7 @@ import { useDestination } from '../session/useDestination'
 import { kindNames } from '../session/words'
 import { openVault, useVault } from '../vault/useVault'
 import styles from './HostDialog.module.css'
+import { KeyFileField } from './KeyFileField'
 import { OlderAlgorithmsField } from './OlderAlgorithmsField'
 import { PasswordFields, type PasswordChoice } from './PasswordFields'
 import { PlaceField } from './PlaceField'
@@ -71,7 +72,13 @@ function HostForm(props: HostDialogProps): React.JSX.Element {
   const start = host ?? session ?? { kind: 'ssh', address: '' }
   const input = useDestination(start)
   const [allowsOlder, setAllowsOlder] = useState(start.allowsOlderAlgorithms ?? false)
+  const [signsInWith, setSignsInWith] = useState<'password' | 'key'>(
+    start.keyFile ? 'key' : 'password'
+  )
+  const [keyFile, setKeyFile] = useState(start.keyFile)
+  const [isKeyMissing, setIsKeyMissing] = useState(false)
   const { kind, address, port, line, destination } = input
+  const usesKey = kind === 'ssh' && signsInWith === 'key'
   const { problem, isSaving, save } = useSave()
   const id = useId()
   const isAddressWrong = problem?.field === 'address'
@@ -80,7 +87,8 @@ function HostForm(props: HostDialogProps): React.JSX.Element {
   const [chosenId, setChosenId] = useState('')
   const vault = useVault(ready)
   // The names are in the vault too.
-  const hasToUnlock = kind === 'ssh' && choice === 'existing' && vault.state === 'closed'
+  const hasToUnlock =
+    kind === 'ssh' && !usesKey && choice === 'existing' && vault.state === 'closed'
   const password = useRef<HTMLInputElement>(null)
   const passwordName = useRef<HTMLInputElement>(null)
   const masterPassword = useRef<HTMLInputElement>(null)
@@ -88,8 +96,8 @@ function HostForm(props: HostDialogProps): React.JSX.Element {
 
   // To what the user has to correct, which can be out of sight.
   useEffect(() => {
-    if (problem) form.current?.querySelector<HTMLElement>('[aria-invalid=true]')?.focus()
-  }, [problem])
+    if (problem || isKeyMissing) form.current?.querySelector<HTMLElement>('[aria-invalid=true]')?.focus()
+  }, [problem, isKeyMissing])
 
   const change = async (): Change => {
     const details = {
@@ -99,6 +107,7 @@ function HostForm(props: HostDialogProps): React.JSX.Element {
       ...(folderId && { folderId }),
       ...(kind === 'ssh' && allowsOlder && { allowsOlderAlgorithms: true })
     }
+    if (usesKey) return onSave({ ...details, keyFile })
     if (kind !== 'ssh' || choice === 'ask') return onSave(details)
     if (choice === 'saved') return onSave({ ...details, passwordId: host?.passwordId })
     if (choice === 'existing') return onSave({ ...details, passwordId: chosenId })
@@ -127,6 +136,7 @@ function HostForm(props: HostDialogProps): React.JSX.Element {
       onSubmit={(event) => {
         event.preventDefault()
         if (isSaving) return
+        if (usesKey && !keyFile) return setIsKeyMissing(true)
         if (hasToUnlock) save(unlock, { stays: true })
         else save(change)
       }}
@@ -187,6 +197,29 @@ function HostForm(props: HostDialogProps): React.JSX.Element {
       )}
       {isAddressWrong && reason}
       {kind === 'ssh' && (
+        <SelectField
+          label="Sign in with"
+          value={signsInWith}
+          onChange={(event) => {
+            setSignsInWith(event.target.value === 'key' ? 'key' : 'password')
+            setIsKeyMissing(false)
+          }}
+        >
+          <option value="password">Password</option>
+          <option value="key">Key file</option>
+        </SelectField>
+      )}
+      {usesKey && (
+        <KeyFileField
+          path={keyFile}
+          isMissing={isKeyMissing}
+          onPath={(path) => {
+            setKeyFile(path)
+            setIsKeyMissing(false)
+          }}
+        />
+      )}
+      {kind === 'ssh' && !usesKey && (
         <PasswordFields
           choice={choice}
           onChoice={setChoice}

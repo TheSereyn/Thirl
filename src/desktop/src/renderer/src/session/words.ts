@@ -1,5 +1,6 @@
 import {
   defaultLine,
+  type AgentChoice,
   type ControlLine,
   type Destination,
   type EndReason,
@@ -198,15 +199,25 @@ function describeAlgorithms(address: string, older: string[] | undefined): strin
   return `${address} offers only older algorithms, which Thirl refuses unless you allow them: ${older.join(', ')}.`
 }
 
-/** What came of the key file of a host, when it did not sign the user in by itself. */
-export function describeKey(result: KeyResult): string {
+const oldHostHint = 'An old host can refuse an RSA key until you allow older algorithms for it.'
+
+/**
+ * What came of the key file or the SSH agent of a host, when it did not sign the user in by itself.
+ *
+ * @param agent Set when the host uses the agent.
+ */
+export function describeKey(result: KeyResult, agent?: AgentChoice): string {
   switch (result) {
     case 'notWanted':
-      return 'The host has not asked for your key file.'
+      return `The host has not asked for ${agent ? 'a key from your SSH agent' : 'your key file'}.`
     case 'refused':
-      return 'The host did not accept your key file. Check that it knows the public half of the key for this user. An old host can refuse an RSA key until you allow older algorithms for it.'
+      if (!agent)
+        return `The host did not accept your key file. Check that it knows the public half of the key for this user. ${oldHostHint}`
+      return agent.key
+        ? `The host did not accept the key that you chose from your SSH agent. Check that it knows the public half of the key for this user. ${oldHostHint}`
+        : `The host did not accept a key from your SSH agent. Check that it knows one of them for this user. Many hosts allow only a few tries, so if the agent has several keys, edit the host to choose the right one. ${oldHostHint}`
     case 'needsMore':
-      return 'The host accepted your key file, and asks for this as well.'
+      return `The host accepted ${agent ? 'a key from your SSH agent' : 'your key file'}, and asks for this as well.`
     case 'fileNotFound':
       return 'Thirl could not find your key file. Edit the host to choose it again.'
     case 'fileNotReadable':
@@ -217,18 +228,36 @@ export function describeKey(result: KeyResult): string {
       return 'Your key file holds no private key that Thirl can read. Choose the private key, and not the public one, whose name often ends in .pub. If it is the right file, it is damaged.'
     case 'fileNotSupported':
       return 'Thirl does not support the type of your key, or the way that its file is encrypted. It takes RSA, ECDSA and Ed25519 keys from OpenSSH and PuTTY.'
+    case 'agentNotRunning':
+      return `${agentNotRunning} Then connect again.`
+    case 'agentEmpty':
+      return `${agentEmpty} Then connect again.`
+    case 'agentKeyMissing':
+      return 'Your SSH agent does not have the key that you chose for this host. Add it to the agent, or edit the host to choose another.'
+    case 'agentDeclined':
+      return 'Your SSH agent did not sign. If it asks before it uses a key, allow that, then connect again.'
   }
 }
 
+/** Thirl learns where the agent is from its environment, and only on Linux. */
+export const agentNotRunning =
+  'No SSH agent answered. Start yours. On Linux, start Thirl again after that, so that it finds the agent.'
+
+export const agentEmpty =
+  'Your SSH agent has no key that Thirl can use. Add one, or unlock the agent if it is locked.'
+
 /** Why the key did not do. Undefined when it is not what stopped the sign-in. */
-function describeKeyProblem(result: KeyResult | undefined): string | undefined {
+function describeKeyProblem(
+  result: KeyResult | undefined,
+  agent: AgentChoice | undefined
+): string | undefined {
   return result === 'notWanted' || result === 'needsMore'
     ? undefined
-    : result && describeKey(result)
+    : result && describeKey(result, agent)
 }
 
 export function describeEnd(
-  { kind, address, keyFile }: Destination,
+  { kind, address, keyFile, agent }: Destination,
   {
     reason,
     signInMethods,
@@ -237,7 +266,7 @@ export function describeEnd(
     keyResult
   }: Omit<Extract<SessionStatus, { state: 'ended' }>, 'state'>
 ): string {
-  const keyProblem = describeKeyProblem(keyResult)
+  const keyProblem = describeKeyProblem(keyResult, agent)
   switch (reason) {
     case 'failed':
       if (kind === 'telnet')
@@ -257,8 +286,8 @@ export function describeEnd(
       return `${address} did not accept the sign-in, and allows no more attempts. Check the username, and the password or code, then connect again.`
     case 'noSupportedSignIn':
       if (keyProblem) return `Could not sign in to ${address}. ${keyProblem}`
-      if (!keyFile && signInMethods.includes('publickey')) {
-        return `${address} asks for an SSH key. Save it as a host, or edit the host that you saved, and choose your key file there.`
+      if (!keyFile && !agent && signInMethods.includes('publickey')) {
+        return `${address} asks for an SSH key. Save it as a host, or edit the host that you saved, and choose your key file or SSH agent there.`
       }
       return `Thirl can’t sign in to ${address} yet. The host asks for ${describeMethods(signInMethods)}, which Thirl does not support.`
     case 'hostKeyChanged':

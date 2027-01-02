@@ -33,7 +33,7 @@ import {
 } from '../session/sessionView'
 import { UsernamePrompt } from '../session/UsernamePrompt'
 import { useSession } from '../session/useSession'
-import { describeEnd, describeOpenFailure, describeState } from '../session/words'
+import { describeEnd, describeKey, describeOpenFailure, describeState } from '../session/words'
 import { isBreakKey } from '../terminal/keys'
 import { TerminalView } from '../terminal/TerminalView'
 import { nameId, type TabState, type WorkspaceAction } from '../workspace/workspace'
@@ -360,7 +360,7 @@ export const TabPanel = memo(function TabPanel(props: TabPanelProps): React.JSX.
               again={status.again}
               savedPassword={status.savedPassword}
               refusedPassword={status.refusedPassword}
-              keyResult={status.keyResult}
+              aboutKey={status.keyResult && describeKey(status.keyResult, view.agent)}
               afterDrop={view.hadShell === true}
               save={typed.offer(status)}
               onAnswer={(password, save) => {
@@ -379,7 +379,7 @@ export const TabPanel = memo(function TabPanel(props: TabPanelProps): React.JSX.
               again={status.again}
               savedPassword={status.savedPassword}
               refusedPassword={status.refusedPassword}
-              keyResult={status.keyResult}
+              aboutKey={status.keyResult && describeKey(status.keyResult, view.agent)}
               afterDrop={view.hadShell === true}
               save={status.canSavePassword ? typed.offer(status) : undefined}
               onAnswer={(answers, save) => {

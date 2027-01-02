@@ -1,6 +1,6 @@
 import { ResponseError, type MessageConnection } from 'vscode-jsonrpc/node'
 import { expect, test } from 'vitest'
-import { KeyFiles } from './keyFiles'
+import { KeyAccess } from './keyAccess'
 import { VaultCalls } from './vault'
 
 function vaultThatAnswers(answer: () => unknown): { vault: VaultCalls; sent: unknown[][] } {
@@ -10,8 +10,8 @@ function vaultThatAnswers(answer: () => unknown): { vault: VaultCalls; sent: unk
     return answer()
   }
   const connection = { sendRequest } as unknown as MessageConnection
-  const keyFiles = new KeyFiles(async () => undefined)
-  return { vault: new VaultCalls(() => connection, keyFiles), sent }
+  const keys = new KeyAccess({ chooseFile: async () => undefined, allowAgent: async () => false })
+  return { vault: new VaultCalls(() => connection, keys), sent }
 }
 
 test('passes on the state of the vault, and refuses one that it does not know', async () => {

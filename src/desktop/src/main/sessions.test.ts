@@ -1,22 +1,22 @@
 import { ResponseError, type MessageConnection } from 'vscode-jsonrpc/node'
 import { expect, test } from 'vitest'
 import { defaultLine, type PasswordQuestion, type SessionStatus } from '../shared/session'
-import { KeyFiles } from './keyFiles'
+import { KeyAccess } from './keyAccess'
 import { Sessions } from './sessions'
 
 /** Sessions on a connection that records what it is asked, and answers each request the same way. */
 function sessionsThatAnswer(
   answer: () => unknown,
   confirmHost: (question: PasswordQuestion) => Promise<boolean> = async () => false
-): { sessions: Sessions; sent: unknown[][]; keyFiles: KeyFiles } {
+): { sessions: Sessions; sent: unknown[][]; keys: KeyAccess } {
   const sent: unknown[][] = []
   const sendRequest = async (...request: unknown[]): Promise<unknown> => {
     sent.push(request)
     return answer()
   }
   const connection = { sendRequest } as unknown as MessageConnection
-  const keyFiles = new KeyFiles(async () => undefined)
-  return { sessions: new Sessions(() => connection, confirmHost, keyFiles), sent, keyFiles }
+  const keys = new KeyAccess({ chooseFile: async () => undefined, allowAgent: async () => false })
+  return { sessions: new Sessions(() => connection, confirmHost, keys), sent, keys }
 }
 
 const ssh = { kind: 'ssh', address: 'deploy@web-01' }
@@ -49,6 +49,7 @@ test.each<[string, (sessions: Sessions) => unknown]>([
   ['a paste that is not bytes', (s) => s.paste('id', 'reload')],
   ['a wait below zero', (s) => s.setPasteWait('id', -1)],
   ['a wait that is text', (s) => s.setPasteWait('id', '50')],
+  ['an agent that the user did not allow', (s) => s.open({ ...ssh, agent: {} }, size)],
   ['a key file that it chose itself', (s) => s.open({ ...ssh, keyFile: '/etc/shadow' }, size)],
   ['a passphrase that is not text', (s) => s.answerPassphrase('id', 1)],
   ['a passphrase without a session', (s) => s.answerPassphrase(undefined, 'x')],
@@ -88,13 +89,13 @@ test('passes on what to connect to, and nothing else', async () => {
 })
 
 test('passes on the key file of a saved host, and its passphrase', async () => {
-  const { sessions, sent, keyFiles } = sessionsThatAnswer(() => ({ sessionId: 'id' }))
+  const { sessions, sent, keys } = sessionsThatAnswer(() => ({ sessionId: 'id' }))
   const destination = {
     kind: 'ssh' as const,
     address: 'deploy@web-01',
     keyFile: 'C:\\keys\\lab.ppk'
   }
-  keyFiles.learn({ hosts: [{ id: 'a', name: '', notes: '', ...destination }], folders: [] })
+  keys.learn({ hosts: [{ id: 'a', name: '', notes: '', ...destination }], folders: [] })
 
   await sessions.open(destination, size)
   await sessions.answerPassphrase('id', 'open sesame')

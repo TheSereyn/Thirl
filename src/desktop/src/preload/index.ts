@@ -4,6 +4,7 @@ import type { EngineStatus } from '../shared/engineStatus'
 import type { HostDetails, HostList, StoredHosts } from '../shared/hosts'
 import type { Result } from '../shared/result'
 import type {
+  AgentKeys,
   ControlLine,
   Destination,
   HostKeyAnswer,
@@ -130,6 +131,11 @@ const api = {
      * none. A host takes no other path, apart from those that saved hosts have already.
      */
     pickKeyFile: (): Promise<string | undefined> => ipcRenderer.invoke('hosts:pickKeyFile'),
+    /**
+     * The keys in the user's SSH agent. The first time, the user has to allow that in a window of the system. Until
+     * then, no host can use the agent.
+     */
+    listAgentKeys: (): Promise<Result<AgentKeys>> => ipcRenderer.invoke('hosts:listAgentKeys'),
     /** Returns what is left. */
     delete: (id: string): Promise<Result<HostList>> => ipcRenderer.invoke('hosts:delete', id),
     /** Makes a folder, at the top or in another one. Returns the list with it. */

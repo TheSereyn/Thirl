@@ -7,14 +7,21 @@ import {
 } from '@playwright/test'
 import { readdirSync, readFileSync, readlinkSync } from 'node:fs'
 
-/** Starts the built app. */
-export function launchThirl(): Promise<ElectronApplication> {
+/** @param env Its environment, when that is not the one of the test. */
+export function launchThirl(env?: NodeJS.ProcessEnv): Promise<ElectronApplication> {
   return electron.launch({
+    ...(env && { env: definedOnly(env) }),
     // A folder of its own, so that a test starts without trusted hosts.
     args: ['.', `--user-data-dir=${test.info().outputPath('user-data')}`],
     // Playwright turns Chromium's sandbox off by default. Users run with it on.
     chromiumSandbox: process.env['ELECTRON_DISABLE_SANDBOX'] !== '1'
   })
+}
+
+function definedOnly(env: NodeJS.ProcessEnv): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(env).flatMap(([name, value]) => (value === undefined ? [] : [[name, value]]))
+  )
 }
 
 /** The app's page, drawing its terminal with elements that a test can read, and not with WebGL. */

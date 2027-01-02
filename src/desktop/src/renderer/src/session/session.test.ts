@@ -348,10 +348,7 @@ test('names what the host wants when Thirl does not support it', async () => {
   const signInMethods = ['gssapi-with-mic', 'gssapi-keyex', 'sm2-key@corp.example']
   await change(page, { state: 'ended', reason: 'noSupportedSignIn', signInMethods })
 
-  await page
-    .getByRole('alert')
-    .getByText('asks for Kerberos or “sm2-key@corp.example”')
-    .waitFor()
+  await page.getByRole('alert').getByText('asks for Kerberos or “sm2-key@corp.example”').waitFor()
 })
 
 test('asks for the password again when it was wrong', async () => {
